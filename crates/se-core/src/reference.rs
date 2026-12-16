@@ -39,20 +39,9 @@ pub struct Topic {
 pub enum Error {
     Io(PathBuf, std::io::Error),
     Map(String),
-    UnknownTopic {
-        query: String,
-        suggestions: Vec<String>,
-    },
-    PageRange {
-        key: String,
-        from: usize,
-        to: usize,
-        pages: usize,
-    },
-    ProcessMissing {
-        key: String,
-        id: String,
-    },
+    UnknownTopic { query: String, suggestions: Vec<String> },
+    PageRange { key: String, from: usize, to: usize, pages: usize },
+    ProcessMissing { key: String, id: String },
 }
 
 impl fmt::Display for Error {
@@ -64,18 +53,9 @@ impl fmt::Display for Error {
                 write!(f, "unknown topic '{query}'; run `se ref` to list topics")
             }
             Error::UnknownTopic { query, suggestions } => {
-                write!(
-                    f,
-                    "unknown topic '{query}'; did you mean: {}",
-                    suggestions.join(", ")
-                )
+                write!(f, "unknown topic '{query}'; did you mean: {}", suggestions.join(", "))
             }
-            Error::PageRange {
-                key,
-                from,
-                to,
-                pages,
-            } => write!(
+            Error::PageRange { key, from, to, pages } => write!(
                 f,
                 "topic '{key}' covers p.{from} to p.{to} but the corpus text has {pages} pages; fix {MAP_FILE}"
             ),
@@ -98,16 +78,8 @@ pub struct Corpus {
 
 #[derive(Debug)]
 pub enum Ref {
-    Topic {
-        topic: Topic,
-        from: usize,
-        to: usize,
-        text: String,
-    },
-    Process {
-        key: String,
-        text: String,
-    },
+    Topic { topic: Topic, from: usize, to: usize, text: String },
+    Process { key: String, text: String },
 }
 
 impl Corpus {
@@ -143,17 +115,10 @@ impl Corpus {
                 .collect();
             for (i, (start, id)) in starts.iter().enumerate() {
                 let end = starts.get(i + 1).map_or(src.len(), |n| n.0);
-                blocks
-                    .entry(id.clone())
-                    .or_insert_with(|| src[*start..end].trim_end().to_owned());
+                blocks.entry(id.clone()).or_insert_with(|| src[*start..end].trim_end().to_owned());
             }
         }
-        Ok(Corpus {
-            topics: map.topic,
-            process_ids: map.process_ids,
-            pages,
-            blocks,
-        })
+        Ok(Corpus { topics: map.topic, process_ids: map.process_ids, pages, blocks })
     }
 
     pub fn topics(&self) -> &[Topic] {
@@ -169,33 +134,17 @@ impl Corpus {
         if let Some(t) = self.topics.iter().find(|t| t.key == q) {
             let to = t.to.unwrap_or(self.pages.len());
             if t.from == 0 || t.from > to || to > self.pages.len() {
-                return Err(Error::PageRange {
-                    key: t.key.clone(),
-                    from: t.from,
-                    to,
-                    pages: self.pages.len(),
-                });
+                return Err(Error::PageRange { key: t.key.clone(), from: t.from, to, pages: self.pages.len() });
             }
             let text = (t.from..=to)
                 .map(|n| format!("[p.{n}]\n{}", self.pages[n - 1].trim_end()))
                 .collect::<Vec<_>>()
                 .join("\n");
-            return Ok(Ref::Topic {
-                topic: t.clone(),
-                from: t.from,
-                to,
-                text,
-            });
+            return Ok(Ref::Topic { topic: t.clone(), from: t.from, to, text });
         }
         if let Some(id) = self.process_ids.get(&q) {
-            let text = self.blocks.get(id).ok_or_else(|| Error::ProcessMissing {
-                key: q.clone(),
-                id: id.clone(),
-            })?;
-            return Ok(Ref::Process {
-                key: q,
-                text: text.clone(),
-            });
+            let text = self.blocks.get(id).ok_or_else(|| Error::ProcessMissing { key: q.clone(), id: id.clone() })?;
+            return Ok(Ref::Process { key: q, text: text.clone() });
         }
         let suggestions = self
             .topics
@@ -205,10 +154,7 @@ impl Corpus {
             .filter(|k| k.contains(&q) || q.contains(*k))
             .map(str::to_owned)
             .collect();
-        Err(Error::UnknownTopic {
-            query: query.to_owned(),
-            suggestions,
-        })
+        Err(Error::UnknownTopic { query: query.to_owned(), suggestions })
     }
 }
 
@@ -243,8 +189,7 @@ to = 9
 content = "Past the end"
 "#;
     const TEXT: &str = "page one\x0cpage two\x0cpage three\x0c";
-    const PROC: &str =
-        "head\nP1 - Analyse\nSummary\nstep 1\nsee P2 - not a block\nP2 - Other\nSummary\nstep x\n";
+    const PROC: &str = "head\nP1 - Analyse\nSummary\nstep 1\nsee P2 - not a block\nP2 - Other\nSummary\nstep x\n";
 
     fn corpus() -> Corpus {
         Corpus::from_parts(MAP, TEXT, Some(PROC)).unwrap()
@@ -252,26 +197,20 @@ content = "Past the end"
 
     #[test]
     fn topic_returns_marked_page_range() {
-        let Ref::Topic { text, from, to, .. } = corpus().lookup("INTRO").unwrap() else {
-            panic!()
-        };
+        let Ref::Topic { text, from, to, .. } = corpus().lookup("INTRO").unwrap() else { panic!() };
         assert_eq!((from, to), (1, 2));
         assert_eq!(text, "[p.1]\npage one\n[p.2]\npage two");
     }
 
     #[test]
     fn open_ended_topic_runs_to_last_page() {
-        let Ref::Topic { to, .. } = corpus().lookup("tail").unwrap() else {
-            panic!()
-        };
+        let Ref::Topic { to, .. } = corpus().lookup("tail").unwrap() else { panic!() };
         assert_eq!(to, 3);
     }
 
     #[test]
     fn process_key_returns_its_block_only() {
-        let Ref::Process { text, .. } = corpus().lookup("requirements-analysis").unwrap() else {
-            panic!()
-        };
+        let Ref::Process { text, .. } = corpus().lookup("requirements-analysis").unwrap() else { panic!() };
         assert_eq!(text, "P1 - Analyse\nSummary\nstep 1\nsee P2 - not a block");
     }
 
@@ -279,13 +218,8 @@ content = "Past the end"
     fn errors_name_the_fix() {
         let c = corpus();
         assert!(matches!(c.lookup("broken"), Err(Error::PageRange { .. })));
-        assert!(matches!(
-            c.lookup("ghost"),
-            Err(Error::ProcessMissing { .. })
-        ));
-        let Err(Error::UnknownTopic { suggestions, .. }) = c.lookup("requirements") else {
-            panic!()
-        };
+        assert!(matches!(c.lookup("ghost"), Err(Error::ProcessMissing { .. })));
+        let Err(Error::UnknownTopic { suggestions, .. }) = c.lookup("requirements") else { panic!() };
         assert_eq!(suggestions, vec!["requirements-analysis"]);
     }
 }

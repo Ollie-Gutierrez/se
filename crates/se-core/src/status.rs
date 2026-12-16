@@ -31,11 +31,7 @@ pub fn status(p: &Project) -> std::io::Result<Status> {
             retired += 1;
             continue;
         }
-        *nodes
-            .entry(Project::node_of(&i.file))
-            .or_default()
-            .entry(i.id.prefix.clone())
-            .or_default() += 1;
+        *nodes.entry(Project::node_of(&i.file)).or_default().entry(i.id.prefix.clone()).or_default() += 1;
         for a in &i.attrs {
             tbd += a.value.matches("TBD").count();
             tbr += a.value.matches("TBR").count();
@@ -43,9 +39,7 @@ pub fn status(p: &Project) -> std::io::Result<Status> {
         tbd += i.body.matches("TBD").count();
         tbr += i.body.matches("TBR").count();
         if i.id.prefix == "TSK" {
-            *tasks
-                .entry(i.get("status").unwrap_or("todo").to_owned())
-                .or_default() += 1;
+            *tasks.entry(i.get("status").unwrap_or("todo").to_owned()).or_default() += 1;
         }
     }
     let findings = check::check(p, true);

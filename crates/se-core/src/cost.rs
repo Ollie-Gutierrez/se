@@ -58,10 +58,7 @@ impl Totals {
 }
 
 pub fn append(root: &Path, e: &Entry) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(root.join(COST_FILE))?;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(root.join(COST_FILE))?;
     writeln!(f, "{}", serde_json::to_string(e).expect("entry serialises"))
 }
 
@@ -73,11 +70,7 @@ pub fn read(root: &Path) -> std::io::Result<(Vec<Entry>, Vec<usize>)> {
         Err(e) => return Err(e),
     };
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    for (n, line) in src
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-    {
+    for (n, line) in src.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         match serde_json::from_str(line) {
             Ok(e) => ok.push(e),
             Err(_) => bad.push(n + 1),
@@ -112,11 +105,8 @@ mod tests {
         };
         append(&dir, &e).unwrap();
         append(&dir, &e).unwrap();
-        std::fs::write(
-            dir.join(COST_FILE),
-            std::fs::read_to_string(dir.join(COST_FILE)).unwrap() + "not json\n",
-        )
-        .unwrap();
+        std::fs::write(dir.join(COST_FILE), std::fs::read_to_string(dir.join(COST_FILE)).unwrap() + "not json\n")
+            .unwrap();
         let (entries, bad) = read(&dir).unwrap();
         assert_eq!(entries, vec![e.clone(), e]);
         assert_eq!(bad, vec![3]);

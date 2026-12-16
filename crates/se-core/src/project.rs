@@ -17,10 +17,7 @@ pub struct Project {
 
 /// Walks up from `start` to the first directory containing `se/`.
 pub fn find_root(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|d| d.join(SE_DIR).is_dir())
-        .map(Path::to_path_buf)
+    start.ancestors().find(|d| d.join(SE_DIR).is_dir()).map(Path::to_path_buf)
 }
 
 impl Project {
@@ -37,11 +34,7 @@ impl Project {
             parse_issues.extend(issues.into_iter().map(|i| (rel.clone(), i)));
             files.push(f);
         }
-        Ok(Project {
-            root: root.to_path_buf(),
-            files,
-            parse_issues,
-        })
+        Ok(Project { root: root.to_path_buf(), files, parse_issues })
     }
 
     pub fn items(&self) -> impl Iterator<Item = &Item> {
@@ -63,20 +56,9 @@ impl Project {
 
     /// Node an item belongs to: `root`, or the path under `se/nodes/`, e.g. `engine/render`.
     pub fn node_of(path: &Path) -> String {
-        let parts: Vec<_> = path
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        let names: Vec<&str> = parts
-            .windows(2)
-            .filter(|w| w[0] == "nodes")
-            .map(|w| w[1].as_str())
-            .collect();
-        if names.is_empty() {
-            "root".to_owned()
-        } else {
-            names.join("/")
-        }
+        let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        let names: Vec<&str> = parts.windows(2).filter(|w| w[0] == "nodes").map(|w| w[1].as_str()).collect();
+        if names.is_empty() { "root".to_owned() } else { names.join("/") }
     }
 
     /// Directory of a node's item files, relative to the project root.
@@ -92,12 +74,7 @@ impl Project {
     }
 
     pub fn next_id(&self, prefix: &str) -> Id {
-        let max = self
-            .items()
-            .filter(|i| i.id.prefix == prefix)
-            .map(|i| i.id.num)
-            .max()
-            .unwrap_or(0);
+        let max = self.items().filter(|i| i.id.prefix == prefix).map(|i| i.id.num).max().unwrap_or(0);
         Id::new(prefix, max + 1)
     }
 }
@@ -108,11 +85,7 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     }
     for e in std::fs::read_dir(dir)? {
         let p = e?.path();
-        let name = p
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if p.is_dir() {
             if name == "nodes" {
                 for n in std::fs::read_dir(&p)? {
@@ -135,13 +108,7 @@ mod tests {
     #[test]
     fn node_names_from_paths() {
         assert_eq!(Project::node_of(Path::new("se/needs.md")), "root");
-        assert_eq!(
-            Project::node_of(Path::new("se/nodes/engine/nodes/render/design.md")),
-            "engine/render"
-        );
-        assert_eq!(
-            Project::node_dir("engine/render"),
-            PathBuf::from("se/nodes/engine/nodes/render")
-        );
+        assert_eq!(Project::node_of(Path::new("se/nodes/engine/nodes/render/design.md")), "engine/render");
+        assert_eq!(Project::node_dir("engine/render"), PathBuf::from("se/nodes/engine/nodes/render"));
     }
 }

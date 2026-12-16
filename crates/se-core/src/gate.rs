@@ -19,21 +19,15 @@ pub struct GateRun {
 
 pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
     if !MODES.contains(&mode) {
-        return Err(format!(
-            "unknown gate mode '{mode}'; use one of {}",
-            MODES.join(", ")
-        ));
+        return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
     }
     let script = root.join(GATE_SCRIPT);
     if !script.is_file() {
-        return Err(format!(
-            "{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"
-        ));
+        return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
     let results = root.join(RESULTS_DIR).join(mode);
     if results.exists() {
-        std::fs::remove_dir_all(&results)
-            .map_err(|e| format!("cannot clear {}: {e}", results.display()))?;
+        std::fs::remove_dir_all(&results).map_err(|e| format!("cannot clear {}: {e}", results.display()))?;
     }
     std::fs::create_dir_all(&results).map_err(|e| e.to_string())?;
     let before = git::fingerprint(root)?;
@@ -44,23 +38,13 @@ pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
         .output()
         .map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
     let after = git::fingerprint(root)?;
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let code = out.status.code().unwrap_or(-1);
     let unstamped = if before != after {
         Some("the code tree changed while the gate ran; results are not evidence".to_owned())
     } else {
-        std::fs::write(results.join(STAMP_FILE), format!("{before}\n"))
-            .map_err(|e| e.to_string())?;
+        std::fs::write(results.join(STAMP_FILE), format!("{before}\n")).map_err(|e| e.to_string())?;
         None
     };
-    Ok(GateRun {
-        code,
-        fingerprint: unstamped.is_none().then_some(before),
-        output,
-        unstamped,
-    })
+    Ok(GateRun { code, fingerprint: unstamped.is_none().then_some(before), output, unstamped })
 }

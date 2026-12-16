@@ -5,30 +5,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn sh(dir: &Path, cmd: &str) {
-    let ok = Command::new("sh")
-        .arg("-c")
-        .arg(cmd)
-        .current_dir(dir)
-        .status()
-        .unwrap()
-        .success();
+    let ok = Command::new("sh").arg("-c").arg(cmd).current_dir(dir).status().unwrap().success();
     assert!(ok, "{cmd}");
 }
 
 fn se(root: &Path, args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_se"))
-        .args(args)
-        .current_dir(root)
-        .env_remove("SE_ROOT")
-        .output()
-        .unwrap();
+    let out =
+        Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
     (
         out.status.code().unwrap(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
     )
 }
 
@@ -121,10 +107,7 @@ fn project(name: &str) -> PathBuf {
     let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
     w("se/semp.md", SEMP);
     w("se/requirements.md", ITEMS);
-    w(
-        "se/gate",
-        &GATE.replace("$(cat src/startup_ms)", "'\"$(cat src/startup_ms)\"'"),
-    );
+    w("se/gate", &GATE.replace("$(cat src/startup_ms)", "'\"$(cat src/startup_ms)\"'"));
     w("tools/csv-adapter", CSV_ADAPTER);
     w("tools/csv-fixture/input.csv", "STR-9,t,5,ms\n");
     w(
@@ -144,12 +127,7 @@ fn project(name: &str) -> PathBuf {
 fn evidence_end_to_end() {
     let root = project("e2e");
     assert_eq!(se(&root, &["check"]).0, 0, "{}", se(&root, &["check"]).1);
-    assert_eq!(
-        se(&root, &["evidence", "--check"]).0,
-        0,
-        "{}",
-        se(&root, &["evidence", "--check"]).1
-    );
+    assert_eq!(se(&root, &["evidence", "--check"]).0, 0, "{}", se(&root, &["evidence", "--check"]).1);
 
     // Before any gate run nothing is evidence.
     let (code, out) = se(&root, &["vcrm", "--strict"]);
@@ -160,55 +138,35 @@ fn evidence_end_to_end() {
     assert_eq!(code, 0, "{out}");
     let (_, out) = se(&root, &["vcrm"]);
     assert!(out.contains("STR-001 satisfied"), "{out}");
-    assert!(
-        out.contains("STR-002 satisfied"),
-        "the forged fingerprint is replaced by the stamp: {out}"
-    );
-    assert!(
-        out.contains("ok percentile(save) = 30 ms <= 50 ms"),
-        "{out}"
-    );
+    assert!(out.contains("STR-002 satisfied"), "the forged fingerprint is replaced by the stamp: {out}");
+    assert!(out.contains("ok percentile(save) = 30 ms <= 50 ms"), "{out}");
     assert!(out.contains("STR-003 satisfied"), "command adapter: {out}");
     assert!(out.contains("STR-004 no-evidence"), "{out}");
 
     // the owner demonstrates STR-004.
-    assert_eq!(
-        se(
-            &root,
-            &["sign", "STR-004", "--result", "pass", "--by", "owner"]
-        )
-        .0,
-        0
-    );
-    assert_eq!(
-        se(&root, &["vcrm", "--strict"]).0,
-        0,
-        "{}",
-        se(&root, &["vcrm"]).1
-    );
+    assert_eq!(se(&root, &["sign", "STR-004", "--result", "pass", "--by", "owner"]).0, 0);
+    assert_eq!(se(&root, &["vcrm", "--strict"]).0, 0, "{}", se(&root, &["vcrm"]).1);
 
     // Changing code makes all evidence stale, signed included.
     std::fs::write(root.join("src/startup_ms"), "1500").unwrap();
     let (_, out) = se(&root, &["vcrm"]);
-    assert!(
-        out.contains("STR-001 stale") && out.contains("STR-004 stale"),
-        "{out}"
-    );
+    assert!(out.contains("STR-001 stale") && out.contains("STR-004 stale"), "{out}");
 
     // Fresh run: se judges the measurement against check:, not the test.
     se(&root, &["gate", "full"]);
     let (code, out) = se(&root, &["vcrm", "--strict"]);
     assert_eq!(code, 1);
-    assert!(
-        out.contains("STR-003 failed") && out.contains("FAIL max(startup) = 1.5 s <= 1 s"),
-        "{out}"
-    );
+    assert!(out.contains("STR-003 failed") && out.contains("FAIL max(startup) = 1.5 s <= 1 s"), "{out}");
 }
 
 #[test]
 fn changed_adapter_fails_its_fixture() {
     let root = project("adapter");
-    std::fs::write(root.join("tools/csv-adapter"), "#!/bin/sh\necho '{\"item\":\"STR-9\",\"method\":\"T\",\"kind\":\"verdict\",\"result\":\"pass\"}'\n").unwrap();
+    std::fs::write(
+        root.join("tools/csv-adapter"),
+        "#!/bin/sh\necho '{\"item\":\"STR-9\",\"method\":\"T\",\"kind\":\"verdict\",\"result\":\"pass\"}'\n",
+    )
+    .unwrap();
     let (code, out) = se(&root, &["evidence", "--check"]);
     assert_eq!(code, 1);
     assert!(out.contains("fixture output differs"), "{out}");
@@ -217,11 +175,7 @@ fn changed_adapter_fails_its_fixture() {
 #[test]
 fn gate_that_edits_code_is_not_stamped() {
     let root = project("gate");
-    std::fs::write(
-        root.join("se/gate"),
-        "#!/bin/sh\necho 900 > src/startup_ms\n",
-    )
-    .unwrap();
+    std::fs::write(root.join("se/gate"), "#!/bin/sh\necho 900 > src/startup_ms\n").unwrap();
     let (code, out) = se(&root, &["gate", "full"]);
     assert_eq!(code, 1);
     assert!(out.contains("not stamped"), "{out}");

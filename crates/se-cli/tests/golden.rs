@@ -41,10 +41,7 @@ fn golden() {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        let path = fixtures()
-            .join("../expected")
-            .join(project)
-            .join(format!("{case}.txt"));
+        let path = fixtures().join("../expected").join(project).join(format!("{case}.txt"));
         if update {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, &actual).unwrap();
@@ -52,9 +49,7 @@ fn golden() {
         }
         let expected = std::fs::read_to_string(&path).unwrap_or_default();
         if expected != actual {
-            failures.push(format!(
-                "{project}/{case}:\n--- expected\n{expected}--- actual\n{actual}"
-            ));
+            failures.push(format!("{project}/{case}:\n--- expected\n{expected}--- actual\n{actual}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

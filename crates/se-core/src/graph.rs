@@ -60,21 +60,13 @@ pub fn impact(p: &Project, ids: &[Id]) -> Impact {
     let mut records: Vec<String> = p
         .items()
         .filter(|i| is_record(i) && !seen.contains(&i.id))
-        .filter(|i| {
-            i.attrs
-                .iter()
-                .flat_map(|a| Id::find_all(&a.value))
-                .any(|r| seen.contains(&r))
-        })
+        .filter(|i| i.attrs.iter().flat_map(|a| Id::find_all(&a.value)).any(|r| seen.contains(&r)))
         .map(|i| i.id.raw.clone())
         .collect();
     records.sort();
     records.dedup();
 
-    let patterns: Vec<(String, regex::Regex)> = seen
-        .iter()
-        .map(|id| (id.raw.clone(), id.code_pattern()))
-        .collect();
+    let patterns: Vec<(String, regex::Regex)> = seen.iter().map(|id| (id.raw.clone(), id.code_pattern())).collect();
     let mut code = Vec::new();
     for rel in source_files(&p.root) {
         let Ok(text) = std::fs::read_to_string(p.root.join(&rel)) else {
@@ -93,20 +85,13 @@ pub fn impact(p: &Project, ids: &[Id]) -> Impact {
             }
         }
     }
-    Impact {
-        derived,
-        records,
-        code,
-    }
+    Impact { derived, records, code }
 }
 
 /// Project files outside `se/`, respecting git ignores when in a git repo.
 fn source_files(root: &Path) -> Vec<PathBuf> {
     let files = crate::git::ls_files(root).unwrap_or_else(|| walk(root));
-    files
-        .into_iter()
-        .filter(|f| !f.starts_with(SE_DIR))
-        .collect()
+    files.into_iter().filter(|f| !f.starts_with(SE_DIR)).collect()
 }
 
 fn walk(root: &Path) -> Vec<PathBuf> {
@@ -147,17 +132,9 @@ pub struct TraceRow {
 pub fn trace(p: &Project, node: Option<&str>) -> Vec<TraceRow> {
     let kids = children_map(p);
     let index = p.index();
-    let order = |i: &Item| {
-        schema::KINDS
-            .iter()
-            .position(|k| k.prefix == i.id.prefix)
-            .unwrap_or(usize::MAX)
-    };
-    let mut items: Vec<&Item> = p
-        .items()
-        .filter(|i| !is_record(i))
-        .filter(|i| node.is_none_or(|n| Project::node_of(&i.file) == n))
-        .collect();
+    let order = |i: &Item| schema::KINDS.iter().position(|k| k.prefix == i.id.prefix).unwrap_or(usize::MAX);
+    let mut items: Vec<&Item> =
+        p.items().filter(|i| !is_record(i)).filter(|i| node.is_none_or(|n| Project::node_of(&i.file) == n)).collect();
     items.sort_by(|a, b| (order(a), &a.id).cmp(&(order(b), &b.id)));
     items
         .into_iter()

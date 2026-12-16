@@ -11,6 +11,7 @@ pub mod lint;
 pub mod predicate;
 pub mod project;
 pub mod reference;
+pub mod runner;
 pub mod schema;
 pub mod semp;
 pub mod status;

@@ -1,20 +1,30 @@
 //! All git access goes through this module (spec 7.3).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
-/// Content fingerprint of the code tree: a git tree hash of every tracked and
-/// untracked-but-not-ignored file outside `se/`, built in a throwaway index so
-/// the real index is untouched. Evidence only counts against this fingerprint.
-pub fn fingerprint(root: &Path) -> Result<String, String> {
+fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+    Command::new("git").args(args).current_dir(root).output().map_err(|e| format!("cannot run git: {e}"))
+}
+
+fn ok_stdout(o: Output, what: &str) -> Result<String, String> {
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    } else {
+        Err(format!("{what} failed: {}", String::from_utf8_lossy(&o.stderr).trim()))
+    }
+}
+
+/// Tree hash of every tracked and untracked-but-not-ignored file under `root`,
+/// minus `excludes`, built in a throwaway index so the real index is untouched.
+/// The objects are written, so trees can later be diffed and restored from.
+pub fn snapshot(root: &Path, excludes: &[&str]) -> Result<String, String> {
     let index = std::env::temp_dir().join(format!(
         "se-index-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
     ));
-    let git = |args: &[&str]| {
+    let run = |args: &[String]| {
         Command::new("git")
             .args(args)
             .current_dir(root)
@@ -22,48 +32,84 @@ pub fn fingerprint(root: &Path) -> Result<String, String> {
             .output()
             .map_err(|e| format!("cannot run git: {e}"))
     };
-    let tree = git(&["add", "-A", "--", ".", ":(exclude)se"]).and_then(|o| {
-        if o.status.success() {
-            git(&["write-tree"])
-        } else {
-            Err(String::from_utf8_lossy(&o.stderr).trim().to_owned())
-        }
-    });
+    // Excluded paths are dropped from the temporary index after adding, since
+    // `:(exclude)` on an ignored path makes `git add` fail.
+    let mut rm: Vec<String> = ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"].map(String::from).to_vec();
+    rm.extend(excludes.iter().map(|e| e.to_string()));
+    let tree = run(&["add".into(), "-A".into(), "--".into(), ".".into()])
+        .and_then(|o| ok_stdout(o, "git add"))
+        .and_then(|_| if excludes.is_empty() { Ok(String::new()) } else { run(&rm).and_then(|o| ok_stdout(o, "git rm")) })
+        .and_then(|_| run(&["write-tree".into()]));
     let _ = std::fs::remove_file(&index);
-    let out = tree?;
-    if !out.status.success() {
-        return Err(format!(
-            "git write-tree failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+    ok_stdout(tree?, "git write-tree")
+}
+
+/// Content fingerprint of the code tree (everything outside `se/`). Evidence
+/// only counts against this fingerprint.
+pub fn fingerprint(root: &Path) -> Result<String, String> {
+    snapshot(root, &["se"])
+}
+
+/// Paths that differ between two trees.
+pub fn changed(root: &Path, a: &str, b: &str) -> Result<Vec<PathBuf>, String> {
+    let out = ok_stdout(git(root, &["diff-tree", "-r", "--name-only", "-z", "--no-renames", a, b])?, "git diff-tree")?;
+    Ok(out.split('\0').filter(|s| !s.is_empty()).map(PathBuf::from).collect())
+}
+
+/// Puts `path` back to its content in `tree`, or deletes it if `tree` lacks it.
+pub fn restore(root: &Path, tree: &str, path: &Path) -> Result<(), String> {
+    let spec = format!("{tree}:{}", path.display());
+    let blob = git(root, &["cat-file", "blob", &spec])?;
+    let full = root.join(path);
+    if blob.status.success() {
+        if let Some(d) = full.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&full, blob.stdout).map_err(|e| e.to_string())
+    } else {
+        match std::fs::remove_file(&full) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// Blob hash of a file's current content; None if it does not exist.
+pub fn blob_hash(root: &Path, path: &Path) -> Option<String> {
+    if !root.join(path).is_file() {
+        return None;
+    }
+    ok_stdout(git(root, &["hash-object", "--", &path.display().to_string()]).ok()?, "git hash-object").ok()
+}
+
+fn with_paths<'a>(head: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
+    head.iter().copied().chain(paths.iter().map(String::as_str)).collect()
+}
+
+/// Commits exactly `paths` (additions, changes and deletions) with `msg`.
+/// Returns None when they have no changes.
+pub fn commit(root: &Path, paths: &[PathBuf], msg: &str) -> Result<Option<String>, String> {
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let ps: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    ok_stdout(git(root, &with_paths(&["add", "-A", "--"], &ps))?, "git add")?;
+    if git(root, &with_paths(&["diff", "--cached", "--quiet", "--"], &ps))?.status.success() {
+        return Ok(None);
+    }
+    ok_stdout(git(root, &with_paths(&["commit", "-q", "-m", msg, "--"], &ps))?, "git commit")?;
+    ok_stdout(git(root, &["rev-parse", "HEAD"])?, "git rev-parse").map(Some)
 }
 
 /// `git config user.name`, if set.
 pub fn user_name(root: &Path) -> Option<String> {
-    let out = Command::new("git")
-        .args(["config", "user.name"])
-        .current_dir(root)
-        .output()
-        .ok()?;
-    let name = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (out.status.success() && !name.is_empty()).then_some(name)
+    let name = ok_stdout(git(root, &["config", "user.name"]).ok()?, "git config").ok()?;
+    (!name.is_empty()).then_some(name)
 }
 
 /// Tracked and untracked-but-not-ignored files, relative to `root`. None outside a git repo.
 pub fn ls_files(root: &Path) -> Option<Vec<PathBuf>> {
-    let out = Command::new("git")
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .current_dir(root)
-        .output()
-        .ok()?;
+    let out = git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).ok()?;
     if !out.status.success() {
         return None;
     }

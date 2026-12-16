@@ -2,16 +2,8 @@ use std::process::Command;
 
 fn se(args: &[&str]) -> (i32, String, String) {
     let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/corpus");
-    let out = Command::new(env!("CARGO_BIN_EXE_se"))
-        .args(args)
-        .env("SE_CORPUS", corpus)
-        .output()
-        .unwrap();
-    (
-        out.status.code().unwrap(),
-        String::from_utf8(out.stdout).unwrap(),
-        String::from_utf8(out.stderr).unwrap(),
-    )
+    let out = Command::new(env!("CARGO_BIN_EXE_se")).args(args).env("SE_CORPUS", corpus).output().unwrap();
+    (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
 
 #[test]
@@ -29,10 +21,7 @@ fn process_json() {
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["schema"], 1);
-    assert_eq!(
-        v["text"],
-        "PR-2 Verify\n1 Define methods\n2 Collect evidence"
-    );
+    assert_eq!(v["text"], "PR-2 Verify\n1 Define methods\n2 Collect evidence");
 }
 
 #[test]

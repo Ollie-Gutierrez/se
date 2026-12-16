@@ -8,59 +8,27 @@ use se_core::lint::{SolutionTerms, lint_item};
 use std::path::PathBuf;
 
 fn item(tags: &[&str], text: &str) -> Item {
-    let prefix = ["NEED", "EL"]
-        .into_iter()
-        .find(|p| tags.contains(p))
-        .unwrap_or("SYR");
-    let class = if tags.contains(&"performance") {
-        "performance"
-    } else {
-        "functional"
-    };
-    let mut attrs = vec![Attr {
-        key: "class".into(),
-        value: class.into(),
-        line: 2,
-    }];
+    let prefix = ["NEED", "EL"].into_iter().find(|p| tags.contains(p)).unwrap_or("SYR");
+    let class = if tags.contains(&"performance") { "performance" } else { "functional" };
+    let mut attrs = vec![Attr { key: "class".into(), value: class.into(), line: 2 }];
     let mut body = text.to_owned();
     if tags.contains(&"criteria") {
-        attrs.push(Attr {
-            key: "criteria".into(),
-            value: text.into(),
-            line: 3,
-        });
+        attrs.push(Attr { key: "criteria".into(), value: text.into(), line: 3 });
         body = "The exporter shall write the export file to the selected path.".into();
     }
     if tags.contains(&"constraint") {
-        attrs.push(Attr {
-            key: "constraint".into(),
-            value: "imposed by the customer".into(),
-            line: 4,
-        });
+        attrs.push(Attr { key: "constraint".into(), value: "imposed by the customer".into(), line: 4 });
     }
-    Item {
-        id: Id::new(prefix, 1),
-        title: "T".into(),
-        attrs,
-        body,
-        file: "x.md".into(),
-        line: 1,
-    }
+    Item { id: Id::new(prefix, 1), title: "T".into(), attrs, body, file: "x.md".into(), line: 1 }
 }
 
 #[test]
 fn corpus() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/lint");
-    let terms = SolutionTerms::new(
-        vec!["EL".into(), "IF".into(), "DR".into()],
-        vec!["database".into(), "server".into()],
-    );
+    let terms =
+        SolutionTerms::new(vec!["EL".into(), "IF".into(), "DR".into()], vec!["database".into(), "server".into()]);
     let mut failures = Vec::new();
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .collect();
+    let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).collect();
     files.sort();
     assert!(!files.is_empty());
     for f in files {

@@ -99,10 +99,7 @@ impl Record {
 
     /// Samples in recorded order; `value` counts as one sample.
     pub fn all_samples(&self) -> Vec<f64> {
-        self.value
-            .into_iter()
-            .chain(self.samples.iter().copied())
-            .collect()
+        self.value.into_iter().chain(self.samples.iter().copied()).collect()
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -113,22 +110,17 @@ impl Record {
             return Err(format!("item '{}' is not an item ID", self.item));
         }
         if !["I", "D", "A", "T", "S"].contains(&self.method.as_str()) {
-            return Err(format!(
-                "method '{}' must be one of I, D, A, T, S",
-                self.method
-            ));
+            return Err(format!("method '{}' must be one of I, D, A, T, S", self.method));
         }
         match self.kind {
             Kind::Verdict if self.result.is_none() => Err("a verdict needs `result`".into()),
-            Kind::Measurement if self.metric.is_none() => {
-                Err("a measurement needs `metric`".into())
-            }
+            Kind::Measurement if self.metric.is_none() => Err("a measurement needs `metric`".into()),
             Kind::Measurement if self.all_samples().is_empty() => {
                 Err("a measurement needs `value` or `samples`".into())
             }
-            Kind::Measurement if !predicate::known_unit(self.unit.as_deref().unwrap_or("")) => Err(
-                format!("unknown unit '{}'", self.unit.as_deref().unwrap_or("")),
-            ),
+            Kind::Measurement if !predicate::known_unit(self.unit.as_deref().unwrap_or("")) => {
+                Err(format!("unknown unit '{}'", self.unit.as_deref().unwrap_or("")))
+            }
             _ => Ok(()),
         }
     }
@@ -169,35 +161,21 @@ pub fn adapters(semp: &Semp) -> Result<Vec<AdapterDef>, String> {
     };
     rows.into_iter()
         .map(|r| {
-            let cell = |i: usize| {
-                r.get(i)
-                    .map(|s| s.trim_matches('`').trim().to_owned())
-                    .unwrap_or_default()
-            };
+            let cell = |i: usize| r.get(i).map(|s| s.trim_matches('`').trim().to_owned()).unwrap_or_default();
             let (name, input, cmd, fixture) = (cell(0), cell(1), cell(2), cell(3));
             if name.is_empty() || input.is_empty() || cmd.is_empty() {
-                return Err(format!(
-                    "Evidence adapters row '{}' needs Name, Input and Command",
-                    r.join(" | ")
-                ));
+                return Err(format!("Evidence adapters row '{}' needs Name, Input and Command", r.join(" | ")));
             }
             let adapter = match cmd.as_str() {
                 "builtin:junit" => Adapter::Junit,
                 "builtin:json" => Adapter::Json,
                 c if c.starts_with("builtin:") => {
-                    return Err(format!(
-                        "unknown built-in adapter '{c}'; use builtin:junit or builtin:json"
-                    ));
+                    return Err(format!("unknown built-in adapter '{c}'; use builtin:junit or builtin:json"));
                 }
                 c => Adapter::Command(c.split_whitespace().map(str::to_owned).collect()),
             };
             let fixture = (!fixture.is_empty() && fixture != "-").then(|| PathBuf::from(fixture));
-            Ok(AdapterDef {
-                name,
-                input,
-                adapter,
-                fixture,
-            })
+            Ok(AdapterDef { name, input, adapter, fixture })
         })
         .collect()
 }
@@ -215,11 +193,7 @@ pub fn run_adapter(root: &Path, a: &Adapter, file: &Path) -> Result<Vec<Record>,
         }
         Adapter::Command(argv) => {
             let (prog, args) = argv.split_first().ok_or("empty adapter command")?;
-            let prog_path = if prog.contains('/') {
-                root.join(prog).display().to_string()
-            } else {
-                prog.clone()
-            };
+            let prog_path = if prog.contains('/') { root.join(prog).display().to_string() } else { prog.clone() };
             let out = Command::new(&prog_path)
                 .args(args)
                 .arg(&full)
@@ -274,24 +248,14 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
         let mut name = String::new();
         let mut class = String::new();
         for a in e.attributes().flatten() {
-            let v = a
-                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                .map(|c| c.into_owned())
-                .unwrap_or_default();
+            let v = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|c| c.into_owned()).unwrap_or_default();
             match a.key.as_ref() {
                 "name" => name = v,
                 "classname" => class = v,
                 _ => {}
             }
         }
-        (
-            name,
-            if class.is_empty() {
-                String::new()
-            } else {
-                format!("{class}.")
-            },
-        )
+        (name, if class.is_empty() { String::new() } else { format!("{class}.") })
     };
     let finish = |name: String, verdict: Verdict, out: &mut Vec<Record>| {
         for id in ids_in_test_name(&name) {
@@ -301,10 +265,7 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
         }
     };
     loop {
-        match reader
-            .read_event()
-            .map_err(|e| format!("{file}: invalid XML: {e}"))?
-        {
+        match reader.read_event().map_err(|e| format!("{file}: invalid XML: {e}"))? {
             Event::Start(e) if e.name().as_ref() == "testcase" => {
                 let (n, c) = attrs(&e);
                 current = Some((format!("{c}{n}"), Verdict::Pass));
@@ -383,17 +344,13 @@ pub fn collect(root: &Path, semp: &Semp) -> Collected {
                         c.records.push(r);
                     }
                 }
-                Err(e) => c
-                    .problems
-                    .push(format!("{} ({}): {e}", file.display(), d.name)),
+                Err(e) => c.problems.push(format!("{} ({}): {e}", file.display(), d.name)),
             }
         }
     }
     match std::fs::read_to_string(root.join(SIGNED_FILE)) {
         Ok(src) => match json_lines(&src) {
-            Ok(rs) => c
-                .records
-                .extend(rs.into_iter().filter(|r| r.signed.is_some())),
+            Ok(rs) => c.records.extend(rs.into_iter().filter(|r| r.signed.is_some())),
             Err(e) => c.problems.push(format!("{SIGNED_FILE}: {e}")),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -413,7 +370,10 @@ pub fn check_fixtures(root: &Path, semp: &Semp) -> Vec<String> {
     for d in defs {
         let Some(fx) = &d.fixture else {
             if matches!(d.adapter, Adapter::Command(_)) {
-                problems.push(format!("adapter '{}' has no fixture; command adapters need one (input file plus expected.jsonl)", d.name));
+                problems.push(format!(
+                    "adapter '{}' has no fixture; command adapters need one (input file plus expected.jsonl)",
+                    d.name
+                ));
             }
             continue;
         };
@@ -423,11 +383,7 @@ pub fn check_fixtures(root: &Path, semp: &Semp) -> Vec<String> {
         {
             Ok(e) => e,
             Err(e) => {
-                problems.push(format!(
-                    "adapter '{}': {}/expected.jsonl: {e}",
-                    d.name,
-                    fx.display()
-                ));
+                problems.push(format!("adapter '{}': {}/expected.jsonl: {e}", d.name, fx.display()));
                 continue;
             }
         };
@@ -444,11 +400,7 @@ pub fn check_fixtures(root: &Path, semp: &Semp) -> Vec<String> {
             })
             .and_then(|p| p.strip_prefix(root).ok().map(Path::to_path_buf));
         let Some(input) = input else {
-            problems.push(format!(
-                "adapter '{}': fixture {} has no input file",
-                d.name,
-                fx.display()
-            ));
+            problems.push(format!("adapter '{}': fixture {} has no input file", d.name, fx.display()));
             continue;
         };
         let strip = |mut r: Record| {
@@ -492,8 +444,7 @@ mod tests {
     #[test]
     fn junit_verdicts_by_id() {
         let rs = junit(XML, "r.xml").unwrap();
-        let got: Vec<(&str, Option<Verdict>)> =
-            rs.iter().map(|r| (r.item.as_str(), r.result)).collect();
+        let got: Vec<(&str, Option<Verdict>)> = rs.iter().map(|r| (r.item.as_str(), r.result)).collect();
         assert_eq!(
             got,
             vec![
@@ -508,21 +459,10 @@ mod tests {
 
     #[test]
     fn json_records_are_validated() {
-        assert!(
-            json_lines(r#"{"item":"SYR-1","method":"T","kind":"verdict","result":"pass"}"#).is_ok()
-        );
-        let e = json_lines(r#"{"item":"SYR-1","method":"X","kind":"verdict","result":"pass"}"#)
-            .unwrap_err();
+        assert!(json_lines(r#"{"item":"SYR-1","method":"T","kind":"verdict","result":"pass"}"#).is_ok());
+        let e = json_lines(r#"{"item":"SYR-1","method":"X","kind":"verdict","result":"pass"}"#).unwrap_err();
         assert!(e.contains("line 1") && e.contains("method"));
-        assert!(
-            json_lines(r#"{"item":"SYR-1","method":"T","kind":"measurement","metric":"t"}"#)
-                .is_err()
-        );
-        assert!(
-            json_lines(
-                r#"{"item":"SYR-1","method":"T","kind":"verdict","result":"pass","extra":1}"#
-            )
-            .is_err()
-        );
+        assert!(json_lines(r#"{"item":"SYR-1","method":"T","kind":"measurement","metric":"t"}"#).is_err());
+        assert!(json_lines(r#"{"item":"SYR-1","method":"T","kind":"verdict","result":"pass","extra":1}"#).is_err());
     }
 }

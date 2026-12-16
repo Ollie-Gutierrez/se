@@ -20,18 +20,14 @@ impl Semp {
     }
 
     pub fn parse(src: &str) -> Semp {
-        Semp {
-            src: src.to_owned(),
-        }
+        Semp { src: src.to_owned() }
     }
 
     /// Body of `## <title>` (case-insensitive), up to the next level-1 or level-2 heading.
     pub fn section(&self, title: &str) -> Option<String> {
         let mut out: Option<Vec<&str>> = None;
         for line in self.src.lines() {
-            let heading = line
-                .strip_prefix("## ")
-                .or_else(|| line.strip_prefix("# ").map(|_| ""));
+            let heading = line.strip_prefix("## ").or_else(|| line.strip_prefix("# ").map(|_| ""));
             if let Some(h) = heading {
                 if out.is_some() {
                     break;
@@ -56,17 +52,10 @@ impl Semp {
             .map(str::trim)
             .skip_while(|l| !l.starts_with('|'))
             .take_while(|l| l.starts_with('|'))
-            .map(|l| {
-                l.trim_matches('|')
-                    .split('|')
-                    .map(|c| c.trim().to_owned())
-                    .collect()
-            })
+            .map(|l| l.trim_matches('|').split('|').map(|c| c.trim().to_owned()).collect())
             .collect();
-        let is_rule = |r: &Vec<String>| {
-            r.iter()
-                .all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
-        };
+        let is_rule =
+            |r: &Vec<String>| r.iter().all(|c| !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')));
         Some(rows.into_iter().skip(1).filter(|r| !is_rule(r)).collect())
     }
 }
@@ -80,10 +69,7 @@ mod tests {
         let s = Semp::parse(
             "# SEMP\n\n## Environments\n\nText.\n\n| Name | Description |\n|---|---|\n| ref | CI box |\n| dev | laptop |\n\n## Other\n| a |\n",
         );
-        assert_eq!(
-            s.table("environments").unwrap(),
-            vec![vec!["ref", "CI box"], vec!["dev", "laptop"]]
-        );
+        assert_eq!(s.table("environments").unwrap(), vec![vec!["ref", "CI box"], vec!["dev", "laptop"]]);
         assert!(s.table("missing").is_none());
     }
 }

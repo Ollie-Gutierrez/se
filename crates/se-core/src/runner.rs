@@ -1,0 +1,771 @@
+//! Task runner (spec 9.3 to 9.6). The core decides what runs next, compiles
+//! briefs, and verifies every session's result itself: it diffs the tree,
+//! reverts writes outside the allowlist, restores locked tests, runs the gate
+//! and judges evidence. A harness only executes the actions it is given.
+
+use crate::edit::{self, Changes, Edit};
+use crate::evidence;
+use crate::gate;
+use crate::git;
+use crate::glob;
+use crate::item::{Id, Item};
+use crate::lint::statement;
+use crate::project::Project;
+use crate::semp::Semp;
+use crate::vcrm::{self, Status};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+pub const RUNS_DIR: &str = "se/.runs";
+pub const PROGRESS_FILE: &str = "se/progress.md";
+pub const LEDGER_FILE: &str = "se/reviews/ledger.jsonl";
+/// Written by the core or the executor, never by agents; not part of session diffs.
+const SNAP_EXCLUDES: &[&str] = &["se/.runs", "se/.results", "se/costs.jsonl"];
+const ALWAYS_DENY: &[&str] = &["se/**", ".git/**", ".maki/**"];
+/// Characters per token, for brief size estimates.
+const CHARS_PER_TOKEN: usize = 4;
+/// Failure output kept for feedback; the end is where failures are summarised.
+const FEEDBACK_LINES: usize = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Role {
+    TestEngineer,
+    Implementer,
+    Assessor,
+}
+
+impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::TestEngineer => "test-engineer",
+            Role::Implementer => "implementer",
+            Role::Assessor => "assessor",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Role> {
+        [Role::TestEngineer, Role::Implementer, Role::Assessor].into_iter().find(|r| r.name() == s)
+    }
+
+    fn prompt(self) -> &'static str {
+        match self {
+            Role::TestEngineer => include_str!("../../../knowledge/prompts/test-engineer.md"),
+            Role::Implementer => include_str!("../../../knowledge/prompts/implementer.md"),
+            Role::Assessor => include_str!("../../../knowledge/prompts/assessor.md"),
+        }
+    }
+
+    fn tools(self) -> &'static [&'static str] {
+        match self {
+            Role::TestEngineer | Role::Implementer => {
+                &["read", "grep", "glob", "index", "write", "edit", "se_gate", "se_ask", "se_ref"]
+            }
+            Role::Assessor => &["read", "grep", "glob", "index", "se_ref"],
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RoleCfg {
+    pub tier: String,
+    pub thinking: String,
+    pub iterations: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub test_paths: Vec<String>,
+    pub toolchain_files: Vec<String>,
+    pub roles: BTreeMap<Role, RoleCfg>,
+}
+
+fn globs_in(semp: &Semp, section: &str) -> Option<Vec<String>> {
+    let body = semp.section(section)?;
+    let v: Vec<String> = body
+        .lines()
+        .map(|l| l.trim().trim_start_matches(['-', '*']).trim())
+        .filter(|l| !l.is_empty() && !l.starts_with('|'))
+        .flat_map(|l| l.split(',').map(|s| s.trim().trim_matches('`').to_owned()).collect::<Vec<_>>())
+        .filter(|s| !s.is_empty())
+        .collect();
+    Some(v)
+}
+
+impl Config {
+    /// From the SEMP `## Test paths`, `## Toolchain files` and `## Roles` sections, with defaults.
+    pub fn from_semp(semp: &Semp) -> Config {
+        let mut roles = BTreeMap::from([
+            (Role::TestEngineer, RoleCfg { tier: "medium".into(), thinking: "high".into(), iterations: 6 }),
+            (Role::Implementer, RoleCfg { tier: "medium".into(), thinking: "high".into(), iterations: 8 }),
+            (Role::Assessor, RoleCfg { tier: "strong".into(), thinking: "high".into(), iterations: 1 }),
+        ]);
+        for row in semp.table("Roles").unwrap_or_default() {
+            let Some(role) = row.first().and_then(|r| Role::parse(&r.to_lowercase())) else { continue };
+            let cfg = roles.get_mut(&role).expect("all roles have defaults");
+            if let Some(t) = row.get(1).filter(|s| !s.is_empty()) {
+                cfg.tier = t.clone();
+            }
+            if let Some(t) = row.get(2).filter(|s| !s.is_empty()) {
+                cfg.thinking = t.clone();
+            }
+            if let Some(n) = row.get(3).and_then(|s| s.parse().ok()) {
+                cfg.iterations = n;
+            }
+        }
+        Config {
+            test_paths: globs_in(semp, "Test paths")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| vec!["tests/**".into()]),
+            toolchain_files: globs_in(semp, "Toolchain files").unwrap_or_default(),
+            roles,
+        }
+    }
+
+    fn deny(&self) -> Vec<String> {
+        ALWAYS_DENY.iter().map(|s| s.to_string()).chain(self.toolchain_files.iter().cloned()).collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    Writer,
+    Implementer,
+    Review,
+    Done,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Run {
+    pub id: String,
+    pub role: Role,
+    pub snapshot: String,
+    pub write_allow: Vec<String>,
+    pub action: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskState {
+    pub task: String,
+    pub phase: Phase,
+    pub run: Option<Run>,
+    pub seq: u32,
+    /// Tree at the first step; the task's commit covers everything changed since.
+    pub start_tree: Option<String>,
+    pub locked: BTreeMap<String, String>,
+    pub locked_tree: Option<String>,
+    pub writer_failures: u32,
+    pub impl_failures: u32,
+    pub review_failures: u32,
+    pub escalated: bool,
+    pub feedback: Vec<String>,
+    pub log: Vec<String>,
+    pub reason: Option<String>,
+}
+
+impl TaskState {
+    fn new(task: &str, phase: Phase) -> TaskState {
+        TaskState {
+            task: task.to_owned(),
+            phase,
+            run: None,
+            seq: 0,
+            start_tree: None,
+            locked: BTreeMap::new(),
+            locked_tree: None,
+            writer_failures: 0,
+            impl_failures: 0,
+            review_failures: 0,
+            escalated: false,
+            feedback: vec![],
+            log: vec![],
+            reason: None,
+        }
+    }
+}
+
+fn state_path(root: &Path, task: &str) -> PathBuf {
+    root.join(RUNS_DIR).join(task).join("state.json")
+}
+
+pub fn load_state(root: &Path, task: &str) -> Option<TaskState> {
+    serde_json::from_str(&std::fs::read_to_string(state_path(root, task)).ok()?).ok()
+}
+
+fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
+    let p = state_path(root, &s.task);
+    std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&p, serde_json::to_string_pretty(s).unwrap()).map_err(|e| e.to_string())
+}
+
+fn matches_any(path: &Path, globs: &[String]) -> bool {
+    let s = path.to_string_lossy();
+    globs.iter().any(|g| glob::to_regex(g).is_match(&s))
+}
+
+fn allowed(path: &Path, allow: &[String], deny: &[String]) -> bool {
+    matches_any(path, allow) && !matches_any(path, deny)
+}
+
+/// The literal directory prefix of a glob, for conservative overlap checks.
+fn literal(g: &str) -> &str {
+    let cut = g.find(['*', '?']).unwrap_or(g.len());
+    &g[..cut]
+}
+
+fn overlap(a: &[String], b: &[String]) -> bool {
+    a.iter().any(|x| b.iter().any(|y| literal(x).starts_with(literal(y)) || literal(y).starts_with(literal(x))))
+}
+
+/// Items a task delivers, and which of them need tests written first.
+fn task_items<'a>(p: &'a Project, task: &Item) -> Vec<&'a Item> {
+    task.ids("see").iter().filter_map(|id| p.get(id)).filter(|i| !i.is_retired()).collect()
+}
+
+fn needs_tests(i: &Item) -> bool {
+    i.list("verify").contains(&"T") && i.get("existing") != Some("yes")
+}
+
+fn is_key(i: &Item) -> bool {
+    i.get("key") == Some("yes") || i.get("critical") == Some("yes")
+}
+
+fn owns(task: &Item) -> Vec<String> {
+    task.list("owns").into_iter().map(str::to_owned).collect()
+}
+
+#[derive(Debug)]
+pub enum Next {
+    Task(Id),
+    Empty,
+    OnlyBlocked(Vec<String>),
+}
+
+/// Spec 9.6: tasks whose `after:` are done, never two active tasks with overlapping `owns:`.
+/// With `fresh`, tasks that already have a session running are skipped, so a
+/// parallel executor gets new work.
+pub fn next(root: &Path, p: &Project, fresh: bool) -> Next {
+    let mut tasks: Vec<&Item> = p.items().filter(|i| i.id.prefix == "TSK" && !i.is_retired()).collect();
+    tasks.sort_by(|a, b| a.id.cmp(&b.id));
+    let status = |i: &Item| i.get("status").unwrap_or("todo").to_owned();
+    let state = |i: &Item| load_state(root, &i.id.raw);
+    let active: Vec<&Item> = tasks.iter().copied().filter(|t| state(t).is_some_and(|s| s.run.is_some())).collect();
+    let open: Vec<&Item> = tasks.iter().copied().filter(|t| status(t) != "done").collect();
+    if open.is_empty() {
+        return Next::Empty;
+    }
+    let mut waiting = Vec::new();
+    // Tasks already under way first, then in ID order.
+    let mut order = open.clone();
+    order.sort_by_key(|t| (state(t).is_none(), t.id.clone()));
+    for t in order {
+        let st = state(t);
+        if fresh && st.as_ref().is_some_and(|s| s.run.is_some()) {
+            continue;
+        }
+        if status(t) == "blocked" || st.as_ref().is_some_and(|s| s.phase == Phase::Blocked) {
+            waiting.push(format!("{} blocked", t.id));
+            continue;
+        }
+        let pending: Vec<String> = t
+            .ids("after")
+            .iter()
+            .filter(|a| p.get(a).is_none_or(|x| x.get("status") != Some("done")))
+            .map(|a| a.raw.clone())
+            .collect();
+        if !pending.is_empty() {
+            waiting.push(format!("{} after {}", t.id, pending.join(", ")));
+            continue;
+        }
+        let clash = active.iter().find(|a| a.id != t.id && overlap(&owns(a), &owns(t)));
+        if let Some(a) = clash {
+            waiting.push(format!("{} owns overlap with active {}", t.id, a.id));
+            continue;
+        }
+        return Next::Task(t.id.clone());
+    }
+    Next::OnlyBlocked(waiting)
+}
+
+fn set_status(p: &Project, id: &Id, status: &str) -> Result<(), String> {
+    let changes = Changes { set: vec![("status".into(), status.into())], ..Default::default() };
+    edit::apply(p, Edit::Update { id: id.clone(), changes }).map(|_| ()).map_err(|e| match e {
+        edit::Error::Rejected(fs) => fs.iter().map(|f| f.message.clone()).collect::<Vec<_>>().join("; "),
+        e => e.to_string(),
+    })
+}
+
+fn next_tier(t: &str) -> &str {
+    match t {
+        "fast" => "medium",
+        _ => "strong",
+    }
+}
+
+fn item_block(p: &Project, i: &Item, out: &mut String) {
+    out.push_str(&format!("\n### {} {}\n", i.id, i.title));
+    let st = statement(i);
+    if !st.is_empty() {
+        out.push_str(&format!("{st}\n"));
+    }
+    for k in ["class", "verify", "criteria", "check", "key", "critical", "existing"] {
+        if let Some(v) = i.get(k) {
+            out.push_str(&format!("- {k}: {v}\n"));
+        }
+    }
+    if needs_tests(i) {
+        out.push_str("- needs tests: yes\n");
+    }
+    for parent in i.ids("from").iter().filter_map(|id| p.get(id)) {
+        out.push_str(&format!("- derived from {} {}: {}\n", parent.id, parent.title, statement(parent)));
+    }
+}
+
+fn compile_brief(p: &Project, task: &Item, role: Role, st: &TaskState, cfg: &Config, write_allow: &[String]) -> String {
+    let mut b = format!("# {} {}\n\nRole: {}.\n", task.id, task.title, role.name());
+    let st_task = statement(task);
+    if !st_task.is_empty() {
+        b.push_str(&format!("\n{st_task}\n"));
+    }
+    b.push_str("\n## Items\n");
+    for i in task_items(p, task) {
+        item_block(p, i, &mut b);
+    }
+    b.push_str("\n## Paths\n");
+    if write_allow.is_empty() {
+        b.push_str("- You may not write any files.\n");
+    } else {
+        b.push_str(&format!("- You may write: {}\n", write_allow.join(", ")));
+    }
+    if role == Role::TestEngineer {
+        b.push_str(&format!("- Test paths: {}\n", cfg.test_paths.join(", ")));
+    }
+    if !st.locked.is_empty() {
+        let l: Vec<&str> = st.locked.keys().map(String::as_str).collect();
+        b.push_str(&format!("- Locked tests (read only): {}\n", l.join(", ")));
+    }
+    match role {
+        Role::TestEngineer => b.push_str(
+            "\n## Done when\nEvery item marked \"needs tests\" has a test naming its ID, `se_gate fast` passes, and the tests fail against the current code.\n",
+        ),
+        Role::Implementer => b.push_str("\n## Done when\n`se_gate full` is green and every item above is satisfied.\n"),
+        Role::Assessor => b.push_str("\n## Done when\nYou have reviewed the change and ended with a VERDICT line.\n"),
+    }
+    if !st.feedback.is_empty() {
+        b.push_str("\n## Previous attempt\n");
+        for f in &st.feedback {
+            b.push_str(&format!("{f}\n"));
+        }
+    }
+    b
+}
+
+/// The next action for the executor (spec 9.4).
+pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String> {
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let id = match task {
+        Some(t) => t.clone(),
+        None => match next(root, &p, fresh) {
+            Next::Task(t) => t,
+            Next::Empty => return Ok(json!({"schema": 1, "action": "done", "reason": "no open tasks"})),
+            Next::OnlyBlocked(w) => return Ok(json!({"schema": 1, "action": "wait", "reason": w.join("; ")})),
+        },
+    };
+    let t = p.get(&id).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{id} is not a task"))?;
+    let mut st = load_state(root, &t.id.raw).unwrap_or_else(|| {
+        let phase = if task_items(&p, t).iter().any(|i| needs_tests(i)) { Phase::Writer } else { Phase::Implementer };
+        TaskState::new(&t.id.raw, phase)
+    });
+    if let Some(r) = &st.run {
+        return Ok(r.action.clone());
+    }
+    let role = match st.phase {
+        Phase::Done => return Ok(json!({"schema": 1, "action": "done", "task": st.task})),
+        Phase::Blocked => return Ok(json!({"schema": 1, "action": "blocked", "task": st.task, "reason": st.reason})),
+        Phase::Writer => Role::TestEngineer,
+        Phase::Implementer => Role::Implementer,
+        Phase::Review => Role::Assessor,
+    };
+    if t.get("status").unwrap_or("todo") == "todo" {
+        set_status(&p, &t.id, "doing")?;
+    }
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let t = p.get(&id).expect("task still present");
+    let semp = Semp::load(root).map_err(|e| e.to_string())?;
+    let cfg = Config::from_semp(&semp);
+    let deny = cfg.deny();
+    let task_owns = owns(t);
+    let write_allow: Vec<String> = match role {
+        Role::TestEngineer => cfg.test_paths.iter().chain(task_owns.iter()).cloned().collect(),
+        Role::Implementer => task_owns.clone(),
+        Role::Assessor => vec![],
+    };
+    let snapshot = git::snapshot(root, SNAP_EXCLUDES)?;
+    st.start_tree.get_or_insert_with(|| snapshot.clone());
+    st.seq += 1;
+    let run_id = format!("{}/{:03}-{}", st.task, st.seq, role.name());
+    let dir = root.join(RUNS_DIR).join(&run_id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let brief = compile_brief(&p, t, role, &st, &cfg, &write_allow);
+    std::fs::write(dir.join("brief.md"), &brief).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("prompt.md"), role.prompt()).map_err(|e| e.to_string())?;
+    let rc = &cfg.roles[&role];
+    let tier = if role == Role::Implementer && st.escalated { next_tier(&rc.tier).to_owned() } else { rc.tier.clone() };
+    let rel = |f: &str| format!("{RUNS_DIR}/{run_id}/{f}");
+    let goal = match role {
+        Role::Implementer => json!({"command": ["se", "gate", "full"], "max_iterations": rc.iterations}),
+        _ => Value::Null,
+    };
+    let action = json!({
+        "schema": 1,
+        "action": "spawn",
+        "run_id": run_id,
+        "role": role.name(),
+        "node": crate::project::Project::node_of(&t.file),
+        "task": st.task,
+        "brief_path": rel("brief.md"),
+        "prompt_path": rel("prompt.md"),
+        "brief_tokens": brief.len() / CHARS_PER_TOKEN,
+        "tier": tier,
+        "distinct_from": if role == Role::Assessor { json!("implementer") } else { Value::Null },
+        "thinking": rc.thinking,
+        "max_turns": rc.iterations * 10,
+        "tools": role.tools(),
+        "write_allow": write_allow,
+        "deny": deny,
+        "goal": goal,
+        "worktree": Value::Null,
+    });
+    st.run = Some(Run { id: run_id, role, snapshot, write_allow, action: action.clone() });
+    save_state(root, &st)?;
+    Ok(action)
+}
+
+fn tail(s: &str, n: usize) -> String {
+    let lines: Vec<&str> = s.lines().collect();
+    lines[lines.len().saturating_sub(n)..].join("\n")
+}
+
+static VERDICT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^\s*VERDICT:\s*(pass-with-actions|pass|fail)\s*$").unwrap());
+
+/// Verifies a finished session and advances the task (spec 9.3).
+pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, String> {
+    let task = run_id.split('/').next().unwrap_or_default();
+    let mut st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
+    let run = st
+        .run
+        .clone()
+        .filter(|r| r.id == run_id)
+        .ok_or_else(|| format!("{run_id} is not the current run of {task}"))?;
+    let semp = Semp::load(root).map_err(|e| e.to_string())?;
+    let cfg = Config::from_semp(&semp);
+    let deny = cfg.deny();
+    let mut msgs = Vec::new();
+
+    // 1. Revert anything outside the write allowlist.
+    let now = git::snapshot(root, SNAP_EXCLUDES)?;
+    let mut kept = Vec::new();
+    for path in git::changed(root, &run.snapshot, &now)? {
+        if allowed(&path, &run.write_allow, &deny) {
+            kept.push(path);
+        } else {
+            git::restore(root, &run.snapshot, &path)?;
+            msgs.push(format!("tamper: reverted {} (outside the write allowlist)", path.display()));
+        }
+    }
+    // 2. Locked tests must be byte-identical.
+    if let Some(lt) = &st.locked_tree {
+        for (path, hash) in &st.locked {
+            let pb = PathBuf::from(path);
+            if git::blob_hash(root, &pb).as_deref() != Some(hash.as_str()) {
+                git::restore(root, lt, &pb)?;
+                kept.retain(|k| k != &pb);
+                msgs.push(format!("tamper: restored locked test {path}"));
+            }
+        }
+    }
+    st.run = None;
+    st.log.extend(msgs.iter().cloned());
+
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let t = p.get(&Id::parse(task).ok_or("bad task id")?).ok_or_else(|| format!("{task} no longer exists"))?.clone();
+    let items: Vec<Item> = task_items(&p, &t).into_iter().cloned().collect();
+    let failures = match run.role {
+        Role::TestEngineer => verify_writer(root, &p, &cfg, &items, &mut st, &kept, &mut msgs)?,
+        Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
+        Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
+    };
+    st.log.extend(failures.iter().cloned());
+    if st.phase == Phase::Done {
+        finish(root, &t, &st, &mut msgs)?;
+    }
+    save_state(root, &st)?;
+    if st.phase == Phase::Blocked {
+        let p = Project::load(root).map_err(|e| e.to_string())?;
+        set_status(&p, &t.id, "blocked")?;
+    }
+    Ok(json!({"schema": 1, "task": st.task, "phase": st.phase, "ok": failures.is_empty(),
+        "messages": msgs, "failures": failures, "reason": st.reason}))
+}
+
+fn gate_failure(r: &gate::GateRun, mode: &str) -> Option<String> {
+    if let Some(u) = &r.unstamped {
+        return Some(format!("gate {mode}: {u}"));
+    }
+    (r.code != 0).then(|| format!("gate {mode} exit {}:\n{}", r.code, tail(&r.output, FEEDBACK_LINES)))
+}
+
+fn rows_for(root: &Path, p: &Project, fp: Option<&str>) -> Vec<vcrm::Row> {
+    let semp = Semp::load(root).unwrap_or_else(|_| Semp::parse(""));
+    let envs: Vec<String> =
+        semp.table("Environments").unwrap_or_default().into_iter().filter_map(|r| r.into_iter().next()).collect();
+    let c = evidence::collect(root, &semp);
+    vcrm::build(p, &c.records, fp, &envs).rows
+}
+
+fn verify_writer(
+    root: &Path,
+    p: &Project,
+    cfg: &Config,
+    items: &[Item],
+    st: &mut TaskState,
+    kept: &[PathBuf],
+    msgs: &mut Vec<String>,
+) -> Result<Vec<String>, String> {
+    let mut fail = Vec::new();
+    let tests: Vec<PathBuf> =
+        git::ls_files(root).unwrap_or_default().into_iter().filter(|f| matches_any(f, &cfg.test_paths)).collect();
+    // A test names an item in its file name or its contents.
+    let texts: Vec<String> = tests
+        .iter()
+        .map(|f| format!("{}\n{}", f.display(), std::fs::read_to_string(root.join(f)).unwrap_or_default()))
+        .collect();
+    let t_items: Vec<&Item> = items.iter().filter(|i| needs_tests(i)).collect();
+    for i in &t_items {
+        let re = i.id.code_pattern();
+        if !texts.iter().any(|t| re.is_match(t)) {
+            fail.push(format!(
+                "no test names {}; name at least one test with the ID, e.g. test_{}_{}",
+                i.id, i.id.prefix, i.id.num
+            ));
+        }
+    }
+    let fast = gate::run(root, "fast")?;
+    if let Some(f) = gate_failure(&fast, "fast") {
+        fail.push(format!("tests must pass lint and type checks: {f}"));
+    }
+    if fail.is_empty() {
+        let test = gate::run(root, "test")?;
+        if let Some(u) = &test.unstamped {
+            fail.push(format!("gate test: {u}"));
+        }
+        let rows = rows_for(root, p, test.fingerprint.as_deref());
+        for i in &t_items {
+            match rows.iter().find(|r| r.id == i.id.raw).map(|r| r.status) {
+                Some(Status::Failed) => {}
+                Some(Status::Satisfied) => fail.push(format!(
+                    "red check: the tests for {} pass before implementation, so they do not test its criteria",
+                    i.id
+                )),
+                _ => {
+                    fail.push(format!("red check: no failing test result names {}; the tests must run and fail", i.id))
+                }
+            }
+        }
+    }
+    if fail.is_empty() {
+        let lock: Vec<PathBuf> = kept.iter().filter(|k| matches_any(k, &cfg.test_paths)).cloned().collect();
+        for l in &lock {
+            if let Some(h) = git::blob_hash(root, l) {
+                st.locked.insert(l.display().to_string(), h);
+            }
+        }
+        st.locked_tree = Some(git::snapshot(root, SNAP_EXCLUDES)?);
+        let ids: Vec<String> = t_items.iter().map(|i| i.id.raw.clone()).collect();
+        if let Some(c) = git::commit(root, kept, &format!("test({}): tests for {}", st.task, ids.join(", ")))? {
+            msgs.push(format!("committed tests {}", &c[..c.len().min(10)]));
+        }
+        msgs.push(format!("locked {} test file(s)", lock.len()));
+        st.phase = Phase::Implementer;
+        st.feedback.clear();
+    } else {
+        st.writer_failures += 1;
+        st.feedback = fail.clone();
+        if st.writer_failures >= 2 {
+            st.phase = Phase::Blocked;
+            st.reason = Some(format!("test writer failed twice: {}", fail.join("; ")));
+        }
+    }
+    Ok(fail)
+}
+
+fn verify_implementer(
+    root: &Path,
+    p: &Project,
+    t: &Item,
+    items: &[Item],
+    st: &mut TaskState,
+    kept: &[PathBuf],
+    msgs: &mut Vec<String>,
+) -> Result<Vec<String>, String> {
+    let mut fail = Vec::new();
+    let full = gate::run(root, "full")?;
+    if let Some(f) = gate_failure(&full, "full") {
+        fail.push(f);
+    }
+    let rows = rows_for(root, p, full.fingerprint.as_deref());
+    for i in items.iter().filter(|i| i.get("verify").is_some()) {
+        match rows.iter().find(|r| r.id == i.id.raw) {
+            Some(r) if r.status == Status::Satisfied => {}
+            Some(r) => {
+                let detail: Vec<String> = r.methods.iter().flat_map(|m| m.detail.clone()).collect();
+                fail.push(format!("{} is {}: {}", i.id, r.status.label(), detail.join("; ")));
+            }
+            None => fail.push(format!("{} has no verification row", i.id)),
+        }
+    }
+    if fail.is_empty() && items.iter().any(is_key) {
+        let product: Vec<String> =
+            kept.iter().filter(|k| matches_any(k, &owns(t))).map(|k| k.display().to_string()).collect();
+        if !product.is_empty() {
+            let out = std::process::Command::new(root.join(gate::GATE_SCRIPT))
+                .arg("mutate")
+                .args(&product)
+                .current_dir(root)
+                .output()
+                .map_err(|e| e.to_string())?;
+            let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            match out.status.code() {
+                Some(0) => msgs.push("mutation testing passed".into()),
+                Some(3) => {
+                    st.phase = Phase::Blocked;
+                    st.reason = Some("key or critical items need mutation testing; configure `se/gate mutate`".into());
+                    return Ok(vec![st.reason.clone().unwrap()]);
+                }
+                _ => fail.push(format!("surviving mutants:\n{}", tail(&text, FEEDBACK_LINES))),
+            }
+        }
+    }
+    if fail.is_empty() {
+        st.feedback.clear();
+        st.phase = if items.iter().any(is_key) { Phase::Review } else { Phase::Done };
+        if st.phase == Phase::Review && ledger_has(root, &review_key(root, t, items)?) {
+            msgs.push("unchanged since a passed review; review skipped".into());
+            st.phase = Phase::Done;
+        }
+    } else {
+        impl_failed(st, &fail);
+    }
+    Ok(fail)
+}
+
+fn impl_failed(st: &mut TaskState, fail: &[String]) {
+    st.impl_failures += 1;
+    st.feedback = fail.to_vec();
+    if st.escalated {
+        st.phase = Phase::Blocked;
+        st.reason = Some(format!("implementer failed after escalation: {}", fail.join("; ")));
+    } else {
+        st.escalated = true;
+        st.phase = Phase::Implementer;
+    }
+}
+
+/// What a review covers: the code tree and the task's items as written.
+fn review_key(root: &Path, t: &Item, items: &[Item]) -> Result<String, String> {
+    let code = git::fingerprint(root)?;
+    let text: String = items.iter().map(crate::item::render_item).collect::<Vec<_>>().join("\n");
+    Ok(format!("{}:{code}:{:x}", t.id, fxhash(&text)))
+}
+
+/// Stable 64-bit FNV-1a; only needs to detect change, not resist attack.
+fn fxhash(s: &str) -> u64 {
+    s.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+fn ledger_has(root: &Path, key: &str) -> bool {
+    std::fs::read_to_string(root.join(LEDGER_FILE))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .any(|v| v["key"] == key && v["verdict"] != "fail")
+}
+
+fn verify_review(
+    root: &Path,
+    t: &Item,
+    st: &mut TaskState,
+    output: Option<&str>,
+    msgs: &mut Vec<String>,
+) -> Result<Vec<String>, String> {
+    let out = output.unwrap_or("");
+    let verdict = VERDICT.captures_iter(out).last().map(|c| c[1].to_owned());
+    let Some(v) = verdict else {
+        st.review_failures += 1;
+        let f = "assessor output has no `VERDICT: pass | pass-with-actions | fail` line".to_owned();
+        if st.review_failures >= 2 {
+            st.phase = Phase::Blocked;
+            st.reason = Some(f.clone());
+        }
+        return Ok(vec![f]);
+    };
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let items: Vec<Item> = task_items(&p, t).into_iter().cloned().collect();
+    let key = review_key(root, t, &items)?;
+    let path = root.join(LEDGER_FILE);
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let line = json!({"task": t.id.raw, "key": key, "verdict": v}).to_string();
+    let prev = std::fs::read_to_string(&path).unwrap_or_default();
+    std::fs::write(&path, format!("{prev}{line}\n")).map_err(|e| e.to_string())?;
+    msgs.push(format!("review verdict: {v}"));
+    if v == "fail" {
+        let f = format!("review failed:\n{}", tail(out, FEEDBACK_LINES));
+        impl_failed(st, std::slice::from_ref(&f));
+        return Ok(vec![f]);
+    }
+    st.phase = Phase::Done;
+    Ok(vec![])
+}
+
+fn finish(root: &Path, t: &Item, st: &TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    set_status(&p, &t.id, "done")?;
+    let prog = root.join(PROGRESS_FILE);
+    let prev = std::fs::read_to_string(&prog).unwrap_or_default();
+    std::fs::write(&prog, format!("{prev}- {} done: {}\n", t.id, t.title)).map_err(|e| e.to_string())?;
+    let now = git::snapshot(root, SNAP_EXCLUDES)?;
+    let mut paths = match &st.start_tree {
+        Some(s) => git::changed(root, s, &now)?,
+        None => vec![],
+    };
+    for f in [PathBuf::from(PROGRESS_FILE), t.file.clone(), PathBuf::from(LEDGER_FILE)] {
+        if root.join(&f).exists() && !paths.contains(&f) {
+            paths.push(f);
+        }
+    }
+    if let Some(c) = git::commit(root, &paths, &format!("feat({}): {}", t.id, t.title))? {
+        msgs.push(format!("committed {}", &c[..c.len().min(10)]));
+    }
+    Ok(())
+}
+
+/// The brief a role would get for a task now, without starting a run.
+pub fn brief(root: &Path, id: &Id, role: Role) -> Result<String, String> {
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let t = p.get(id).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{id} is not a task"))?;
+    let cfg = Config::from_semp(&Semp::load(root).map_err(|e| e.to_string())?);
+    let st = load_state(root, &t.id.raw).unwrap_or_else(|| TaskState::new(&t.id.raw, Phase::Writer));
+    let allow: Vec<String> = match role {
+        Role::TestEngineer => cfg.test_paths.iter().cloned().chain(owns(t)).collect(),
+        Role::Implementer => owns(t),
+        Role::Assessor => vec![],
+    };
+    Ok(compile_brief(&p, t, role, &st, &cfg, &allow))
+}

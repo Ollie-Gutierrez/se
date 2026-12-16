@@ -8,7 +8,7 @@ use se_core::project::{self, Project};
 use se_core::reference::{Corpus, Ref};
 use se_core::semp::Semp;
 use se_core::status;
-use se_core::{evidence, gate, lint, vcrm};
+use se_core::{evidence, gate, lint, runner, vcrm};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -28,11 +28,7 @@ const EXIT_USAGE: u8 = 2;
 const GATE_TAIL: usize = 40;
 
 #[derive(Parser)]
-#[command(
-    name = "se",
-    version,
-    about = "Systems engineering for agent-built software"
-)]
+#[command(name = "se", version, about = "Systems engineering for agent-built software")]
 struct Cli {
     /// Machine-readable output
     #[arg(long, global = true)]
@@ -111,6 +107,33 @@ enum Command {
     Vcrm {
         #[arg(long)]
         strict: bool,
+    },
+    /// Next runnable task (exit 4: no open tasks, 5: only blocked or waiting work)
+    Next {
+        /// Skip tasks that already have a session running
+        #[arg(long)]
+        fresh: bool,
+    },
+    /// Next action for the executor (spec 9.4)
+    Step {
+        #[arg(long)]
+        task: Option<String>,
+        /// Start new work rather than resume a running task
+        #[arg(long)]
+        fresh: bool,
+    },
+    /// Report a finished session; the core verifies it and advances the task
+    Report {
+        run_id: String,
+        /// The session's final message (the assessor's report)
+        #[arg(long)]
+        output_file: Option<PathBuf>,
+    },
+    /// The compiled brief a role would get for a task
+    Brief {
+        task: String,
+        #[arg(long, default_value = "implementer")]
+        role: String,
     },
     /// Cost and time log
     #[command(subcommand)]
@@ -221,9 +244,8 @@ fn locate(root: Option<PathBuf>) -> Result<PathBuf, Box<dyn std::error::Error>> 
     match root {
         Some(r) if r.join(project::SE_DIR).is_dir() => Ok(r),
         Some(r) => Err(usage(format!("{} has no se/ directory", r.display()))),
-        None => project::find_root(&std::env::current_dir()?).ok_or_else(|| {
-            usage("no se/ directory here or above; run from a project or pass --root")
-        }),
+        None => project::find_root(&std::env::current_dir()?)
+            .ok_or_else(|| usage("no se/ directory here or above; run from a project or pass --root")),
     }
 }
 
@@ -233,6 +255,31 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Ref { .. } => unreachable!("handled before loading a project"),
         Command::Check { strict } => cmd_check(&p, strict, j),
         Command::Status => cmd_status(&p, j),
+        Command::Next { fresh } => cmd_next(&p, fresh, j),
+        Command::Step { task, fresh } => {
+            let id = task.map(|t| parse_ids(&p, &[t]).map(|mut v| v.remove(0))).transpose()?;
+            let a = runner::step(&p.root, id.as_ref(), fresh).map_err(usage)?;
+            outln!("{}", if j { a.to_string() } else { serde_json::to_string_pretty(&a)? });
+            Ok(0)
+        }
+        Command::Report { run_id, output_file } => {
+            let out = output_file.map(std::fs::read_to_string).transpose()?;
+            let r = runner::report(&p.root, &run_id, out.as_deref()).map_err(usage)?;
+            outln!("{}", if j { r.to_string() } else { serde_json::to_string_pretty(&r)? });
+            Ok(if r["ok"] == true { 0 } else { EXIT_FAILED })
+        }
+        Command::Brief { task, role } => {
+            let id = parse_ids(&p, &[task])?.remove(0);
+            let role = runner::Role::parse(&role)
+                .ok_or_else(|| usage("role must be test-engineer, implementer or assessor"))?;
+            let b = runner::brief(&p.root, &id, role).map_err(usage)?;
+            if j {
+                outln!("{}", json!({"schema": 1, "brief": b}));
+            } else {
+                outln!("{b}");
+            }
+            Ok(0)
+        }
         Command::Lint { ids } => cmd_lint(&p, &ids, j),
         Command::Fmt { check } => cmd_fmt(&p, check, j),
         Command::Impact { ids } => cmd_impact(&p, &ids, j),
@@ -240,13 +287,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Item(c) => cmd_item(&p, c, j),
         Command::Gate { mode } => cmd_gate(&p, &mode, j),
         Command::Evidence { check } => cmd_evidence(&p, check, j),
-        Command::Sign {
-            id,
-            result,
-            method,
-            notes,
-            by,
-        } => cmd_sign(&p, &id, &result, &method, notes, by, j),
+        Command::Sign { id, result, method, notes, by } => cmd_sign(&p, &id, &result, &method, notes, by, j),
         Command::Vcrm { strict } => cmd_vcrm(&p, strict, j),
         Command::Cost(CostCmd::Add(a)) => cmd_cost_add(root, a, j),
     }
@@ -284,10 +325,7 @@ fn cmd_evidence(p: &Project, fixtures: bool, j: bool) -> Res {
     if fixtures {
         let problems = evidence::check_fixtures(&p.root, &semp);
         if j {
-            outln!(
-                "{}",
-                json!({"schema": 1, "ok": problems.is_empty(), "problems": problems})
-            );
+            outln!("{}", json!({"schema": 1, "ok": problems.is_empty(), "problems": problems}));
         } else {
             for pr in &problems {
                 outln!("{pr}");
@@ -298,16 +336,11 @@ fn cmd_evidence(p: &Project, fixtures: bool, j: bool) -> Res {
     }
     let c = evidence::collect(&p.root, &semp);
     if j {
-        outln!(
-            "{}",
-            json!({"schema": 1, "ok": c.problems.is_empty(), "records": c.records, "problems": c.problems})
-        );
+        outln!("{}", json!({"schema": 1, "ok": c.problems.is_empty(), "records": c.records, "problems": c.problems}));
     } else {
         for r in &c.records {
             let what = match r.kind {
-                evidence::Kind::Verdict => {
-                    format!("{:?}", r.result.unwrap_or(evidence::Verdict::Fail)).to_lowercase()
-                }
+                evidence::Kind::Verdict => format!("{:?}", r.result.unwrap_or(evidence::Verdict::Fail)).to_lowercase(),
                 evidence::Kind::Measurement => {
                     format!(
                         "{} x{} {}",
@@ -317,31 +350,15 @@ fn cmd_evidence(p: &Project, fixtures: bool, j: bool) -> Res {
                     )
                 }
             };
-            let fp = r
-                .fingerprint
-                .as_deref()
-                .map_or("unstamped".to_owned(), |f| f.chars().take(10).collect());
-            outln!(
-                "{} {} {what} [{fp}] {}",
-                r.item,
-                r.method,
-                r.source.as_deref().unwrap_or("")
-            );
+            let fp = r.fingerprint.as_deref().map_or("unstamped".to_owned(), |f| f.chars().take(10).collect());
+            outln!("{} {} {what} [{fp}] {}", r.item, r.method, r.source.as_deref().unwrap_or(""));
         }
         for pr in &c.problems {
             outln!("problem: {pr}");
         }
-        outln!(
-            "{} record(s), {} problem(s)",
-            c.records.len(),
-            c.problems.len()
-        );
+        outln!("{} record(s), {} problem(s)", c.records.len(), c.problems.len());
     }
-    Ok(if c.problems.is_empty() {
-        0
-    } else {
-        EXIT_FAILED
-    })
+    Ok(if c.problems.is_empty() { 0 } else { EXIT_FAILED })
 }
 
 fn cmd_sign(
@@ -357,27 +374,16 @@ fn cmd_sign(
     let by = by
         .or_else(|| se_core::git::user_name(&p.root))
         .ok_or_else(|| usage("no signer: pass --by or set git user.name"))?;
-    let verdict = if result == "pass" {
-        evidence::Verdict::Pass
-    } else {
-        evidence::Verdict::Fail
-    };
+    let verdict = if result == "pass" { evidence::Verdict::Pass } else { evidence::Verdict::Fail };
     let mut r = evidence::Record::verdict(&id.raw, method, verdict);
     r.validate().map_err(usage)?;
     r.signed = Some(by);
     r.notes = notes;
     r.fingerprint = se_core::git::fingerprint(&p.root).ok();
-    r.ts = Some(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_secs(),
-    );
+    r.ts = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
     let path = p.root.join(evidence::SIGNED_FILE);
     std::fs::create_dir_all(path.parent().expect("signed file has a parent"))?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)?;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
     use std::io::Write;
     writeln!(f, "{}", serde_json::to_string(&r)?)?;
     if j {
@@ -391,16 +397,11 @@ fn cmd_sign(
 fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
     let semp = Semp::load(&p.root)?;
     let c = evidence::collect(&p.root, &semp);
-    let envs: Vec<String> = semp
-        .table("Environments")
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|r| r.into_iter().next())
-        .collect();
+    let envs: Vec<String> =
+        semp.table("Environments").unwrap_or_default().into_iter().filter_map(|r| r.into_iter().next()).collect();
     let fp = se_core::git::fingerprint(&p.root).ok();
     let m = vcrm::build(p, &c.records, fp.as_deref(), &envs);
-    let ok = c.problems.is_empty()
-        && (!strict || m.rows.iter().all(|r| r.status == vcrm::Status::Satisfied));
+    let ok = c.problems.is_empty() && (!strict || m.rows.iter().all(|r| r.status == vcrm::Status::Satisfied));
     if j {
         let mut v = serde_json::to_value(&m)?;
         v["schema"] = json!(1);
@@ -410,18 +411,8 @@ fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
         return Ok(if ok { 0 } else { EXIT_FAILED });
     }
     for r in &m.rows {
-        let methods: Vec<String> = r
-            .methods
-            .iter()
-            .map(|x| format!("{} {}", x.method, x.status.label()))
-            .collect();
-        outln!(
-            "{} {:<11} {} [{}]",
-            r.id,
-            r.status.label(),
-            r.title,
-            methods.join(", ")
-        );
+        let methods: Vec<String> = r.methods.iter().map(|x| format!("{} {}", x.method, x.status.label())).collect();
+        outln!("{} {:<11} {} [{}]", r.id, r.status.label(), r.title, methods.join(", "));
         for d in r.methods.iter().flat_map(|x| &x.detail) {
             outln!("    {d}");
         }
@@ -432,19 +423,13 @@ fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
     for pr in &c.problems {
         outln!("problem: {pr}");
     }
-    let sat = m
-        .rows
-        .iter()
-        .filter(|r| r.status == vcrm::Status::Satisfied)
-        .count();
+    let sat = m.rows.iter().filter(|r| r.status == vcrm::Status::Satisfied).count();
     outln!("{sat}/{} satisfied", m.rows.len());
     Ok(if ok { 0 } else { EXIT_FAILED })
 }
 
 fn cmd_cost_add(root: &Path, a: CostArgs, j: bool) -> Res {
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_secs();
+    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
     let e = cost::Entry {
         ts,
         role: a.role,
@@ -474,30 +459,17 @@ fn print_findings(fs: &[Finding]) {
             Severity::Gap => "gap",
             Severity::Warning => "warning",
         };
-        outln!(
-            "{}:{}: {sev}[{}] {}",
-            f.file.display(),
-            f.line,
-            f.code,
-            f.message
-        );
+        outln!("{}:{}: {sev}[{}] {}", f.file.display(), f.line, f.code, f.message);
     }
 }
 
 fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
     let fs = check::check(p, strict);
     let count = |s| fs.iter().filter(|f| f.severity == s).count();
-    let (e, g, w) = (
-        count(Severity::Error),
-        count(Severity::Gap),
-        count(Severity::Warning),
-    );
+    let (e, g, w) = (count(Severity::Error), count(Severity::Gap), count(Severity::Warning));
     let ok = e == 0 && (!strict || g == 0);
     if j {
-        outln!(
-            "{}",
-            json!({"schema": 1, "ok": ok, "errors": e, "gaps": g, "warnings": w, "findings": fs})
-        );
+        outln!("{}", json!({"schema": 1, "ok": ok, "errors": e, "gaps": g, "warnings": w, "findings": fs}));
     } else {
         print_findings(&fs);
         outln!("{e} error(s), {g} gap(s), {w} warning(s)");
@@ -508,22 +480,32 @@ fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
 fn cmd_lint(p: &Project, raw: &[String], j: bool) -> Res {
     let ids = parse_ids(p, raw)?;
     let terms = lint::SolutionTerms::from_semp(&Semp::load(&p.root)?);
-    let fs = lint::lint(
-        p.items().filter(|i| ids.is_empty() || ids.contains(&i.id)),
-        &terms,
-    );
+    let fs = lint::lint(p.items().filter(|i| ids.is_empty() || ids.contains(&i.id)), &terms);
     let errors = fs.iter().filter(|f| f.severity == Severity::Error).count();
     let warnings = fs.len() - errors;
     if j {
-        outln!(
-            "{}",
-            json!({"schema": 1, "ok": errors == 0, "errors": errors, "warnings": warnings, "findings": fs})
-        );
+        outln!("{}", json!({"schema": 1, "ok": errors == 0, "errors": errors, "warnings": warnings, "findings": fs}));
     } else {
         print_findings(&fs);
         outln!("{errors} error(s), {warnings} warning(s)");
     }
     Ok(if errors == 0 { 0 } else { EXIT_FAILED })
+}
+
+fn cmd_next(p: &Project, fresh: bool, j: bool) -> Res {
+    let (code, v) = match runner::next(&p.root, p, fresh) {
+        runner::Next::Task(t) => (0, json!({"schema": 1, "task": t.raw})),
+        runner::Next::Empty => (4, json!({"schema": 1, "task": null, "reason": "no open tasks"})),
+        runner::Next::OnlyBlocked(w) => (5, json!({"schema": 1, "task": null, "waiting": w})),
+    };
+    if j {
+        outln!("{v}");
+    } else if let Some(t) = v["task"].as_str() {
+        outln!("{t}");
+    } else {
+        outln!("{}", v["reason"].as_str().map(str::to_owned).unwrap_or_else(|| v["waiting"].to_string()));
+    }
+    Ok(code)
 }
 
 fn cmd_status(p: &Project, j: bool) -> Res {
@@ -546,12 +528,7 @@ fn cmd_status(p: &Project, j: bool) -> Res {
         let t: Vec<String> = s.tasks.iter().map(|(k, v)| format!("{k} {v}")).collect();
         outln!("tasks: {}", t.join(", "));
     }
-    outln!(
-        "check: {} error(s), {} gap(s), {} warning(s)",
-        s.errors,
-        s.gaps,
-        s.warnings
-    );
+    outln!("check: {} error(s), {} gap(s), {} warning(s)", s.errors, s.gaps, s.warnings);
     for (role, t) in &s.cost {
         outln!(
             "cost {role}: {} session(s), {} in / {} out / {} cached tokens, ${:.2}, {} s",
@@ -564,11 +541,7 @@ fn cmd_status(p: &Project, j: bool) -> Res {
         );
     }
     if !s.cost_bad_lines.is_empty() {
-        outln!(
-            "warning: {} has malformed lines {:?}",
-            cost::COST_FILE,
-            s.cost_bad_lines
-        );
+        outln!("warning: {} has malformed lines {:?}", cost::COST_FILE, s.cost_bad_lines);
     }
     Ok(0)
 }
@@ -585,11 +558,7 @@ fn cmd_fmt(p: &Project, check_only: bool, j: bool) -> Res {
         let on_disk = std::fs::read_to_string(&full)?;
         let canonical = f.render();
         // Formatting must never change meaning.
-        let shape = |x: &File| {
-            x.items()
-                .map(|i| (i.id.raw.clone(), i.attrs.len()))
-                .collect::<Vec<_>>()
-        };
+        let shape = |x: &File| x.items().map(|i| (i.id.raw.clone(), i.attrs.len())).collect::<Vec<_>>();
         if shape(&File::parse(f.path.clone(), &canonical).0) != shape(f) {
             return Err(usage(format!(
                 "{}: formatting would change item structure; this is a bug in se",
@@ -604,41 +573,23 @@ fn cmd_fmt(p: &Project, check_only: bool, j: bool) -> Res {
         }
     }
     if j {
-        outln!(
-            "{}",
-            json!({"schema": 1, "changed": changed, "skipped_parse_errors": skipped, "check": check_only})
-        );
+        outln!("{}", json!({"schema": 1, "changed": changed, "skipped_parse_errors": skipped, "check": check_only}));
     } else {
         for c in &changed {
-            outln!(
-                "{}{c}",
-                if check_only {
-                    "would format "
-                } else {
-                    "formatted "
-                }
-            );
+            outln!("{}{c}", if check_only { "would format " } else { "formatted " });
         }
         for s in &skipped {
             outln!("skipped {s}: fix the parse errors `se check` reports first");
         }
     }
-    Ok(
-        if (check_only && !changed.is_empty()) || !skipped.is_empty() {
-            EXIT_FAILED
-        } else {
-            0
-        },
-    )
+    Ok(if (check_only && !changed.is_empty()) || !skipped.is_empty() { EXIT_FAILED } else { 0 })
 }
 
 fn parse_ids(p: &Project, raw: &[String]) -> Result<Vec<Id>, Box<dyn std::error::Error>> {
     raw.iter()
         .map(|r| {
             let id = Id::parse(r).ok_or_else(|| usage(format!("'{r}' is not an item ID")))?;
-            p.get(&id)
-                .map(|i| i.id.clone())
-                .ok_or_else(|| usage(format!("{r} does not exist")))
+            p.get(&id).map(|i| i.id.clone()).ok_or_else(|| usage(format!("{r} does not exist")))
         })
         .collect()
 }
@@ -653,11 +604,7 @@ fn cmd_impact(p: &Project, raw: &[String], j: bool) -> Res {
         return Ok(0);
     }
     let list = |v: &[String]| {
-        if v.is_empty() {
-            "none".to_owned()
-        } else {
-            v.join(", ")
-        }
+        if v.is_empty() { "none".to_owned() } else { v.join(", ") }
     };
     outln!("derived: {}", list(&im.derived));
     outln!("records: {}", list(&im.records));
@@ -679,21 +626,11 @@ fn cmd_trace(p: &Project, node: Option<&str>, j: bool) -> Res {
         return Ok(0);
     }
     let dash = |v: &[String]| {
-        if v.is_empty() {
-            "-".to_owned()
-        } else {
-            v.join(", ")
-        }
+        if v.is_empty() { "-".to_owned() } else { v.join(", ") }
     };
     for r in &rows {
         let retired = if r.retired { " (retired)" } else { "" };
-        outln!(
-            "{} {}{retired}\n  from: {}\n  to:   {}",
-            r.id,
-            r.title,
-            dash(&r.parents),
-            dash(&r.children)
-        );
+        outln!("{} {}{retired}\n  from: {}\n  to:   {}", r.id, r.title, dash(&r.parents), dash(&r.children));
     }
     Ok(0)
 }
@@ -708,42 +645,20 @@ fn changes(a: ChangeArgs) -> Result<Changes, Box<dyn std::error::Error>> {
                 .ok_or_else(|| usage(format!("--set '{kv}' must be KEY=VALUE")))
         })
         .collect::<Result<_, _>>()?;
-    Ok(Changes {
-        title: a.title,
-        set,
-        unset: a.unset,
-        body: a.body,
-    })
+    Ok(Changes { title: a.title, set, unset: a.unset, body: a.body })
 }
 
 fn cmd_item(p: &Project, c: ItemCmd, j: bool) -> Res {
     let id_arg = |s: &str| Id::parse(s).ok_or_else(|| usage(format!("'{s}' is not an item ID")));
     let e = match c {
-        ItemCmd::Add {
-            prefix,
-            node,
-            changes: a,
-        } => Edit::Add {
-            prefix,
-            node,
-            changes: changes(a)?,
-        },
-        ItemCmd::Update { id, changes: a } => Edit::Update {
-            id: id_arg(&id)?,
-            changes: changes(a)?,
-        },
-        ItemCmd::Retire { id, reason } => Edit::Retire {
-            id: id_arg(&id)?,
-            reason,
-        },
+        ItemCmd::Add { prefix, node, changes: a } => Edit::Add { prefix, node, changes: changes(a)? },
+        ItemCmd::Update { id, changes: a } => Edit::Update { id: id_arg(&id)?, changes: changes(a)? },
+        ItemCmd::Retire { id, reason } => Edit::Retire { id: id_arg(&id)?, reason },
     };
     match edit::apply(p, e) {
         Ok(a) => {
             if j {
-                outln!(
-                    "{}",
-                    json!({"schema": 1, "ok": true, "id": a.id.raw, "file": a.file, "findings": a.findings})
-                );
+                outln!("{}", json!({"schema": 1, "ok": true, "id": a.id.raw, "file": a.file, "findings": a.findings}));
             } else {
                 outln!("{} written to {}", a.id, a.file.display());
                 print_findings(&a.findings);
@@ -773,52 +688,30 @@ fn cmd_ref(topic: Option<&str>, dir: &Path, j: bool) -> Res {
                 .map(|t| json!({"key": t.key, "from": t.from, "to": t.to, "content": t.content}))
                 .collect();
             let processes: Vec<_> = corpus.process_keys().collect();
-            outln!(
-                "{}",
-                json!({"schema": 1, "topics": topics, "processes": processes})
-            );
+            outln!("{}", json!({"schema": 1, "topics": topics, "processes": processes}));
         } else {
             for t in corpus.topics() {
                 let to = t.to.map_or("end".to_owned(), |n| n.to_string());
                 outln!("{:<26} p.{}-{:<4} {}", t.key, t.from, to, t.content);
             }
-            outln!(
-                "\nprocesses: {}",
-                corpus.process_keys().collect::<Vec<_>>().join(", ")
-            );
+            outln!("\nprocesses: {}", corpus.process_keys().collect::<Vec<_>>().join(", "));
         }
         return Ok(0);
     };
     match corpus.lookup(topic)? {
-        Ref::Topic {
-            topic: t,
-            from,
-            to,
-            text,
-        } => {
+        Ref::Topic { topic: t, from, to, text } => {
             if j {
                 let v = json!({"schema": 1, "kind": "topic", "key": t.key, "from": from, "to": to,
                     "content": t.content, "process": t.process, "text": text});
                 outln!("{v}");
             } else {
-                let procs = if t.process.is_empty() {
-                    String::new()
-                } else {
-                    format!(" [{}]", t.process.join(", "))
-                };
-                outln!(
-                    "{}: p.{from} to p.{to}: {}{procs}\n\n{text}",
-                    t.key,
-                    t.content
-                );
+                let procs = if t.process.is_empty() { String::new() } else { format!(" [{}]", t.process.join(", ")) };
+                outln!("{}: p.{from} to p.{to}: {}{procs}\n\n{text}", t.key, t.content);
             }
         }
         Ref::Process { key, text } => {
             if j {
-                outln!(
-                    "{}",
-                    json!({"schema": 1, "kind": "process", "key": key, "text": text})
-                );
+                outln!("{}", json!({"schema": 1, "kind": "process", "key": key, "text": text}));
             } else {
                 outln!("{key}: process map\n\n{text}");
             }

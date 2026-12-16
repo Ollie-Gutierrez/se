@@ -66,18 +66,8 @@ pub enum Agg {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Clause {
-    Cmp {
-        agg: Agg,
-        metric: String,
-        op: Op,
-        value: f64,
-        unit: String,
-    },
-    Count {
-        metric: Option<String>,
-        op: Op,
-        value: f64,
-    },
+    Cmp { agg: Agg, metric: String, op: Op, value: f64, unit: String },
+    Count { metric: Option<String>, op: Op, value: f64 },
     Env(String),
 }
 
@@ -86,11 +76,9 @@ pub struct Predicate {
     pub clauses: Vec<Clause>,
 }
 
-static ENV: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^env\s*=\s*([A-Za-z0-9_.-]+)$").unwrap());
-static COUNT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^n(?:\(([A-Za-z_][\w.-]*)\))?\s*(<=|>=|<|>|=)\s*(\d+)$").unwrap()
-});
+static ENV: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^env\s*=\s*([A-Za-z0-9_.-]+)$").unwrap());
+static COUNT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^n(?:\(([A-Za-z_][\w.-]*)\))?\s*(<=|>=|<|>|=)\s*(\d+)$").unwrap());
 static CMP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:(min|max|mean|median|p\d+(?:\.\d+)?)\(([A-Za-z_][\w.-]*)\)|([A-Za-z_][\w.-]*))\s*(<=|>=|<|>|=)\s*(-?\d+(?:\.\d+)?)\s*(\S*)$")
         .unwrap()
@@ -120,13 +108,7 @@ impl Predicate {
                         "unknown unit '{unit}' in '{raw}'; use a unit from the units table (ms, s, MB, Hz, %, ...)"
                     ));
                 }
-                Clause::Cmp {
-                    agg,
-                    metric: metric.to_owned(),
-                    op: Op::parse(&c[4]),
-                    value: c[5].parse().unwrap(),
-                    unit,
-                }
+                Clause::Cmp { agg, metric: metric.to_owned(), op: Op::parse(&c[4]), value: c[5].parse().unwrap(), unit }
             } else {
                 return Err(format!(
                     "cannot parse '{raw}'; write e.g. `p95(latency) <= 200 ms`, `n >= 100` or `env = ref`"
@@ -136,52 +118,27 @@ impl Predicate {
         }
         let metrics: Vec<&str> = clauses
             .iter()
-            .filter_map(|c| {
-                if let Clause::Cmp { metric, .. } = c {
-                    Some(metric.as_str())
-                } else {
-                    None
-                }
-            })
+            .filter_map(|c| if let Clause::Cmp { metric, .. } = c { Some(metric.as_str()) } else { None })
             .collect();
         if metrics.is_empty() {
             return Err("a check needs at least one comparison on a metric".into());
         }
-        let distinct = metrics
-            .iter()
-            .collect::<std::collections::BTreeSet<_>>()
-            .len();
-        if distinct > 1
-            && clauses
-                .iter()
-                .any(|c| matches!(c, Clause::Count { metric: None, .. }))
-        {
+        let distinct = metrics.iter().collect::<std::collections::BTreeSet<_>>().len();
+        if distinct > 1 && clauses.iter().any(|c| matches!(c, Clause::Count { metric: None, .. })) {
             return Err("with several metrics, write the count as n(metric)".into());
         }
         Ok(Predicate { clauses })
     }
 
     pub fn env(&self) -> Option<&str> {
-        self.clauses.iter().find_map(|c| {
-            if let Clause::Env(e) = c {
-                Some(e.as_str())
-            } else {
-                None
-            }
-        })
+        self.clauses.iter().find_map(|c| if let Clause::Env(e) = c { Some(e.as_str()) } else { None })
     }
 
     pub fn metrics(&self) -> Vec<&str> {
         let mut m: Vec<&str> = self
             .clauses
             .iter()
-            .filter_map(|c| {
-                if let Clause::Cmp { metric, .. } = c {
-                    Some(metric.as_str())
-                } else {
-                    None
-                }
-            })
+            .filter_map(|c| if let Clause::Cmp { metric, .. } = c { Some(metric.as_str()) } else { None })
             .collect();
         m.dedup();
         m
@@ -195,21 +152,13 @@ impl Predicate {
             match c {
                 Clause::Env(_) => {}
                 Clause::Count { metric, op, value } => {
-                    let m = metric
-                        .clone()
-                        .unwrap_or_else(|| self.metrics()[0].to_owned());
+                    let m = metric.clone().unwrap_or_else(|| self.metrics()[0].to_owned());
                     let n = samples(&m).len() as f64;
                     let ok = op.holds(n, *value);
                     pass &= ok;
                     lines.push(format!("{} n({m}) = {n} {op} {value}", mark(ok)));
                 }
-                Clause::Cmp {
-                    agg,
-                    metric,
-                    op,
-                    value,
-                    unit,
-                } => {
+                Clause::Cmp { agg, metric, op, value, unit } => {
                     let raw = samples(metric);
                     if raw.is_empty() {
                         pass = false;
@@ -243,12 +192,8 @@ impl Predicate {
                     };
                     pass &= ok;
                     lines.push(
-                        format!(
-                            "{} {label}({metric}) = {} {unit} {op} {value} {unit}",
-                            mark(ok),
-                            round(shown)
-                        )
-                        .replace("  ", " "),
+                        format!("{} {label}({metric}) = {} {unit} {op} {value} {unit}", mark(ok), round(shown))
+                            .replace("  ", " "),
                     );
                 }
             }
@@ -279,9 +224,7 @@ fn parse_agg(s: &str) -> Result<Agg, String> {
         "mean" => Agg::Mean,
         "median" => Agg::Median,
         p => {
-            let q: f64 = p[1..]
-                .parse()
-                .map_err(|_| format!("bad percentile '{p}'"))?;
+            let q: f64 = p[1..].parse().map_err(|_| format!("bad percentile '{p}'"))?;
             if !(0.0..=100.0).contains(&q) {
                 return Err(format!("percentile '{p}' must be within p0 to p100"));
             }
@@ -375,10 +318,7 @@ mod tests {
     fn run(p: &str, data: &[(&str, &[f64], &str)]) -> Outcome {
         let pred = Predicate::parse(p).unwrap();
         pred.eval(&|m| {
-            data.iter()
-                .filter(|d| d.0 == m)
-                .flat_map(|d| d.1.iter().map(|v| (*v, d.2.to_owned())))
-                .collect()
+            data.iter().filter(|d| d.0 == m).flat_map(|d| d.1.iter().map(|v| (*v, d.2.to_owned()))).collect()
         })
     }
 
@@ -400,16 +340,8 @@ mod tests {
 
     #[test]
     fn rejects_bad_syntax_and_units() {
-        assert!(
-            Predicate::parse("fast enough")
-                .unwrap_err()
-                .contains("cannot parse")
-        );
-        assert!(
-            Predicate::parse("max(t) <= 2 parsecs")
-                .unwrap_err()
-                .contains("unknown unit")
-        );
+        assert!(Predicate::parse("fast enough").unwrap_err().contains("cannot parse"));
+        assert!(Predicate::parse("max(t) <= 2 parsecs").unwrap_err().contains("unknown unit"));
         assert!(Predicate::parse("n >= 3").is_err());
         assert!(Predicate::parse("max(a) < 1, max(b) < 1, n >= 3").is_err());
     }
@@ -428,9 +360,6 @@ mod tests {
         assert!(!run("t <= 10 ms", &[("t", &[1.0, 11.0], "ms")]).pass);
         assert!(run("t <= 10 ms", &[("t", &[1.0, 10.0], "ms")]).pass);
         assert!(!run("max(t) <= 10 ms", &[]).pass);
-        assert!(
-            !run("max(t) <= 10 ms", &[("t", &[1.0], "MB")]).pass,
-            "incompatible units fail"
-        );
+        assert!(!run("max(t) <= 10 ms", &[("t", &[1.0], "MB")]).pass, "incompatible units fail");
     }
 }

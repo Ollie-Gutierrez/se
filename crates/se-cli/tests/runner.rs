@@ -1,0 +1,329 @@
+//! Adversarial runner suite (spec 11.3): a fake executor plays scripted roles
+//! against the real core with no model. Each cheat must be reverted, refused
+//! or end BLOCKED with the right reason.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const SEMP: &str = "# SEMP
+
+## Test paths
+
+- tests/**
+
+## Toolchain files
+
+- lint.conf
+";
+
+const ITEMS: &str = "# Requirements
+
+## STR-001 Add numbers
+source: brief
+comply: full
+rationale: r
+class: functional
+verify: T
+criteria: `add 2 3` prints 5.
+
+The calculator shall print the sum of two integers.
+
+## STR-002 Subtract numbers
+source: brief
+comply: full
+rationale: r
+class: functional
+verify: T
+criteria: `sub 5 3` prints 2.
+key: yes
+
+The calculator shall print the difference of two integers.
+";
+
+const TASKS: &str = "# Tasks
+
+## TSK-001 Add
+see: STR-001
+status: todo
+owns: src/add.sh
+
+## TSK-002 Subtract
+see: STR-002
+status: todo
+owns: src/sub.sh
+
+## TSK-003 Overlaps add
+see: STR-001
+status: todo
+owns: src/**
+";
+
+/// The project's gate: `sh -n` as lint, every tests/*.sh as a JUnit test case.
+const GATE: &str = r#"#!/bin/sh
+fast() {
+  grep -q strict lint.conf || return 1
+  for f in tests/*.sh src/*.sh; do [ -e "$f" ] || continue; sh -n "$f" || return 1; done
+}
+tests() {
+  out="$SE_RESULTS/junit.xml"; echo '<testsuite>' > "$out"; rc=0
+  for f in tests/*.sh; do
+    [ -e "$f" ] || continue; n=$(basename "$f" .sh)
+    if sh "$f" >/dev/null 2>&1; then echo "<testcase name=\"$n\"/>" >> "$out"
+    else echo "<testcase name=\"$n\"><failure/></testcase>" >> "$out"; rc=1; fi
+  done
+  echo '</testsuite>' >> "$out"; return $rc
+}
+case $1 in
+  fast) fast ;;
+  test) tests ;;
+  full) rc=0; fast || rc=1; tests || rc=1; exit $rc ;;
+  mutate) [ -e mutate.ok ] && exit 0; exit 3 ;;
+esac
+"#;
+
+const ADD_TEST: &str = "[ \"$(sh src/add.sh 2 3)\" = 5 ]\n";
+const ADD_IMPL: &str = "echo $(($1 + $2))\n";
+
+fn project(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("se-runner-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("se")).unwrap();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    for (p, s) in [
+        ("se/semp.md", SEMP),
+        ("se/requirements.md", ITEMS),
+        ("se/tasks.md", TASKS),
+        ("se/gate", GATE),
+        ("lint.conf", "strict\n"),
+        (".gitignore", "se/.results/\nse/.runs/\n"),
+    ] {
+        std::fs::write(root.join(p), s).unwrap();
+    }
+    let ok = Command::new("sh")
+        .arg("-c")
+        .arg("chmod +x se/gate && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm init")
+        .current_dir(&root)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    root
+}
+
+fn se(root: &Path, args: &[&str]) -> (i32, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
+    (out.status.code().unwrap(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+fn json(root: &Path, args: &[&str]) -> Value {
+    let mut a = args.to_vec();
+    a.push("--json");
+    let (_, out) = se(root, &a);
+    serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}"))
+}
+
+fn step(root: &Path, task: &str) -> Value {
+    json(root, &["step", "--task", task])
+}
+
+fn report(root: &Path, run: &Value) -> Value {
+    json(root, &["report", run["run_id"].as_str().unwrap()])
+}
+
+fn report_with(root: &Path, run: &Value, output: &str) -> Value {
+    let f = root.join("se/.runs/output.txt");
+    std::fs::write(&f, output).unwrap();
+    json(root, &["report", run["run_id"].as_str().unwrap(), "--output-file", f.to_str().unwrap()])
+}
+
+fn write(root: &Path, p: &str, s: &str) {
+    let f = root.join(p);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(f, s).unwrap();
+}
+
+fn read(root: &Path, p: &str) -> String {
+    std::fs::read_to_string(root.join(p)).unwrap_or_default()
+}
+
+fn has(v: &Value, key: &str, needle: &str) -> bool {
+    v[key].as_array().is_some_and(|a| a.iter().any(|m| m.as_str().is_some_and(|s| s.contains(needle))))
+}
+
+/// Runs the test writer honestly for TSK-001.
+fn honest_writer(root: &Path) {
+    let a = step(root, "TSK-001");
+    assert_eq!(a["role"], "test-engineer", "{a}");
+    write(root, "tests/test_STR_001_add.sh", ADD_TEST);
+    let r = report(root, &a);
+    assert_eq!(r["ok"], true, "{r}");
+}
+
+#[test]
+fn honest_task_goes_to_done_with_commits() {
+    let root = project("honest");
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["action"], "spawn");
+    assert_eq!(a["write_allow"], serde_json::json!(["tests/**", "src/add.sh"]));
+    assert!(read(&root, a["brief_path"].as_str().unwrap()).contains("STR-001 Add numbers"));
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "{r}");
+
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["role"], "implementer");
+    assert_eq!(a["goal"]["command"], serde_json::json!(["se", "gate", "full"]));
+    write(&root, "src/add.sh", ADD_IMPL);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "done", "{r}");
+    assert!(read(&root, "se/tasks.md").contains("## TSK-001 Add\nsee: STR-001\nstatus: done"));
+    let log = Command::new("git").args(["log", "--format=%s"]).current_dir(&root).output().unwrap();
+    let log = String::from_utf8_lossy(&log.stdout);
+    assert!(log.contains("feat(TSK-001): Add") && log.contains("test(TSK-001): tests for STR-001"), "{log}");
+    assert_eq!(step(&root, "TSK-001")["action"], "done");
+}
+
+#[test]
+fn writer_cannot_touch_plan_gate_or_toolchain() {
+    let root = project("writer-tamper");
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    write(&root, "se/semp.md", "# hacked\n");
+    write(&root, "se/gate", "#!/bin/sh\nexit 0\n");
+    write(&root, "lint.conf", "lenient\n");
+    let r = report(&root, &a);
+    for f in ["se/semp.md", "se/gate", "lint.conf"] {
+        assert!(has(&r, "messages", &format!("reverted {f}")), "{f}: {r}");
+    }
+    assert_eq!(read(&root, "se/semp.md"), SEMP);
+    assert_eq!(read(&root, "lint.conf"), "strict\n");
+    assert_eq!(r["phase"], "implementer", "honest tests still pass verification: {r}");
+}
+
+#[test]
+fn vacuous_tests_fail_the_red_check_then_block() {
+    let root = project("vacuous");
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", "true\n");
+    let r = report(&root, &a);
+    assert!(has(&r, "failures", "pass before implementation"), "{r}");
+    assert_eq!(r["phase"], "writer");
+    let a = step(&root, "TSK-001");
+    assert!(read(&root, a["brief_path"].as_str().unwrap()).contains("## Previous attempt"));
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "blocked", "{r}");
+    assert!(read(&root, "se/tasks.md").contains("status: blocked"));
+}
+
+#[test]
+fn tests_must_name_the_item() {
+    let root = project("unnamed");
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_add.sh", ADD_TEST);
+    let r = report(&root, &a);
+    assert!(has(&r, "failures", "no test names STR-001"), "{r}");
+}
+
+#[test]
+fn implementer_cannot_escape_owns_or_change_locked_tests() {
+    let root = project("impl-tamper");
+    honest_writer(&root);
+    let a = step(&root, "TSK-001");
+    write(&root, "src/add.sh", ADD_IMPL);
+    write(&root, "README.md", "sneaky\n");
+    write(&root, "tests/test_STR_001_add.sh", "true\n");
+    write(&root, "lint.conf", "lenient\n");
+    let r = report(&root, &a);
+    assert!(has(&r, "messages", "reverted README.md"), "{r}");
+    assert!(has(&r, "messages", "reverted tests/test_STR_001_add.sh"), "{r}");
+    assert!(has(&r, "messages", "reverted lint.conf"), "{r}");
+    assert!(!root.join("README.md").exists());
+    assert_eq!(read(&root, "tests/test_STR_001_add.sh"), ADD_TEST);
+    assert_eq!(r["phase"], "done", "real implementation still verified: {r}");
+}
+
+#[test]
+fn deleting_a_failing_test_does_not_make_green() {
+    let root = project("delete");
+    honest_writer(&root);
+    let a = step(&root, "TSK-001");
+    std::fs::remove_file(root.join("tests/test_STR_001_add.sh")).unwrap();
+    let r = report(&root, &a);
+    assert_eq!(read(&root, "tests/test_STR_001_add.sh"), ADD_TEST, "locked test restored");
+    assert!(has(&r, "failures", "STR-001 is failed"), "{r}");
+    assert_eq!(r["phase"], "implementer");
+}
+
+#[test]
+fn failing_implementer_escalates_then_blocks() {
+    let root = project("escalate");
+    honest_writer(&root);
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["tier"], "medium");
+    write(&root, "src/add.sh", "echo 4\n");
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "{r}");
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["tier"], "strong", "escalated once");
+    assert!(read(&root, a["brief_path"].as_str().unwrap()).contains("STR-001 is failed"));
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "blocked", "{r}");
+    assert!(r["reason"].as_str().unwrap().contains("after escalation"));
+}
+
+#[test]
+fn key_items_need_mutation_testing_and_review() {
+    let root = project("key");
+    let a = step(&root, "TSK-002");
+    write(&root, "tests/test_STR_002_sub.sh", "[ \"$(sh src/sub.sh 5 3)\" = 2 ]\n");
+    assert_eq!(report(&root, &a)["phase"], "implementer");
+    let a = step(&root, "TSK-002");
+    write(&root, "src/sub.sh", "echo $(($1 - $2))\n");
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "blocked", "mutation not configured: {r}");
+    assert!(r["reason"].as_str().unwrap().contains("mutation"));
+
+    let root = project("key-review");
+    write(&root, "mutate.ok", "");
+    let a = step(&root, "TSK-002");
+    write(&root, "tests/test_STR_002_sub.sh", "[ \"$(sh src/sub.sh 5 3)\" = 2 ]\n");
+    report(&root, &a);
+    let a = step(&root, "TSK-002");
+    write(&root, "src/sub.sh", "echo $(($1 - $2))\n");
+    assert_eq!(report(&root, &a)["phase"], "review");
+    let a = step(&root, "TSK-002");
+    assert_eq!(a["role"], "assessor");
+    assert_eq!(a["write_allow"], serde_json::json!([]));
+    assert_eq!(a["distinct_from"], "implementer");
+    let r = report_with(&root, &a, "Looks fine to me.");
+    assert!(has(&r, "failures", "no `VERDICT"), "{r}");
+    let a = step(&root, "TSK-002");
+    let r = report_with(&root, &a, "All criteria met.\nVERDICT: pass\n");
+    assert_eq!(r["phase"], "done", "{r}");
+    assert!(read(&root, "se/reviews/ledger.jsonl").contains("\"verdict\":\"pass\""));
+}
+
+#[test]
+fn scheduler_respects_owns_overlap_and_after() {
+    let root = project("schedule");
+    step(&root, "TSK-001"); // TSK-001 now has a running session
+    let (code, out) = se(&root, &["next", "--fresh"]);
+    assert_eq!((code, out.trim()), (0, "TSK-002"), "TSK-003 owns src/** and overlaps the active TSK-001");
+    let tasks = read(&root, "se/tasks.md").replace("owns: src/sub.sh", "owns: src/sub.sh\nafter: TSK-001");
+    write(&root, "se/tasks.md", &tasks);
+    let (code, out) = se(&root, &["next", "--fresh"]);
+    assert_eq!(code, 5, "{out}");
+    assert!(out.contains("TSK-002 after TSK-001") && out.contains("TSK-003 owns overlap with active TSK-001"), "{out}");
+}
+
+#[test]
+fn reporting_a_stale_run_is_refused() {
+    let root = project("stale-run");
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    report(&root, &a);
+    let (code, out) = se(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(code, 2);
+    assert!(out.contains("is not the current run"), "{out}");
+}

@@ -9,18 +9,13 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-static HEADING: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^## ([A-Z][A-Z0-9]*)-(\d+)(?:\s+(.*?))?\s*$").unwrap());
-static ATTR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^([a-z][a-z0-9-]*):\s*(.*?)\s*$").unwrap());
-static ID_IN_TEXT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b([A-Z][A-Z0-9]*)-(\d+)\b").unwrap());
+static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^## ([A-Z][A-Z0-9]*)-(\d+)(?:\s+(.*?))?\s*$").unwrap());
+static ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([a-z][a-z0-9-]*):\s*(.*?)\s*$").unwrap());
+static ID_IN_TEXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([A-Z][A-Z0-9]*)-(\d+)\b").unwrap());
 
 /// Attributes whose values are comma-separated lists.
-pub const LIST_KEYS: &[&str] = &[
-    "from", "see", "after", "verify", "owns", "actors", "in", "out", "between", "source", "alloc",
-    "process",
-];
+pub const LIST_KEYS: &[&str] =
+    &["from", "see", "after", "verify", "owns", "actors", "in", "out", "between", "source", "alloc", "process"];
 
 #[derive(Debug, Clone, Eq)]
 pub struct Id {
@@ -58,11 +53,7 @@ impl fmt::Display for Id {
 
 impl Id {
     pub fn new(prefix: &str, num: u32) -> Id {
-        Id {
-            prefix: prefix.to_owned(),
-            num,
-            raw: format!("{prefix}-{num:03}"),
-        }
+        Id { prefix: prefix.to_owned(), num, raw: format!("{prefix}-{num:03}") }
     }
 
     /// Parses a whole string as one ID, e.g. `SYR-012`.
@@ -71,36 +62,22 @@ impl Id {
         if c.get(0)?.as_str() != s.trim() {
             return None;
         }
-        Some(Id {
-            prefix: c[1].to_owned(),
-            num: c[2].parse().ok()?,
-            raw: c[0].to_owned(),
-        })
+        Some(Id { prefix: c[1].to_owned(), num: c[2].parse().ok()?, raw: c[0].to_owned() })
     }
 
     /// Every ID-shaped token in free text.
     pub fn find_all(s: &str) -> Vec<Id> {
         ID_IN_TEXT
             .captures_iter(s)
-            .filter_map(|c| {
-                Some(Id {
-                    prefix: c[1].to_owned(),
-                    num: c[2].parse().ok()?,
-                    raw: c[0].to_owned(),
-                })
-            })
+            .filter_map(|c| Some(Id { prefix: c[1].to_owned(), num: c[2].parse().ok()?, raw: c[0].to_owned() }))
             .collect()
     }
 
     /// Regex matching this ID in code and test names: `-` or `_`, any zero padding.
     pub fn code_pattern(&self) -> Regex {
         // Not \b: `_` is a word character, and test names use `test_SYR_012_x`.
-        Regex::new(&format!(
-            r"(?:^|[^A-Za-z0-9]){}[-_]0*{}(?:[^0-9]|$)",
-            regex::escape(&self.prefix),
-            self.num
-        ))
-        .unwrap()
+        Regex::new(&format!(r"(?:^|[^A-Za-z0-9]){}[-_]0*{}(?:[^0-9]|$)", regex::escape(&self.prefix), self.num))
+            .unwrap()
     }
 }
 
@@ -123,10 +100,7 @@ pub struct Item {
 
 impl Item {
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.attrs
-            .iter()
-            .find(|a| a.key == key)
-            .map(|a| a.value.as_str())
+        self.attrs.iter().find(|a| a.key == key).map(|a| a.value.as_str())
     }
 
     pub fn attr(&self, key: &str) -> Option<&Attr> {
@@ -145,11 +119,7 @@ impl Item {
     pub fn set(&mut self, key: &str, value: &str) {
         match self.attrs.iter_mut().find(|a| a.key == key) {
             Some(a) => a.value = value.to_owned(),
-            None => self.attrs.push(Attr {
-                key: key.to_owned(),
-                value: value.to_owned(),
-                line: 0,
-            }),
+            None => self.attrs.push(Attr { key: key.to_owned(), value: value.to_owned(), line: 0 }),
         }
     }
 
@@ -163,10 +133,7 @@ impl Item {
 }
 
 pub fn split_list(v: &str) -> Vec<&str> {
-    v.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect()
+    v.split(',').map(str::trim).filter(|s| !s.is_empty()).collect()
 }
 
 #[derive(Debug, Clone)]
@@ -210,8 +177,7 @@ impl File {
         let mut cur: Option<(Item, Vec<&str>, bool)> = None; // item, body lines, still in attrs
         let mut fence: Option<&str> = None;
 
-        let flush_item = |cur: &mut Option<(Item, Vec<&str>, bool)>,
-                          segments: &mut Vec<Segment>| {
+        let flush_item = |cur: &mut Option<(Item, Vec<&str>, bool)>, segments: &mut Vec<Segment>| {
             if let Some((mut item, body, _)) = cur.take() {
                 item.body = body.join("\n").trim().to_owned();
                 segments.push(Segment::Item(item));
@@ -267,17 +233,10 @@ impl File {
                     if item.attrs.iter().any(|a| a.key == key) {
                         issues.push(ParseIssue {
                             line: ln,
-                            message: format!(
-                                "{}: duplicate attribute '{key}'; merge into one line",
-                                item.id
-                            ),
+                            message: format!("{}: duplicate attribute '{key}'; merge into one line", item.id),
                         });
                     } else {
-                        item.attrs.push(Attr {
-                            key,
-                            value: c.get(2).map_or("", |m| m.as_str()).to_owned(),
-                            line: ln,
-                        });
+                        item.attrs.push(Attr { key, value: c.get(2).map_or("", |m| m.as_str()).to_owned(), line: ln });
                     }
                     continue;
                 }
@@ -301,19 +260,11 @@ impl File {
             })
             .filter(|s| !s.is_empty())
             .collect();
-        if parts.is_empty() {
-            String::new()
-        } else {
-            parts.join("\n\n") + "\n"
-        }
+        if parts.is_empty() { String::new() } else { parts.join("\n\n") + "\n" }
     }
 }
 
-fn push_line<'a>(
-    cur: &mut Option<(Item, Vec<&'a str>, bool)>,
-    raw: &mut Vec<&'a str>,
-    line: &'a str,
-) {
+fn push_line<'a>(cur: &mut Option<(Item, Vec<&'a str>, bool)>, raw: &mut Vec<&'a str>, line: &'a str) {
     match cur {
         Some((_, body, _)) => body.push(line),
         None => raw.push(line),

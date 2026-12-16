@@ -70,14 +70,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     };
 
     for (file, issue) in &p.parse_issues {
-        add(
-            Severity::Error,
-            "parse",
-            None,
-            file,
-            issue.line,
-            issue.message.clone(),
-        );
+        add(Severity::Error, "parse", None, file, issue.line, issue.message.clone());
     }
 
     let mut first: HashMap<&Id, &Item> = HashMap::new();
@@ -130,9 +123,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
 
         if !i.is_retired() {
             for req in kind.required {
-                let present = req
-                    .split('|')
-                    .any(|k| i.get(k).is_some_and(|v| !v.trim().is_empty()));
+                let present = req.split('|').any(|k| i.get(k).is_some_and(|v| !v.trim().is_empty()));
                 if !present {
                     let key = req.split('|').next().unwrap();
                     let alts = req.replace('|', ":` or `");
@@ -158,10 +149,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     Some(i),
                     &i.file,
                     line_of("from"),
-                    format!(
-                        "{}: `from:` entry '{entry}' is not an item ID; put documents in `source:`",
-                        i.id
-                    ),
+                    format!("{}: `from:` entry '{entry}' is not an item ID; put documents in `source:`", i.id),
                 );
                 continue;
             };
@@ -172,14 +160,10 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     Some(i),
                     &i.file,
                     line_of("from"),
-                    format!(
-                        "{}: `from:` names {pid}, which does not exist; fix the ID or add the item",
-                        i.id
-                    ),
+                    format!("{}: `from:` names {pid}, which does not exist; fix the ID or add the item", i.id),
                 ),
                 Some(parent) => {
-                    if kind.domain != Domain::Record && !kind.parents.contains(&pid.prefix.as_str())
-                    {
+                    if kind.domain != Domain::Record && !kind.parents.contains(&pid.prefix.as_str()) {
                         add(
                             Severity::Error,
                             "link-direction",
@@ -203,10 +187,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                             Some(i),
                             &i.file,
                             line_of("from"),
-                            format!(
-                                "{}: parent {pid} is retired; re-derive or retire this item",
-                                i.id
-                            ),
+                            format!("{}: parent {pid} is retired; re-derive or retire this item", i.id),
                         );
                     }
                 }
@@ -222,11 +203,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                 Some(i),
                 &i.file,
                 line_of("from"),
-                format!(
-                    "{} has `from:` but no `derivation:`: {}",
-                    i.id,
-                    hint("derivation")
-                ),
+                format!("{} has `from:` but no `derivation:`: {}", i.id, hint("derivation")),
             );
         }
 
@@ -329,9 +306,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             }
             let allowed: Option<&[&str]> = match (a.key.as_str(), i.id.prefix.as_str()) {
                 ("kind", "SCN") => Some(&["nominal", "off-nominal", "degraded", "non-operational"]),
-                ("kind", "STR" | "SYR" | "DR" | "SSR") => {
-                    Some(&["constraint", "budget", "interface"])
-                }
+                ("kind", "STR" | "SYR" | "DR" | "SSR") => Some(&["constraint", "budget", "interface"]),
                 ("status", "TSK") | ("comply", _) => schema::allowed_values(&a.key),
                 ("status", _) => None,
                 (k, _) => schema::allowed_values(k),
@@ -350,12 +325,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                         Some(i),
                         &i.file,
                         a.line,
-                        format!(
-                            "{}: `{}: {v}` is not valid; use one of {}",
-                            i.id,
-                            a.key,
-                            allowed.join(", ")
-                        ),
+                        format!("{}: `{}: {v}` is not valid; use one of {}", i.id, a.key, allowed.join(", ")),
                     );
                 }
             }
@@ -380,15 +350,10 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
 
         // gaps
-        if strict
-            && !kind.derived_into.is_empty()
-            && !i.is_retired()
-            && i.get("unallocated").is_none()
-        {
-            let derived = children.get(&i.id).is_some_and(|cs| {
-                cs.iter()
-                    .any(|c| kind.derived_into.contains(&c.id.prefix.as_str()))
-            });
+        if strict && !kind.derived_into.is_empty() && !i.is_retired() && i.get("unallocated").is_none() {
+            let derived = children
+                .get(&i.id)
+                .is_some_and(|cs| cs.iter().any(|c| kind.derived_into.contains(&c.id.prefix.as_str())));
             if !derived {
                 add(
                     Severity::Gap,
@@ -415,10 +380,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             Some(i),
             &i.file,
             i.line,
-            format!(
-                "task order has a cycle: {}; remove one `after:` link",
-                names.join(" -> ")
-            ),
+            format!("task order has a cycle: {}; remove one `after:` link", names.join(" -> ")),
         );
     }
 
@@ -428,11 +390,8 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
 
 /// One representative cycle per strongly connected group of `after:` links.
 fn after_cycles(p: &Project) -> Vec<Vec<Id>> {
-    let edges: HashMap<Id, Vec<Id>> = p
-        .items()
-        .filter(|i| i.id.prefix == "TSK")
-        .map(|i| (i.id.clone(), i.ids("after")))
-        .collect();
+    let edges: HashMap<Id, Vec<Id>> =
+        p.items().filter(|i| i.id.prefix == "TSK").map(|i| (i.id.clone(), i.ids("after"))).collect();
     let mut done: HashSet<Id> = HashSet::new();
     let mut cycles = Vec::new();
     let mut keys: Vec<&Id> = edges.keys().collect();

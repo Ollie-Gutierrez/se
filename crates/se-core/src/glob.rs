@@ -30,15 +30,8 @@ pub fn to_regex(glob: &str) -> Regex {
 pub fn expand(root: &Path, glob: &str) -> Vec<PathBuf> {
     let re = to_regex(glob);
     // Walk only from the literal prefix of the glob.
-    let literal: PathBuf = glob
-        .split('/')
-        .take_while(|s| !s.contains(['*', '?']))
-        .collect();
-    let start = if literal.as_os_str().is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(&literal)
-    };
+    let literal: PathBuf = glob.split('/').take_while(|s| !s.contains(['*', '?'])).collect();
+    let start = if literal.as_os_str().is_empty() { root.to_path_buf() } else { root.join(&literal) };
     let mut out = Vec::new();
     let mut stack = vec![start];
     while let Some(p) = stack.pop() {

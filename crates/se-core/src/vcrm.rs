@@ -60,30 +60,18 @@ fn fresh(r: &Record, fp: Option<&str>) -> bool {
     r.fingerprint.is_some() && r.fingerprint.as_deref() == fp
 }
 
-pub fn build(
-    p: &Project,
-    records: &[Record],
-    fingerprint: Option<&str>,
-    environments: &[String],
-) -> Vcrm {
+pub fn build(p: &Project, records: &[Record], fingerprint: Option<&str>, environments: &[String]) -> Vcrm {
     let mut by_item: HashMap<Id, Vec<&Record>> = HashMap::new();
     let mut orphans = Vec::new();
     for r in records {
         match r.id() {
             Some(id) if p.get(&id).is_some() => by_item.entry(id).or_default().push(r),
-            _ => orphans.push(format!(
-                "{} ({})",
-                r.item,
-                r.source.as_deref().unwrap_or("?")
-            )),
+            _ => orphans.push(format!("{} ({})", r.item, r.source.as_deref().unwrap_or("?"))),
         }
     }
     orphans.sort();
     orphans.dedup();
-    let mut items: Vec<&Item> = p
-        .items()
-        .filter(|i| !i.is_retired() && i.get("verify").is_some())
-        .collect();
+    let mut items: Vec<&Item> = p.items().filter(|i| !i.is_retired() && i.get("verify").is_some()).collect();
     items.sort_by(|a, b| a.id.cmp(&b.id));
     let rows = items
         .into_iter()
@@ -92,11 +80,7 @@ pub fn build(
             row(i, recs, fingerprint, environments)
         })
         .collect();
-    Vcrm {
-        fingerprint: fingerprint.map(str::to_owned),
-        rows,
-        orphans,
-    }
+    Vcrm { fingerprint: fingerprint.map(str::to_owned), rows, orphans }
 }
 
 fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
@@ -109,33 +93,17 @@ fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
             let mine: Vec<&Record> = recs.iter().copied().filter(|r| r.method == m).collect();
             let fresh_recs: Vec<&Record> = mine.iter().copied().filter(|r| fresh(r, fp)).collect();
             let mut detail = Vec::new();
-            let verdicts: Vec<&Record> = fresh_recs
-                .iter()
-                .copied()
-                .filter(|r| r.kind == Kind::Verdict)
-                .collect();
-            let failed = verdicts
-                .iter()
-                .filter(|r| r.result == Some(Verdict::Fail))
-                .count();
-            let skipped = verdicts
-                .iter()
-                .filter(|r| r.result == Some(Verdict::Skip))
-                .count();
+            let verdicts: Vec<&Record> = fresh_recs.iter().copied().filter(|r| r.kind == Kind::Verdict).collect();
+            let failed = verdicts.iter().filter(|r| r.result == Some(Verdict::Fail)).count();
+            let skipped = verdicts.iter().filter(|r| r.result == Some(Verdict::Skip)).count();
             let passed = verdicts.len() - failed - skipped;
             if !verdicts.is_empty() {
-                detail.push(format!(
-                    "verdicts: {passed} pass, {failed} fail, {skipped} skip"
-                ));
+                detail.push(format!("verdicts: {passed} pass, {failed} fail, {skipped} skip"));
             }
             for r in verdicts.iter().filter(|r| r.result != Some(Verdict::Pass)) {
                 detail.push(
-                    format!(
-                        "  {:?}: {}",
-                        r.result.unwrap_or(Verdict::Fail),
-                        r.source.as_deref().unwrap_or("?")
-                    )
-                    .to_lowercase(),
+                    format!("  {:?}: {}", r.result.unwrap_or(Verdict::Fail), r.source.as_deref().unwrap_or("?"))
+                        .to_lowercase(),
                 );
             }
             let measured = matches!(m, "T" | "A") && pred.is_some();
@@ -147,9 +115,7 @@ fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
                     }
                     Ok(pr) => match pr.env() {
                         Some(env) if !envs.iter().any(|e| e == env) => {
-                            detail.push(format!(
-                                "env '{env}' is not declared in the SEMP ## Environments"
-                            ));
+                            detail.push(format!("env '{env}' is not declared in the SEMP ## Environments"));
                             Status::Invalid
                         }
                         env => {
@@ -157,8 +123,7 @@ fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
                                 .iter()
                                 .copied()
                                 .filter(|r| {
-                                    r.kind == Kind::Measurement
-                                        && env.is_none_or(|e| r.env.as_deref() == Some(e))
+                                    r.kind == Kind::Measurement && env.is_none_or(|e| r.env.as_deref() == Some(e))
                                 })
                                 .collect();
                             let outcome = pr.eval(&|metric| {
@@ -166,9 +131,7 @@ fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
                                     .iter()
                                     .filter(|r| r.metric.as_deref() == Some(metric))
                                     .flat_map(|r| {
-                                        r.all_samples()
-                                            .into_iter()
-                                            .map(|v| (v, r.unit.clone().unwrap_or_default()))
+                                        r.all_samples().into_iter().map(|v| (v, r.unit.clone().unwrap_or_default()))
                                     })
                                     .collect()
                             });
@@ -194,26 +157,15 @@ fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
             } else if passed > 0 && skipped == 0 {
                 Status::Satisfied
             } else if fresh_recs.is_empty() && !mine.is_empty() {
-                detail.push(format!(
-                    "{} record(s) from another code tree; rerun `se gate`",
-                    mine.len()
-                ));
+                detail.push(format!("{} record(s) from another code tree; rerun `se gate`", mine.len()));
                 Status::Stale
             } else {
                 Status::NoEvidence
             };
-            MethodRow {
-                method: m.to_owned(),
-                status,
-                detail,
-            }
+            MethodRow { method: m.to_owned(), status, detail }
         })
         .collect::<Vec<_>>();
-    let status = methods
-        .iter()
-        .map(|m| m.status)
-        .min()
-        .unwrap_or(Status::NoEvidence);
+    let status = methods.iter().map(|m| m.status).min().unwrap_or(Status::NoEvidence);
     Row {
         id: i.id.raw.clone(),
         title: i.title.clone(),

@@ -36,56 +36,16 @@ const fn k(
     required: &'static [&'static str],
     derived_into: &'static [&'static str],
 ) -> Kind {
-    Kind {
-        prefix,
-        name,
-        file,
-        domain,
-        parents,
-        required,
-        derived_into,
-    }
+    Kind { prefix, name, file, domain, parents, required, derived_into }
 }
 
 const REQ: &[&str] = &["from", "rationale", "class", "verify", "criteria"];
 
 pub const KINDS: &[Kind] = &[
-    k(
-        "PTO",
-        "problem, threat or opportunity",
-        "problem.md",
-        Problem,
-        &[],
-        &[],
-        &["MGO"],
-    ),
-    k(
-        "MGO",
-        "mission, goal or objective",
-        "problem.md",
-        Problem,
-        &["PTO", "MGO"],
-        &[],
-        &["MOE"],
-    ),
-    k(
-        "MOE",
-        "measure of effectiveness",
-        "problem.md",
-        Problem,
-        &["MGO"],
-        &["from", "criteria"],
-        &[],
-    ),
-    k(
-        "STK",
-        "stakeholder",
-        "stakeholders.md",
-        Problem,
-        &[],
-        &["interest", "influence"],
-        &[],
-    ),
+    k("PTO", "problem, threat or opportunity", "problem.md", Problem, &[], &[], &["MGO"]),
+    k("MGO", "mission, goal or objective", "problem.md", Problem, &["PTO", "MGO"], &[], &["MOE"]),
+    k("MOE", "measure of effectiveness", "problem.md", Problem, &["MGO"], &["from", "criteria"], &[]),
+    k("STK", "stakeholder", "stakeholders.md", Problem, &[], &["interest", "influence"], &[]),
     k(
         "SCN",
         "scenario",
@@ -110,14 +70,7 @@ pub const KINDS: &[Kind] = &[
         "requirements.md",
         Problem,
         &["NEED"],
-        &[
-            "from|source",
-            "rationale",
-            "class",
-            "verify",
-            "criteria",
-            "comply",
-        ],
+        &["from|source", "rationale", "class", "verify", "criteria", "comply"],
         &["FN", "SYR"],
     ),
     k(
@@ -129,53 +82,19 @@ pub const KINDS: &[Kind] = &[
         &["from|source", "description", "in", "out"],
         &["SYR"],
     ),
-    k(
-        "SYR",
-        "system requirement",
-        "requirements.md",
-        Logical,
-        &["STR", "FN", "DEC"],
-        REQ,
-        &[],
-    ),
-    k(
-        "EL",
-        "element",
-        "design.md",
-        Physical,
-        &["SYR", "DR", "FN", "EL"],
-        &["from"],
-        &[],
-    ),
+    k("SYR", "system requirement", "requirements.md", Logical, &["STR", "FN", "DEC"], REQ, &[]),
+    k("EL", "element", "design.md", Physical, &["SYR", "DR", "FN", "EL"], &["from"], &[]),
     k(
         "IF",
         "interface",
         "interfaces.md",
         Physical,
         &["SYR", "DR", "STR"],
-        &[
-            "between", "provider", "consumer", "maturity", "verify", "criteria",
-        ],
+        &["between", "provider", "consumer", "maturity", "verify", "criteria"],
         &[],
     ),
-    k(
-        "DR",
-        "design requirement",
-        "design.md",
-        Physical,
-        &["SYR", "DR", "DEC", "IF"],
-        REQ,
-        &[],
-    ),
-    k(
-        "SSR",
-        "subsystem requirement",
-        "requirements.md",
-        Problem,
-        &["SYR", "DR", "IF"],
-        &["from"],
-        &[],
-    ),
+    k("DR", "design requirement", "design.md", Physical, &["SYR", "DR", "DEC", "IF"], REQ, &[]),
+    k("SSR", "subsystem requirement", "requirements.md", Problem, &["SYR", "DR", "IF"], &["from"], &[]),
     k("DEC", "decision", "decisions.md", Record, &[], &[], &[]),
     k("ANA", "analysis", "analysis.md", Record, &[], &[], &[]),
     k("DEP", "dependency", "dareo.md", Record, &[], &[], &[]),
@@ -186,15 +105,7 @@ pub const KINDS: &[Kind] = &[
     k("DEF", "defect", "changes.md", Record, &[], &[], &[]),
     k("CHG", "change request", "changes.md", Record, &[], &[], &[]),
     k("ACT", "review action", "actions.md", Record, &[], &[], &[]),
-    k(
-        "TSK",
-        "task",
-        "tasks.md",
-        Record,
-        &[],
-        &["see", "status"],
-        &[],
-    ),
+    k("TSK", "task", "tasks.md", Record, &[], &["see", "status"], &[]),
 ];
 
 pub fn kind(prefix: &str) -> Option<&'static Kind> {

@@ -40,20 +40,12 @@ struct Rule {
 }
 
 fn phrase(p: &str) -> Phrase {
-    let body = p
-        .split_whitespace()
-        .map(regex::escape)
-        .collect::<Vec<_>>()
-        .join(r"\s+");
-    Phrase {
-        text: p.to_owned(),
-        re: Regex::new(&format!(r"(?i)(?:^|[^\w-]){body}(?:[^\w-]|$)")).unwrap(),
-    }
+    let body = p.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"\s+");
+    Phrase { text: p.to_owned(), re: Regex::new(&format!(r"(?i)(?:^|[^\w-]){body}(?:[^\w-]|$)")).unwrap() }
 }
 
 static RULES: LazyLock<BTreeMap<String, Rule>> = LazyLock::new(|| {
-    let lists: BTreeMap<String, List> =
-        toml::from_str(WORDS).expect("knowledge/lint/words.toml parses");
+    let lists: BTreeMap<String, List> = toml::from_str(WORDS).expect("knowledge/lint/words.toml parses");
     lists
         .into_iter()
         .map(|(k, l)| {
@@ -84,17 +76,9 @@ static SHALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bshall\b").un
 static NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[\s(<>=≤≥~])(-?\d+(?:\.\d+)?)(?:\s+(\S+))?").unwrap());
 static GLUED: LazyLock<Regex> = LazyLock::new(|| {
-    let mut units: Vec<&str> = UNITS
-        .iter()
-        .map(|u| u.0)
-        .filter(|u| *u != "%" && *u != "count")
-        .collect();
+    let mut units: Vec<&str> = UNITS.iter().map(|u| u.0).filter(|u| *u != "%" && *u != "count").collect();
     units.sort_by_key(|u| std::cmp::Reverse(u.len()));
-    let alt = units
-        .iter()
-        .map(|u| regex::escape(u))
-        .collect::<Vec<_>>()
-        .join("|");
+    let alt = units.iter().map(|u| regex::escape(u)).collect::<Vec<_>>().join("|");
     Regex::new(&format!(r"(?:^|[^\w.])(\d+(?:\.\d+)?)({alt})(?:[^\w/]|$)")).unwrap()
 });
 
@@ -114,10 +98,7 @@ impl SolutionTerms {
             let re = phrase(&t).re;
             (t, re)
         });
-        SolutionTerms {
-            design_layers,
-            terms: terms.collect(),
-        }
+        SolutionTerms { design_layers, terms: terms.collect() }
     }
 
     /// Parses `## Solution terms`: a `from: EL, IF, DR` line, then terms separated by commas or list bullets.
@@ -129,17 +110,10 @@ impl SolutionTerms {
         let mut terms = Vec::new();
         for line in body.lines().map(str::trim).filter(|l| !l.is_empty()) {
             if let Some(f) = line.strip_prefix("from:") {
-                layers = crate::item::split_list(f)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect();
+                layers = crate::item::split_list(f).into_iter().map(str::to_owned).collect();
             } else {
                 let line = line.trim_start_matches(['-', '*']).trim();
-                terms.extend(
-                    crate::item::split_list(line)
-                        .into_iter()
-                        .map(|t| t.trim_matches('`').to_owned()),
-                );
+                terms.extend(crate::item::split_list(line).into_iter().map(|t| t.trim_matches('`').to_owned()));
             }
         }
         SolutionTerms::new(layers, terms)
@@ -169,12 +143,10 @@ impl Out<'_> {
 }
 
 fn code(rule: &str) -> &'static str {
-    [
-        "R6", "R7", "R8", "R9", "R10", "R18", "R24", "R26", "R31", "R34", "R35", "R40",
-    ]
-    .into_iter()
-    .find(|c| *c == rule)
-    .expect("known rule")
+    ["R6", "R7", "R8", "R9", "R10", "R18", "R24", "R26", "R31", "R34", "R35", "R40"]
+        .into_iter()
+        .find(|c| *c == rule)
+        .expect("known rule")
 }
 
 /// First paragraph of the body: the statement.
@@ -187,28 +159,12 @@ fn words(out: &mut Out, rule: &str, text: &str, field: &str, line: usize) {
     let c = code(rule);
     for p in &r.error {
         if p.re.is_match(text) {
-            out.add(
-                Severity::Error,
-                c,
-                line,
-                format!(
-                    "{} '{}' in {} {field}: {}",
-                    r.name, p.text, out.item.id, r.fix
-                ),
-            );
+            out.add(Severity::Error, c, line, format!("{} '{}' in {} {field}: {}", r.name, p.text, out.item.id, r.fix));
         }
     }
     for p in &r.demonstratives {
         if p.re.is_match(text) {
-            out.add(
-                Severity::Error,
-                c,
-                line,
-                format!(
-                    "{} '{}' in {} {field}: {}",
-                    r.name, p.text, out.item.id, r.fix
-                ),
-            );
+            out.add(Severity::Error, c, line, format!("{} '{}' in {} {field}: {}", r.name, p.text, out.item.id, r.fix));
         }
     }
     for p in &r.warn {
@@ -217,10 +173,7 @@ fn words(out: &mut Out, rule: &str, text: &str, field: &str, line: usize) {
                 Severity::Warning,
                 c,
                 line,
-                format!(
-                    "{} '{}' in {} {field}: {}",
-                    r.name, p.text, out.item.id, r.fix
-                ),
+                format!("{} '{}' in {} {field}: {}", r.name, p.text, out.item.id, r.fix),
             );
         }
     }
@@ -228,11 +181,7 @@ fn words(out: &mut Out, rule: &str, text: &str, field: &str, line: usize) {
 
 fn has_value_with_unit(text: &str) -> bool {
     NUMBER.captures_iter(text).any(|c| {
-        c.get(2).is_some_and(|u| {
-            UNITS
-                .iter()
-                .any(|x| x.0 == u.as_str().trim_end_matches([',', '.', ';', ')']))
-        })
+        c.get(2).is_some_and(|u| UNITS.iter().any(|x| x.0 == u.as_str().trim_end_matches([',', '.', ';', ')'])))
     })
 }
 
@@ -240,11 +189,7 @@ pub fn lint_item(i: &Item, solution: &SolutionTerms) -> Vec<Finding> {
     if i.is_retired() {
         return vec![];
     }
-    let mut out = Out {
-        item: i,
-        suppressed: vec![],
-        findings: vec![],
-    };
+    let mut out = Out { item: i, suppressed: vec![], findings: vec![] };
     if let Some(a) = i.attr("lint-ok") {
         for entry in a.value.split(';').map(str::trim).filter(|e| !e.is_empty()) {
             let (rule, reason) = entry.split_once(char::is_whitespace).unwrap_or((entry, ""));
@@ -255,7 +200,10 @@ pub fn lint_item(i: &Item, solution: &SolutionTerms) -> Vec<Finding> {
                     item: Some(i.id.raw.clone()),
                     file: i.file.clone(),
                     line: a.line,
-                    message: format!("{}: `lint-ok: {rule}` needs a reason, e.g. `lint-ok: {rule} <why the rule does not apply>`", i.id),
+                    message: format!(
+                        "{}: `lint-ok: {rule}` needs a reason, e.g. `lint-ok: {rule} <why the rule does not apply>`",
+                        i.id
+                    ),
                 });
             } else {
                 out.suppressed.push(rule.to_owned());
@@ -280,10 +228,7 @@ pub fn lint_item(i: &Item, solution: &SolutionTerms) -> Vec<Finding> {
                     Severity::Warning,
                     "R26",
                     st_line,
-                    format!(
-                        "{} '{}' in {} statement: {}",
-                        r26.name, p.text, i.id, r26.fix
-                    ),
+                    format!("{} '{}' in {} statement: {}", r26.name, p.text, i.id, r26.fix),
                 );
             }
         }
@@ -292,10 +237,7 @@ pub fn lint_item(i: &Item, solution: &SolutionTerms) -> Vec<Finding> {
                 words(&mut out, rule, &c.value, "criteria", c.line);
             }
         }
-        for c in GLUED
-            .captures_iter(st)
-            .chain(crit.into_iter().flat_map(|c| GLUED.captures_iter(&c.value)))
-        {
+        for c in GLUED.captures_iter(st).chain(crit.into_iter().flat_map(|c| GLUED.captures_iter(&c.value))) {
             out.add(
                 Severity::Error,
                 "R40",
@@ -336,19 +278,24 @@ pub fn lint_item(i: &Item, solution: &SolutionTerms) -> Vec<Finding> {
                 );
             }
             for c in NUMBER.captures_iter(st) {
-                let unit = c
-                    .get(2)
-                    .map_or("", |u| u.as_str().trim_end_matches([',', '.', ';', ')']));
+                let unit = c.get(2).map_or("", |u| u.as_str().trim_end_matches([',', '.', ';', ')']));
                 if !UNITS.iter().any(|x| x.0 == unit) {
-                    out.add(Severity::Warning, "R6", st_line, format!("'{}' in {} has no unit from the units table: add one (ms, s, MB, Hz, %, count, ...)", &c[1], i.id));
+                    out.add(
+                        Severity::Warning,
+                        "R6",
+                        st_line,
+                        format!(
+                            "'{}' in {} has no unit from the units table: add one (ms, s, MB, Hz, %, count, ...)",
+                            &c[1], i.id
+                        ),
+                    );
                 }
             }
         }
     }
 
     let design = solution.design_layers.iter().any(|l| l == prefix);
-    let record =
-        crate::schema::kind(prefix).is_some_and(|k| k.domain == crate::schema::Domain::Record);
+    let record = crate::schema::kind(prefix).is_some_and(|k| k.domain == crate::schema::Domain::Record);
     if !design && !record && i.get("constraint").is_none() {
         let text = format!("{}\n{}", i.title, i.body);
         for (t, re) in &solution.terms {
