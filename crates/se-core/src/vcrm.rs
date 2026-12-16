@@ -55,8 +55,9 @@ pub struct Vcrm {
     pub orphans: Vec<String>,
 }
 
+/// Evidence counts only for the code tree it was produced or signed on.
 fn fresh(r: &Record, fp: Option<&str>) -> bool {
-    r.signed.is_some() || (r.fingerprint.is_some() && r.fingerprint.as_deref() == fp)
+    r.fingerprint.is_some() && r.fingerprint.as_deref() == fp
 }
 
 pub fn build(

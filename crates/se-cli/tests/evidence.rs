@@ -187,11 +187,11 @@ fn evidence_end_to_end() {
         se(&root, &["vcrm"]).1
     );
 
-    // Changing code makes test evidence stale; signed evidence stays.
+    // Changing code makes all evidence stale, signed included.
     std::fs::write(root.join("src/startup_ms"), "1500").unwrap();
     let (_, out) = se(&root, &["vcrm"]);
     assert!(
-        out.contains("STR-001 stale") && out.contains("STR-004 satisfied"),
+        out.contains("STR-001 stale") && out.contains("STR-004 stale"),
         "{out}"
     );
 
