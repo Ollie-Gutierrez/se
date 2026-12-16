@@ -30,6 +30,8 @@
             clippy
             rustfmt
             rust-analyzer
+            cargo-nextest
+            cargo-mutants
             poppler-utils
             se-stable.packages.${system}.default
             (lua5_4.withPackages (ps: [ ps.luaunit ]))

@@ -1,0 +1,20 @@
+#!/bin/sh
+# se's own gate. fast: format and lint. test: Rust tests (JUnit) and Lua specs.
+set -u
+fast() {
+  cargo fmt --check && cargo clippy -q --all-targets -- -D warnings
+}
+tests() {
+  rc=0
+  cargo nextest run -q --profile ci || rc=1
+  cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || rc=1
+  (cd adapters/maki && lua spec/core_spec.lua >/dev/null) || rc=1
+  return $rc
+}
+case ${1:-full} in
+  fast) fast ;;
+  test) tests ;;
+  full) rc=0; fast || rc=1; tests || rc=1; exit $rc ;;
+  mutate) shift; cargo mutants --no-shuffle $(for f in "$@"; do printf -- '--file %s ' "$f"; done) ;;
+  *) echo "usage: se/gate fast|test|full|mutate FILE..." >&2; exit 2 ;;
+esac
