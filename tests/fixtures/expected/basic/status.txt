@@ -1,0 +1,7 @@
+exit: 0
+root: DEF 1, EL 1, FN 1, MGO 1, MOE 1, NEED 2, PTO 1, STK 1, STR 1, SYR 1, TSK 2
+retired 0, TBD 1, TBR 1
+tasks: done 1, todo 1
+check: 0 error(s), 1 gap(s), 0 warning(s)
+cost implementer: 1 session(s), 1000 in / 200 out / 0 cached tokens, $0.25, 60 s
+cost owner: 1 session(s), 0 in / 0 out / 0 cached tokens, $0.00, 900 s

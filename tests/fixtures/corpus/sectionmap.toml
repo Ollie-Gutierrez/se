@@ -1,0 +1,13 @@
+text = "text.txt"
+processes = "processes.txt"
+process_start = '(?m)^(PR-\d+) '
+
+[process_ids]
+verification = "PR-2"
+
+[[topic]]
+key = "reviews"
+from = 2
+to = 3
+content = "Review questions"
+process = ["verification"]

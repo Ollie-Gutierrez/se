@@ -1,0 +1,24 @@
+exit: 1
+se/needs.md:3: error[need-shall] NEED-001: needs have no "shall"; phrase it as "The stakeholders need the system to ..."
+se/needs.md:4: error[need-source] NEED-001: `source:` must name the STK the need came from
+se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `rationale:`: say why it is needed
+se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `class:`: one of functional, performance, interface, constraint, quality
+se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `verify:`: IDATS method(s): I, D, A, T or S
+se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `criteria:`: state the acceptance criteria that verification must show
+se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `comply:`: full, partial or none, with rationale
+se/requirements.md:4: error[broken-link] STR-001: `from:` names NEED-404, which does not exist; fix the ID or add the item
+se/requirements.md:4: error[missing-derivation] STR-001 has `from:` but no `derivation:`: say in one or two sentences how it follows from its parents
+se/requirements.md:7: error[link-direction] SYR-001: a SYR cannot derive from SYR-002 (SYR); allowed parents: STR, FN, DEC
+se/requirements.md:7: error[bad-link] SYR-001: `from:` entry 'design-doc.pdf' is not an item ID; put documents in `source:`
+se/requirements.md:7: error[missing-derivation] SYR-001 has `from:` but no `derivation:`: say in one or two sentences how it follows from its parents
+se/requirements.md:9: error[bad-value] SYR-001: `class: speedy` is not valid; use one of functional, performance, interface, constraint, quality, safety, security, reliability, usability, maintainability
+se/requirements.md:10: error[bad-value] SYR-001: `verify: X` is not valid; use one of I, D, A, T, S
+se/requirements.md:12: error[enforced-missing] SYR-001: `enforced:` names tools/missing-check.sh, which does not exist; point it at the file holding the check
+se/requirements.md:14: error[duplicate-id] SYR-001 is already defined at se/requirements.md:6; IDs are never reused, use `se item add` for a new one
+se/requirements.md:30: error[parse] SYR-002: duplicate attribute 'verify-note'; merge into one line
+se/requirements.md:35: error[unknown-prefix] ZZZ-001: prefix 'ZZZ' is not declared; use a declared prefix or declare it in the SEMP
+se/tasks.md:3: error[after-cycle] task order has a cycle: TSK-001 -> TSK-002 -> TSK-001; remove one `after:` link
+se/tasks.md:5: error[bad-value] TSK-001: `status: started` is not valid; use one of todo, doing, done, blocked
+se/tasks.md:11: error[bad-link] TSK-002: `after:` must name tasks, not NEED-001
+se/requirements.md:23: warning[retired-parent] SYR-002: parent STR-002 is retired; re-derive or retire this item
+21 error(s), 0 gap(s), 1 warning(s)

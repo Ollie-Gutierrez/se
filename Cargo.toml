@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/se-core", "crates/se-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+se-core = { path = "crates/se-core" }
+clap = { version = "4.6", features = ["derive", "env"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"

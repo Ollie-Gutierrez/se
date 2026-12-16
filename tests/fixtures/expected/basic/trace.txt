@@ -1,0 +1,31 @@
+exit: 0
+PTO-001 Exports are lost
+  from: -
+  to:   MGO-001
+MGO-001 Reliable export
+  from: PTO-001
+  to:   MOE-001, NEED-001
+MOE-001 Export success rate
+  from: MGO-001
+  to:   -
+STK-001 Project author
+  from: -
+  to:   -
+NEED-001 Export project
+  from: MGO-001
+  to:   STR-001
+NEED-002 Undo history
+  from: -
+  to:   -
+STR-001 Export to file
+  from: NEED-001
+  to:   FN-001, SYR-001
+FN-001 Write export file
+  from: STR-001
+  to:   EL-001, SYR-001
+SYR-001 Export time
+  from: STR-001, FN-001
+  to:   EL-001
+EL-001 Exporter
+  from: SYR-001, FN-001
+  to:   -

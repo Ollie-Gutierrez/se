@@ -1,0 +1,450 @@
+//! Structural checks (spec Appendix C "Always", as far as M1 reaches).
+
+use crate::item::{Id, Item};
+use crate::project::Project;
+use crate::schema::{self, Domain};
+use regex::Regex;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Error,
+    Gap,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Finding {
+    pub severity: Severity,
+    pub code: &'static str,
+    pub item: Option<String>,
+    pub file: PathBuf,
+    pub line: usize,
+    pub message: String,
+}
+
+static SHALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bshall\b").unwrap());
+
+fn hint(key: &str) -> &'static str {
+    match key {
+        "from" => "name the parent item IDs it derives from",
+        "derivation" => "say in one or two sentences how it follows from its parents",
+        "rationale" => "say why it is needed",
+        "class" => "one of functional, performance, interface, constraint, quality",
+        "verify" => "IDATS method(s): I, D, A, T or S",
+        "criteria" => "state the acceptance criteria that verification must show",
+        "comply" => "full, partial or none, with rationale",
+        "source" => "name the STK (or source document and section) it came from",
+        "priority" => "record the stakeholder's priority",
+        "validate" => "state how the stakeholder will confirm the need is met",
+        "group" => "function, performance, fit or form",
+        "description" => "describe what the function does",
+        "in" | "out" => "name the data items it consumes or produces",
+        "kind" => "nominal, off-nominal, degraded or non-operational",
+        "maturity" => "stub, skeleton, provisional, frozen or verified",
+        "status" => "todo, doing, done or blocked",
+        "see" => "name the items it delivers",
+        _ => "add a value",
+    }
+}
+
+pub fn has_tbx(v: &str) -> bool {
+    v.contains("TBD") || v.contains("TBR")
+}
+
+pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut add = |sev, code, item: Option<&Item>, file: &PathBuf, line, message: String| {
+        out.push(Finding {
+            severity: sev,
+            code,
+            item: item.map(|i| i.id.raw.clone()),
+            file: file.clone(),
+            line,
+            message,
+        })
+    };
+
+    for (file, issue) in &p.parse_issues {
+        add(
+            Severity::Error,
+            "parse",
+            None,
+            file,
+            issue.line,
+            issue.message.clone(),
+        );
+    }
+
+    let mut first: HashMap<&Id, &Item> = HashMap::new();
+    let mut children: HashMap<&Id, Vec<&Item>> = HashMap::new();
+    for i in p.items() {
+        if let Some(prev) = first.get(&i.id) {
+            add(
+                Severity::Error,
+                "duplicate-id",
+                Some(i),
+                &i.file,
+                i.line,
+                format!(
+                    "{} is already defined at {}:{}; IDs are never reused, use `se item add` for a new one",
+                    i.id,
+                    prev.file.display(),
+                    prev.line
+                ),
+            );
+        } else {
+            first.insert(&i.id, i);
+        }
+    }
+    let index = first;
+    let parents_of: Vec<(&Item, Vec<Id>)> = p.items().map(|i| (i, i.ids("from"))).collect();
+    for (i, ps) in &parents_of {
+        for pid in ps {
+            if let Some((k, _)) = index.get_key_value(pid) {
+                children.entry(k).or_default().push(i);
+            }
+        }
+    }
+
+    for i in p.items() {
+        let Some(kind) = schema::kind(&i.id.prefix) else {
+            add(
+                Severity::Error,
+                "unknown-prefix",
+                Some(i),
+                &i.file,
+                i.line,
+                format!(
+                    "{}: prefix '{}' is not declared; use a declared prefix or declare it in the SEMP",
+                    i.id, i.id.prefix
+                ),
+            );
+            continue;
+        };
+        let line_of = |key: &str| i.attr(key).map_or(i.line, |a| a.line);
+
+        if !i.is_retired() {
+            for req in kind.required {
+                let present = req
+                    .split('|')
+                    .any(|k| i.get(k).is_some_and(|v| !v.trim().is_empty()));
+                if !present {
+                    let key = req.split('|').next().unwrap();
+                    let alts = req.replace('|', ":` or `");
+                    add(
+                        Severity::Error,
+                        "missing-attr",
+                        Some(i),
+                        &i.file,
+                        i.line,
+                        format!("{} ({}) needs `{alts}:`: {}", i.id, kind.name, hint(key)),
+                    );
+                }
+            }
+        }
+
+        // from: links
+        let raw_from = i.list("from");
+        for entry in &raw_from {
+            let Some(pid) = Id::parse(entry) else {
+                add(
+                    Severity::Error,
+                    "bad-link",
+                    Some(i),
+                    &i.file,
+                    line_of("from"),
+                    format!(
+                        "{}: `from:` entry '{entry}' is not an item ID; put documents in `source:`",
+                        i.id
+                    ),
+                );
+                continue;
+            };
+            match index.get(&pid) {
+                None => add(
+                    Severity::Error,
+                    "broken-link",
+                    Some(i),
+                    &i.file,
+                    line_of("from"),
+                    format!(
+                        "{}: `from:` names {pid}, which does not exist; fix the ID or add the item",
+                        i.id
+                    ),
+                ),
+                Some(parent) => {
+                    if kind.domain != Domain::Record && !kind.parents.contains(&pid.prefix.as_str())
+                    {
+                        add(
+                            Severity::Error,
+                            "link-direction",
+                            Some(i),
+                            &i.file,
+                            line_of("from"),
+                            format!(
+                                "{}: a {} cannot derive from {} ({}); allowed parents: {}",
+                                i.id,
+                                i.id.prefix,
+                                pid,
+                                pid.prefix,
+                                kind.parents.join(", ")
+                            ),
+                        );
+                    }
+                    if parent.is_retired() && !i.is_retired() {
+                        add(
+                            Severity::Warning,
+                            "retired-parent",
+                            Some(i),
+                            &i.file,
+                            line_of("from"),
+                            format!(
+                                "{}: parent {pid} is retired; re-derive or retire this item",
+                                i.id
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        if kind.domain != Domain::Record
+            && !raw_from.is_empty()
+            && i.get("derivation").is_none_or(|v| v.trim().is_empty())
+        {
+            add(
+                Severity::Error,
+                "missing-derivation",
+                Some(i),
+                &i.file,
+                line_of("from"),
+                format!(
+                    "{} has `from:` but no `derivation:`: {}",
+                    i.id,
+                    hint("derivation")
+                ),
+            );
+        }
+
+        // other ID references
+        for key in ["see", "after"] {
+            for id in i.ids(key) {
+                if !index.contains_key(&id) {
+                    add(
+                        Severity::Error,
+                        "broken-link",
+                        Some(i),
+                        &i.file,
+                        line_of(key),
+                        format!("{}: `{key}:` names {id}, which does not exist", i.id),
+                    );
+                } else if key == "after" && id.prefix != "TSK" {
+                    add(
+                        Severity::Error,
+                        "bad-link",
+                        Some(i),
+                        &i.file,
+                        line_of(key),
+                        format!("{}: `after:` must name tasks, not {id}", i.id),
+                    );
+                }
+            }
+        }
+
+        if i.id.prefix == "NEED" {
+            if let Some(src) = i.get("source") {
+                let stk = Id::find_all(src).into_iter().find(|s| s.prefix == "STK");
+                match stk {
+                    None => add(
+                        Severity::Error,
+                        "need-source",
+                        Some(i),
+                        &i.file,
+                        line_of("source"),
+                        format!("{}: `source:` must name the STK the need came from", i.id),
+                    ),
+                    Some(s) if !index.contains_key(&s) => add(
+                        Severity::Error,
+                        "broken-link",
+                        Some(i),
+                        &i.file,
+                        line_of("source"),
+                        format!("{}: `source:` names {s}, which does not exist", i.id),
+                    ),
+                    _ => {}
+                }
+            }
+            if SHALL.is_match(&i.body) || SHALL.is_match(&i.title) {
+                add(
+                    Severity::Error,
+                    "need-shall",
+                    Some(i),
+                    &i.file,
+                    i.line,
+                    format!(
+                        "{}: needs have no \"shall\"; phrase it as \"The stakeholders need the system to ...\"",
+                        i.id
+                    ),
+                );
+            }
+        }
+
+        // enumerated values
+        for a in &i.attrs {
+            if has_tbx(&a.value) {
+                continue;
+            }
+            let allowed: Option<&[&str]> = match (a.key.as_str(), i.id.prefix.as_str()) {
+                ("kind", "SCN") => Some(&["nominal", "off-nominal", "degraded", "non-operational"]),
+                ("kind", "STR" | "SYR" | "DR" | "SSR") => {
+                    Some(&["constraint", "budget", "interface"])
+                }
+                ("status", "TSK") | ("comply", _) => schema::allowed_values(&a.key),
+                ("status", _) => None,
+                (k, _) => schema::allowed_values(k),
+            };
+            let Some(allowed) = allowed else { continue };
+            let values: Vec<&str> = if a.key == "verify" {
+                crate::item::split_list(&a.value)
+            } else {
+                a.value.split_whitespace().next().into_iter().collect()
+            };
+            for v in values {
+                if !allowed.contains(&v) {
+                    add(
+                        Severity::Error,
+                        "bad-value",
+                        Some(i),
+                        &i.file,
+                        a.line,
+                        format!(
+                            "{}: `{}: {v}` is not valid; use one of {}",
+                            i.id,
+                            a.key,
+                            allowed.join(", ")
+                        ),
+                    );
+                }
+            }
+        }
+
+        if let Some(paths) = i.get("enforced") {
+            for f in crate::item::split_list(paths) {
+                if !p.root.join(f).exists() {
+                    add(
+                        Severity::Error,
+                        "enforced-missing",
+                        Some(i),
+                        &i.file,
+                        line_of("enforced"),
+                        format!(
+                            "{}: `enforced:` names {f}, which does not exist; point it at the file holding the check",
+                            i.id
+                        ),
+                    );
+                }
+            }
+        }
+
+        // gaps
+        if strict
+            && !kind.derived_into.is_empty()
+            && !i.is_retired()
+            && i.get("unallocated").is_none()
+        {
+            let derived = children.get(&i.id).is_some_and(|cs| {
+                cs.iter()
+                    .any(|c| kind.derived_into.contains(&c.id.prefix.as_str()))
+            });
+            if !derived {
+                add(
+                    Severity::Gap,
+                    "underived",
+                    Some(i),
+                    &i.file,
+                    i.line,
+                    format!(
+                        "{} is not derived into any {} yet; derive it, or record `unallocated:` with a reason",
+                        i.id,
+                        kind.derived_into.join(" or ")
+                    ),
+                );
+            }
+        }
+    }
+
+    for cycle in after_cycles(p) {
+        let i = index[&cycle[0]];
+        let names: Vec<String> = cycle.iter().map(|c| c.raw.clone()).collect();
+        add(
+            Severity::Error,
+            "after-cycle",
+            Some(i),
+            &i.file,
+            i.line,
+            format!(
+                "task order has a cycle: {}; remove one `after:` link",
+                names.join(" -> ")
+            ),
+        );
+    }
+
+    out.sort_by(|a, b| (a.severity, &a.file, a.line).cmp(&(b.severity, &b.file, b.line)));
+    out
+}
+
+/// One representative cycle per strongly connected group of `after:` links.
+fn after_cycles(p: &Project) -> Vec<Vec<Id>> {
+    let edges: HashMap<Id, Vec<Id>> = p
+        .items()
+        .filter(|i| i.id.prefix == "TSK")
+        .map(|i| (i.id.clone(), i.ids("after")))
+        .collect();
+    let mut done: HashSet<Id> = HashSet::new();
+    let mut cycles = Vec::new();
+    let mut keys: Vec<&Id> = edges.keys().collect();
+    keys.sort();
+    for start in keys {
+        let mut stack = vec![start.clone()];
+        let mut on: HashSet<Id> = HashSet::from([start.clone()]);
+        if let Some(c) = dfs(start, &edges, &mut stack, &mut on, &mut done) {
+            cycles.push(c);
+        }
+    }
+    cycles
+}
+
+fn dfs(
+    n: &Id,
+    e: &HashMap<Id, Vec<Id>>,
+    stack: &mut Vec<Id>,
+    on: &mut HashSet<Id>,
+    done: &mut HashSet<Id>,
+) -> Option<Vec<Id>> {
+    if done.contains(n) {
+        return None;
+    }
+    for m in e.get(n).into_iter().flatten() {
+        if on.contains(m) {
+            let pos = stack.iter().position(|x| x == m).unwrap();
+            let mut c = stack[pos..].to_vec();
+            c.push(m.clone());
+            done.extend(stack.iter().cloned());
+            return Some(c);
+        }
+        stack.push(m.clone());
+        on.insert(m.clone());
+        let r = dfs(m, e, stack, on, done);
+        stack.pop();
+        on.remove(m);
+        if r.is_some() {
+            return r;
+        }
+    }
+    done.insert(n.clone());
+    None
+}

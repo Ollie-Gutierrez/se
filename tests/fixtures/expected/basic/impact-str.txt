@@ -1,0 +1,5 @@
+exit: 0
+derived: FN-001, SYR-001, EL-001
+records: DEF-001, TSK-001, TSK-002
+code:
+  tests/export.rs:2 [SYR-001] fn test_SYR_001_export_time() {}

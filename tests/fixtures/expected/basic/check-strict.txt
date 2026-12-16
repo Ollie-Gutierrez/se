@@ -1,0 +1,3 @@
+exit: 1
+se/needs.md:14: gap[underived] NEED-002 is not derived into any STR yet; derive it, or record `unallocated:` with a reason
+0 error(s), 1 gap(s), 0 warning(s)

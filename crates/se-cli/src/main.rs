@@ -1,0 +1,570 @@
+use clap::{Args, Parser, Subcommand};
+use se_core::check::{self, Finding, Severity};
+use se_core::cost;
+use se_core::edit::{self, Changes, Edit};
+use se_core::graph;
+use se_core::item::{File, Id};
+use se_core::project::{self, Project};
+use se_core::reference::{Corpus, Ref};
+use se_core::status;
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+/// Prints to stdout, ignoring a closed pipe (e.g. `se ref x | head`).
+macro_rules! outln {
+    ($($t:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), $($t)*);
+    }};
+}
+
+/// Exit codes (spec 7.4).
+const EXIT_FAILED: u8 = 1;
+const EXIT_USAGE: u8 = 2;
+
+#[derive(Parser)]
+#[command(
+    name = "se",
+    version,
+    about = "Systems engineering for agent-built software"
+)]
+struct Cli {
+    /// Machine-readable output
+    #[arg(long, global = true)]
+    json: bool,
+    /// Project root (the directory containing se/); default: search upward
+    #[arg(long, global = true, env = "SE_ROOT")]
+    root: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Reference corpus excerpt for a topic or process; no topic lists them
+    Ref {
+        topic: Option<String>,
+        /// Corpus directory containing sectionmap.toml
+        #[arg(long, env = "SE_CORPUS", default_value = default_corpus())]
+        corpus: PathBuf,
+    },
+    /// Structural checks; exit 1 on errors (and on gaps with --strict)
+    Check {
+        #[arg(long)]
+        strict: bool,
+    },
+    /// Item counts, TBD/TBR, tasks, check summary, cost
+    Status,
+    /// Canonical formatting of item files
+    Fmt {
+        /// List files that would change and exit 1, writing nothing
+        #[arg(long)]
+        check: bool,
+    },
+    /// Everything derived from the IDs, records citing them, code and tests naming them
+    Impact {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// Requirements traceability matrix
+    Trace {
+        #[arg(long)]
+        node: Option<String>,
+    },
+    /// Add, update or retire items (validated before writing)
+    #[command(subcommand)]
+    Item(ItemCmd),
+    /// Cost and time log
+    #[command(subcommand)]
+    Cost(CostCmd),
+}
+
+#[derive(Args)]
+struct ChangeArgs {
+    #[arg(long)]
+    title: Option<String>,
+    /// key=value; an empty value removes the attribute
+    #[arg(long = "set", value_name = "KEY=VALUE")]
+    set: Vec<String>,
+    #[arg(long = "unset", value_name = "KEY")]
+    unset: Vec<String>,
+    #[arg(long)]
+    body: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum ItemCmd {
+    /// Add an item with the next free ID for PREFIX
+    Add {
+        prefix: String,
+        #[arg(long, default_value = "root")]
+        node: String,
+        #[command(flatten)]
+        changes: ChangeArgs,
+    },
+    Update {
+        id: String,
+        #[command(flatten)]
+        changes: ChangeArgs,
+    },
+    /// Retire an item; it stays in its file so the ID is never reused
+    Retire {
+        id: String,
+        #[arg(long)]
+        reason: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum CostCmd {
+    /// Append one entry (role `owner` for human time)
+    Add(CostArgs),
+}
+
+#[derive(Args)]
+struct CostArgs {
+    #[arg(long)]
+    role: String,
+    #[arg(long)]
+    stage: String,
+    #[arg(long)]
+    node: Option<String>,
+    #[arg(long)]
+    task: Option<String>,
+    #[arg(long = "item")]
+    items: Vec<String>,
+    #[arg(long)]
+    harness: Option<String>,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long, default_value_t = 0)]
+    input: u64,
+    #[arg(long, default_value_t = 0)]
+    output: u64,
+    #[arg(long, default_value_t = 0)]
+    cached: u64,
+    #[arg(long, default_value_t = 0.0)]
+    usd: f64,
+    #[arg(long, default_value_t = 0)]
+    seconds: u64,
+}
+
+fn default_corpus() -> &'static str {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/handbook")
+}
+
+type Res = Result<u8, Box<dyn std::error::Error>>;
+
+fn usage(msg: impl Into<String>) -> Box<dyn std::error::Error> {
+    msg.into().into()
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let j = cli.json;
+    let result = match cli.command {
+        Command::Ref { topic, corpus } => cmd_ref(topic.as_deref(), &corpus, j),
+        cmd => locate(cli.root).and_then(|root| run(cmd, &root, j)),
+    };
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => {
+            if j {
+                outln!("{}", json!({"schema": 1, "error": e.to_string()}));
+            } else {
+                eprintln!("se: {e}");
+            }
+            ExitCode::from(EXIT_USAGE)
+        }
+    }
+}
+
+fn locate(root: Option<PathBuf>) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    match root {
+        Some(r) if r.join(project::SE_DIR).is_dir() => Ok(r),
+        Some(r) => Err(usage(format!("{} has no se/ directory", r.display()))),
+        None => project::find_root(&std::env::current_dir()?).ok_or_else(|| {
+            usage("no se/ directory here or above; run from a project or pass --root")
+        }),
+    }
+}
+
+fn run(cmd: Command, root: &Path, j: bool) -> Res {
+    let p = Project::load(root)?;
+    match cmd {
+        Command::Ref { .. } => unreachable!("handled before loading a project"),
+        Command::Check { strict } => cmd_check(&p, strict, j),
+        Command::Status => cmd_status(&p, j),
+        Command::Fmt { check } => cmd_fmt(&p, check, j),
+        Command::Impact { ids } => cmd_impact(&p, &ids, j),
+        Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
+        Command::Item(c) => cmd_item(&p, c, j),
+        Command::Cost(CostCmd::Add(a)) => cmd_cost_add(root, a, j),
+    }
+}
+
+fn cmd_cost_add(root: &Path, a: CostArgs, j: bool) -> Res {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    let e = cost::Entry {
+        ts,
+        role: a.role,
+        stage: a.stage,
+        node: a.node,
+        task: a.task,
+        items: a.items,
+        harness: a.harness,
+        model: a.model,
+        input_tokens: a.input,
+        output_tokens: a.output,
+        cached_tokens: a.cached,
+        usd: a.usd,
+        seconds: a.seconds,
+    };
+    cost::append(root, &e)?;
+    if j {
+        outln!("{}", json!({"schema": 1, "ok": true}));
+    }
+    Ok(0)
+}
+
+fn print_findings(fs: &[Finding]) {
+    for f in fs {
+        let sev = match f.severity {
+            Severity::Error => "error",
+            Severity::Gap => "gap",
+            Severity::Warning => "warning",
+        };
+        outln!(
+            "{}:{}: {sev}[{}] {}",
+            f.file.display(),
+            f.line,
+            f.code,
+            f.message
+        );
+    }
+}
+
+fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
+    let fs = check::check(p, strict);
+    let count = |s| fs.iter().filter(|f| f.severity == s).count();
+    let (e, g, w) = (
+        count(Severity::Error),
+        count(Severity::Gap),
+        count(Severity::Warning),
+    );
+    let ok = e == 0 && (!strict || g == 0);
+    if j {
+        outln!(
+            "{}",
+            json!({"schema": 1, "ok": ok, "errors": e, "gaps": g, "warnings": w, "findings": fs})
+        );
+    } else {
+        print_findings(&fs);
+        outln!("{e} error(s), {g} gap(s), {w} warning(s)");
+    }
+    Ok(if ok { 0 } else { EXIT_FAILED })
+}
+
+fn cmd_status(p: &Project, j: bool) -> Res {
+    let s = status::status(p)?;
+    if j {
+        let mut v = serde_json::to_value(&s)?;
+        v["schema"] = json!(1);
+        outln!("{v}");
+        return Ok(0);
+    }
+    if s.nodes.is_empty() {
+        outln!("no items yet");
+    }
+    for (node, counts) in &s.nodes {
+        let c: Vec<String> = counts.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        outln!("{node}: {}", c.join(", "));
+    }
+    outln!("retired {}, TBD {}, TBR {}", s.retired, s.tbd, s.tbr);
+    if !s.tasks.is_empty() {
+        let t: Vec<String> = s.tasks.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        outln!("tasks: {}", t.join(", "));
+    }
+    outln!(
+        "check: {} error(s), {} gap(s), {} warning(s)",
+        s.errors,
+        s.gaps,
+        s.warnings
+    );
+    for (role, t) in &s.cost {
+        outln!(
+            "cost {role}: {} session(s), {} in / {} out / {} cached tokens, ${:.2}, {} s",
+            t.sessions,
+            t.input_tokens,
+            t.output_tokens,
+            t.cached_tokens,
+            t.usd,
+            t.seconds
+        );
+    }
+    if !s.cost_bad_lines.is_empty() {
+        outln!(
+            "warning: {} has malformed lines {:?}",
+            cost::COST_FILE,
+            s.cost_bad_lines
+        );
+    }
+    Ok(0)
+}
+
+fn cmd_fmt(p: &Project, check_only: bool, j: bool) -> Res {
+    let mut changed = Vec::new();
+    let mut skipped = Vec::new();
+    for f in &p.files {
+        if p.parse_issues.iter().any(|(path, _)| path == &f.path) {
+            skipped.push(f.path.display().to_string());
+            continue;
+        }
+        let full = p.root.join(&f.path);
+        let on_disk = std::fs::read_to_string(&full)?;
+        let canonical = f.render();
+        // Formatting must never change meaning.
+        let shape = |x: &File| {
+            x.items()
+                .map(|i| (i.id.raw.clone(), i.attrs.len()))
+                .collect::<Vec<_>>()
+        };
+        if shape(&File::parse(f.path.clone(), &canonical).0) != shape(f) {
+            return Err(usage(format!(
+                "{}: formatting would change item structure; this is a bug in se",
+                f.path.display()
+            )));
+        }
+        if canonical != on_disk {
+            changed.push(f.path.display().to_string());
+            if !check_only {
+                std::fs::write(&full, canonical)?;
+            }
+        }
+    }
+    if j {
+        outln!(
+            "{}",
+            json!({"schema": 1, "changed": changed, "skipped_parse_errors": skipped, "check": check_only})
+        );
+    } else {
+        for c in &changed {
+            outln!(
+                "{}{c}",
+                if check_only {
+                    "would format "
+                } else {
+                    "formatted "
+                }
+            );
+        }
+        for s in &skipped {
+            outln!("skipped {s}: fix the parse errors `se check` reports first");
+        }
+    }
+    Ok(
+        if (check_only && !changed.is_empty()) || !skipped.is_empty() {
+            EXIT_FAILED
+        } else {
+            0
+        },
+    )
+}
+
+fn parse_ids(p: &Project, raw: &[String]) -> Result<Vec<Id>, Box<dyn std::error::Error>> {
+    raw.iter()
+        .map(|r| {
+            let id = Id::parse(r).ok_or_else(|| usage(format!("'{r}' is not an item ID")))?;
+            p.get(&id)
+                .map(|i| i.id.clone())
+                .ok_or_else(|| usage(format!("{r} does not exist")))
+        })
+        .collect()
+}
+
+fn cmd_impact(p: &Project, raw: &[String], j: bool) -> Res {
+    let ids = parse_ids(p, raw)?;
+    let im = graph::impact(p, &ids);
+    if j {
+        let mut v = serde_json::to_value(&im)?;
+        v["schema"] = json!(1);
+        outln!("{v}");
+        return Ok(0);
+    }
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "none".to_owned()
+        } else {
+            v.join(", ")
+        }
+    };
+    outln!("derived: {}", list(&im.derived));
+    outln!("records: {}", list(&im.records));
+    if im.code.is_empty() {
+        outln!("code: none");
+    } else {
+        outln!("code:");
+        for c in &im.code {
+            outln!("  {}:{} [{}] {}", c.file.display(), c.line, c.id, c.text);
+        }
+    }
+    Ok(0)
+}
+
+fn cmd_trace(p: &Project, node: Option<&str>, j: bool) -> Res {
+    let rows = graph::trace(p, node);
+    if j {
+        outln!("{}", json!({"schema": 1, "rows": rows}));
+        return Ok(0);
+    }
+    let dash = |v: &[String]| {
+        if v.is_empty() {
+            "-".to_owned()
+        } else {
+            v.join(", ")
+        }
+    };
+    for r in &rows {
+        let retired = if r.retired { " (retired)" } else { "" };
+        outln!(
+            "{} {}{retired}\n  from: {}\n  to:   {}",
+            r.id,
+            r.title,
+            dash(&r.parents),
+            dash(&r.children)
+        );
+    }
+    Ok(0)
+}
+
+fn changes(a: ChangeArgs) -> Result<Changes, Box<dyn std::error::Error>> {
+    let set = a
+        .set
+        .into_iter()
+        .map(|kv| {
+            kv.split_once('=')
+                .map(|(k, v)| (k.trim().to_owned(), v.to_owned()))
+                .ok_or_else(|| usage(format!("--set '{kv}' must be KEY=VALUE")))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Changes {
+        title: a.title,
+        set,
+        unset: a.unset,
+        body: a.body,
+    })
+}
+
+fn cmd_item(p: &Project, c: ItemCmd, j: bool) -> Res {
+    let id_arg = |s: &str| Id::parse(s).ok_or_else(|| usage(format!("'{s}' is not an item ID")));
+    let e = match c {
+        ItemCmd::Add {
+            prefix,
+            node,
+            changes: a,
+        } => Edit::Add {
+            prefix,
+            node,
+            changes: changes(a)?,
+        },
+        ItemCmd::Update { id, changes: a } => Edit::Update {
+            id: id_arg(&id)?,
+            changes: changes(a)?,
+        },
+        ItemCmd::Retire { id, reason } => Edit::Retire {
+            id: id_arg(&id)?,
+            reason,
+        },
+    };
+    match edit::apply(p, e) {
+        Ok(a) => {
+            if j {
+                outln!(
+                    "{}",
+                    json!({"schema": 1, "ok": true, "id": a.id.raw, "file": a.file, "findings": a.findings})
+                );
+            } else {
+                outln!("{} written to {}", a.id, a.file.display());
+                print_findings(&a.findings);
+            }
+            Ok(0)
+        }
+        Err(edit::Error::Rejected(fs)) => {
+            if j {
+                outln!("{}", json!({"schema": 1, "ok": false, "findings": fs}));
+            } else {
+                outln!("rejected, nothing written:");
+                print_findings(&fs);
+            }
+            Ok(EXIT_FAILED)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn cmd_ref(topic: Option<&str>, dir: &Path, j: bool) -> Res {
+    let corpus = Corpus::load(dir)?;
+    let Some(topic) = topic else {
+        if j {
+            let topics: Vec<_> = corpus
+                .topics()
+                .iter()
+                .map(|t| json!({"key": t.key, "from": t.from, "to": t.to, "content": t.content}))
+                .collect();
+            let processes: Vec<_> = corpus.process_keys().collect();
+            outln!(
+                "{}",
+                json!({"schema": 1, "topics": topics, "processes": processes})
+            );
+        } else {
+            for t in corpus.topics() {
+                let to = t.to.map_or("end".to_owned(), |n| n.to_string());
+                outln!("{:<26} p.{}-{:<4} {}", t.key, t.from, to, t.content);
+            }
+            outln!(
+                "\nprocesses: {}",
+                corpus.process_keys().collect::<Vec<_>>().join(", ")
+            );
+        }
+        return Ok(0);
+    };
+    match corpus.lookup(topic)? {
+        Ref::Topic {
+            topic: t,
+            from,
+            to,
+            text,
+        } => {
+            if j {
+                let v = json!({"schema": 1, "kind": "topic", "key": t.key, "from": from, "to": to,
+                    "content": t.content, "process": t.process, "text": text});
+                outln!("{v}");
+            } else {
+                let procs = if t.process.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [{}]", t.process.join(", "))
+                };
+                outln!(
+                    "{}: p.{from} to p.{to}: {}{procs}\n\n{text}",
+                    t.key,
+                    t.content
+                );
+            }
+        }
+        Ref::Process { key, text } => {
+            if j {
+                outln!(
+                    "{}",
+                    json!({"schema": 1, "kind": "process", "key": key, "text": text})
+                );
+            } else {
+                outln!("{key}: process map\n\n{text}");
+            }
+        }
+    }
+    Ok(0)
+}
