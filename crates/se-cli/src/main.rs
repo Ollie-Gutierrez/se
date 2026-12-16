@@ -46,8 +46,8 @@ enum Command {
     Ref {
         topic: Option<String>,
         /// Corpus directory containing sectionmap.toml
-        #[arg(long, env = "SE_CORPUS", default_value = default_corpus())]
-        corpus: PathBuf,
+        #[arg(long, env = "SE_CORPUS")]
+        corpus: Option<PathBuf>,
     },
     /// Structural checks; exit 1 on errors (and on gaps with --strict)
     Check {
@@ -235,10 +235,6 @@ struct CostArgs {
     seconds: u64,
 }
 
-fn default_corpus() -> &'static str {
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/handbook")
-}
-
 type Res = Result<u8, Box<dyn std::error::Error>>;
 
 fn usage(msg: impl Into<String>) -> Box<dyn std::error::Error> {
@@ -249,7 +245,10 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let j = cli.json;
     let result = match cli.command {
-        Command::Ref { topic, corpus } => cmd_ref(topic.as_deref(), &corpus, j),
+        Command::Ref { topic, corpus } => match corpus {
+            Some(c) => cmd_ref(topic.as_deref(), &c, j),
+            None => Err(usage("no reference corpus: set SE_CORPUS or pass --corpus DIR")),
+        },
         cmd => locate(cli.root).and_then(|root| run(cmd, &root, j)),
     };
     match result {
