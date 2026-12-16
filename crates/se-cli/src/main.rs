@@ -129,6 +129,31 @@ enum Command {
         #[arg(long)]
         output_file: Option<PathBuf>,
     },
+    /// Whether the running session may write PATH (exit 1 with the reason if not)
+    Allowed {
+        #[arg(long)]
+        run: String,
+        path: String,
+    },
+    /// Headless executor: run the step/report loop through an agent CLI
+    Run {
+        #[arg(long)]
+        task: Option<String>,
+        /// Built-in launch template name
+        #[arg(long, default_value = "maki")]
+        harness: String,
+        /// Launch template file instead of a built-in
+        #[arg(long)]
+        harness_file: Option<PathBuf>,
+        /// Map a tier to a model for this run, e.g. strong=provider/model
+        #[arg(long = "tier", value_name = "TIER=MODEL")]
+        tiers: Vec<String>,
+        #[arg(long, default_value_t = 20)]
+        max_sessions: u32,
+        /// Seconds before a session is killed
+        #[arg(long, default_value_t = 1800)]
+        timeout: u64,
+    },
     /// The compiled brief a role would get for a task
     Brief {
         task: String,
@@ -267,6 +292,55 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             let r = runner::report(&p.root, &run_id, out.as_deref()).map_err(usage)?;
             outln!("{}", if j { r.to_string() } else { serde_json::to_string_pretty(&r)? });
             Ok(if r["ok"] == true { 0 } else { EXIT_FAILED })
+        }
+        Command::Allowed { run, path } => match runner::allowed_write(&p.root, &run, &path) {
+            Ok(()) => {
+                if j {
+                    outln!("{}", json!({"schema": 1, "ok": true}));
+                }
+                Ok(0)
+            }
+            Err(reason) => {
+                if j {
+                    outln!("{}", json!({"schema": 1, "ok": false, "reason": reason}));
+                } else {
+                    outln!("{reason}");
+                }
+                Ok(EXIT_FAILED)
+            }
+        },
+        Command::Run { task, harness, harness_file, tiers, max_sessions, timeout } => {
+            let template = se_core::harness::Template::load(&harness, harness_file.as_deref()).map_err(usage)?;
+            let task = task.map(|t| parse_ids(&p, &[t]).map(|mut v| v.remove(0))).transpose()?;
+            let tiers = tiers
+                .iter()
+                .map(|t| {
+                    t.split_once('=')
+                        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+                        .ok_or_else(|| usage(format!("--tier '{t}' must be TIER=MODEL")))
+                })
+                .collect::<Result<_, _>>()?;
+            let opts = se_core::harness::Options {
+                task,
+                max_sessions,
+                timeout: std::time::Duration::from_secs(timeout),
+                tiers,
+            };
+            let mut log = std::io::stderr();
+            let last = se_core::harness::run(&p.root, &template, &opts, &mut log).map_err(usage)?;
+            outln!(
+                "{}",
+                if j {
+                    last.to_string()
+                } else {
+                    format!("{} {}", last["action"].as_str().unwrap_or("?"), last["reason"].as_str().unwrap_or(""))
+                }
+            );
+            Ok(match last["action"].as_str() {
+                Some("done") => 0,
+                Some("wait") => 5,
+                _ => EXIT_FAILED,
+            })
         }
         Command::Brief { task, role } => {
             let id = parse_ids(&p, &[task])?.remove(0);

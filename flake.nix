@@ -28,6 +28,7 @@
             rustfmt
             rust-analyzer
             poppler-utils
+            (lua5_4.withPackages (ps: [ ps.luaunit ]))
           ];
         };
       });

@@ -1,0 +1,28 @@
+# Launch template for maki (spec 9.7, 10.6). Placeholders in {braces} are
+# filled from the spawn action. Override any field, and map tiers to models,
+# in $XDG_CONFIG_HOME/se/harnesses/maki.toml.
+
+command = [
+  "maki", "-p", "--output-format", "stream-json",
+  "--max-turns", "{max_turns}",
+  "--disallowed-tools", "{disallowed_tools}",
+  "--append-system-prompt", "{prompt}",
+]
+# Added after `command` when the action's tier maps to a model.
+model_args = ["-m", "{model}"]
+# Prints every tool the harness would offer, one per line.
+list_tools = ["maki", "prompt", "--tools", "--names"]
+# Tools the se plugin provides; never disallowed when the action lists them.
+provided_tools = ["se_gate", "se_ref", "se_ask"]
+# maki removes disallowed tools, so workers have no shell.
+denies_shell = true
+output = "stream-json"
+
+[env]
+SE_ACTION = "{action_file}"
+SE_BIN = "{se_bin}"
+
+[tiers]
+# fast = "provider/model"
+# medium = "provider/model"
+# strong = "provider/model"

@@ -38,7 +38,9 @@ pub fn snapshot(root: &Path, excludes: &[&str]) -> Result<String, String> {
     rm.extend(excludes.iter().map(|e| e.to_string()));
     let tree = run(&["add".into(), "-A".into(), "--".into(), ".".into()])
         .and_then(|o| ok_stdout(o, "git add"))
-        .and_then(|_| if excludes.is_empty() { Ok(String::new()) } else { run(&rm).and_then(|o| ok_stdout(o, "git rm")) })
+        .and_then(
+            |_| if excludes.is_empty() { Ok(String::new()) } else { run(&rm).and_then(|o| ok_stdout(o, "git rm")) },
+        )
         .and_then(|_| run(&["write-tree".into()]));
     let _ = std::fs::remove_file(&index);
     ok_stdout(tree?, "git write-tree")

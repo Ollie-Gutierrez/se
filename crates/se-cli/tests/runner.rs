@@ -112,8 +112,12 @@ fn project(name: &str) -> PathBuf {
 }
 
 fn se(root: &Path, args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
-    (out.status.code().unwrap(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    let out =
+        Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
+    (
+        out.status.code().unwrap(),
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
+    )
 }
 
 fn json(root: &Path, args: &[&str]) -> Value {
@@ -326,4 +330,52 @@ fn reporting_a_stale_run_is_refused() {
     let (code, out) = se(&root, &["report", a["run_id"].as_str().unwrap()]);
     assert_eq!(code, 2);
     assert!(out.contains("is not the current run"), "{out}");
+}
+
+#[test]
+fn headless_executor_runs_a_task_through_a_template() {
+    let root = project("headless");
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
+  implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+esac
+echo "finished $role"
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(&root, &["run", "--task", "TSK-001", "--harness-file", "fake.toml"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("test-engineer session") && out.contains("-> implementer") && out.contains("-> done"),
+        "{out}"
+    );
+    assert!(read(&root, "se/tasks.md").contains("status: done"));
+    assert_eq!(read(&root, "se/costs.jsonl").lines().count(), 2);
+}
+
+#[test]
+fn allowed_answers_for_the_running_session() {
+    let root = project("allowed");
+    let a = step(&root, "TSK-001");
+    let run = a["run_id"].as_str().unwrap();
+    assert_eq!(se(&root, &["allowed", "--run", run, "tests/test_x.sh"]).0, 0);
+    let abs = root.join("src/add.sh");
+    assert_eq!(se(&root, &["allowed", "--run", run, abs.to_str().unwrap()]).0, 0);
+    let (code, out) = se(&root, &["allowed", "--run", run, "src/other.sh"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("outside this session's write allowlist"), "{out}");
+    let (code, out) = se(&root, &["allowed", "--run", run, "lint.conf"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("protected"), "{out}");
+    assert_eq!(se(&root, &["allowed", "--run", run, "../escape"]).0, 1);
 }

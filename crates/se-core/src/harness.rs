@@ -1,0 +1,251 @@
+//! Headless executor (`se run`, spec 9.7): the step/report loop driving any
+//! agent CLI through a launch template. The harness only has to take a prompt,
+//! run in a directory and exit; everything that decides correctness happens in
+//! `runner::report`.
+
+use crate::cost;
+use crate::runner::{self, RUNS_DIR};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Template {
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub model_args: Vec<String>,
+    #[serde(default)]
+    pub list_tools: Vec<String>,
+    #[serde(default)]
+    pub provided_tools: Vec<String>,
+    #[serde(default)]
+    pub denies_shell: bool,
+    /// Prefix for a sandbox, e.g. ["bwrap", ...]; recommended when the harness cannot deny shell.
+    #[serde(default)]
+    pub wrap: Vec<String>,
+    /// `stream-json` (usage and final text parsed from it) or `text`.
+    #[serde(default = "text")]
+    pub output: String,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub tiers: BTreeMap<String, String>,
+}
+
+fn text() -> String {
+    "text".into()
+}
+
+const BUILTIN: &[(&str, &str)] = &[("maki", include_str!("../../../knowledge/harnesses/maki.toml"))];
+
+impl Template {
+    /// The built-in template for `name`, with fields from the user's override file replacing it.
+    pub fn load(name: &str, file: Option<&Path>) -> Result<Template, String> {
+        let base = match file {
+            Some(f) => std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?,
+            None => BUILTIN
+                .iter()
+                .find(|b| b.0 == name)
+                .map(|b| b.1.to_owned())
+                .ok_or_else(|| format!("no built-in harness '{name}'; pass --harness-file"))?,
+        };
+        let mut value: toml::Table = toml::from_str(&base).map_err(|e| format!("harness template: {e}"))?;
+        if file.is_none() {
+            let dir = std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+            if let Some(over) = dir.map(|d| d.join("se/harnesses").join(format!("{name}.toml")))
+                && let Ok(src) = std::fs::read_to_string(&over)
+            {
+                let o: toml::Table = toml::from_str(&src).map_err(|e| format!("{}: {e}", over.display()))?;
+                for (k, v) in o {
+                    match (value.get_mut(&k), v) {
+                        (Some(toml::Value::Table(t)), toml::Value::Table(n)) => t.extend(n),
+                        (_, v) => {
+                            value.insert(k, v);
+                        }
+                    }
+                }
+            }
+        }
+        toml::Value::Table(value).try_into().map_err(|e: toml::de::Error| format!("harness template: {e}"))
+    }
+}
+
+pub struct Options {
+    pub task: Option<crate::item::Id>,
+    pub max_sessions: u32,
+    pub timeout: Duration,
+    /// Extra tier mappings from the command line.
+    pub tiers: BTreeMap<String, String>,
+}
+
+fn fill(s: &str, vars: &BTreeMap<&str, String>) -> String {
+    vars.iter().fold(s.to_owned(), |acc, (k, v)| acc.replace(&format!("{{{k}}}"), v))
+}
+
+fn harness_tools(t: &Template, root: &Path) -> Vec<String> {
+    let Some((prog, args)) = t.list_tools.split_first() else { return vec![] };
+    Command::new(prog)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect()
+        })
+        .unwrap_or_default()
+}
+
+pub struct Session {
+    pub exit: Option<i32>,
+    pub timed_out: bool,
+    pub final_text: String,
+    pub usage: cost::Entry,
+}
+
+/// Runs one spawn action through the template.
+pub fn run_session(
+    root: &Path,
+    t: &Template,
+    action: &Value,
+    opts: &Options,
+    log: &mut dyn Write,
+) -> Result<Session, String> {
+    let run_id = action["run_id"].as_str().ok_or("spawn without run_id")?;
+    let dir = root.join(RUNS_DIR).join(run_id);
+    let action_file = dir.join("action.json");
+    std::fs::write(&action_file, action.to_string()).map_err(|e| e.to_string())?;
+    let read = |k: &str| -> Result<String, String> {
+        let p = action[k].as_str().ok_or_else(|| format!("spawn without {k}"))?;
+        std::fs::read_to_string(root.join(p)).map_err(|e| format!("{p}: {e}"))
+    };
+    let tools: Vec<String> =
+        action["tools"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+    let disallowed: Vec<String> =
+        harness_tools(t, root).into_iter().filter(|h| !tools.contains(h) && !t.provided_tools.contains(h)).collect();
+    if !t.denies_shell && t.wrap.is_empty() {
+        let _ = writeln!(
+            log,
+            "warning: harness cannot deny shell and has no `wrap` sandbox; side effects outside git are not undone"
+        );
+    }
+    let tier = action["tier"].as_str().unwrap_or("medium");
+    let model = opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned();
+    if model.is_none() {
+        let _ = writeln!(log, "note: tier '{tier}' has no model mapping; the harness default model is used");
+    }
+    let vars: BTreeMap<&str, String> = BTreeMap::from([
+        ("run_id", run_id.to_owned()),
+        ("prompt", read("prompt_path")?),
+        ("brief", read("brief_path")?),
+        ("max_turns", action["max_turns"].as_u64().unwrap_or(40).to_string()),
+        ("disallowed_tools", disallowed.join(",")),
+        ("tools", tools.join(",")),
+        ("model", model.clone().unwrap_or_default()),
+        ("action_file", action_file.display().to_string()),
+        ("root", root.display().to_string()),
+        ("se_bin", std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "se".into())),
+    ]);
+    let mut argv: Vec<String> = t.wrap.iter().chain(&t.command).map(|a| fill(a, &vars)).collect();
+    if model.is_some() {
+        argv.extend(t.model_args.iter().map(|a| fill(a, &vars)));
+    }
+    let (prog, args) = argv.split_first().ok_or("empty harness command")?;
+    let transcript = dir.join("transcript.log");
+    let out = std::fs::File::create(&transcript).map_err(|e| e.to_string())?;
+    let err = out.try_clone().map_err(|e| e.to_string())?;
+    let mut child = Command::new(prog)
+        .args(args)
+        .current_dir(root)
+        .envs(t.env.iter().map(|(k, v)| (k.clone(), fill(v, &vars))))
+        .env("SE_ROOT", root)
+        .stdin(Stdio::piped())
+        .stdout(out)
+        .stderr(err)
+        .spawn()
+        .map_err(|e| format!("cannot start harness '{prog}': {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(vars["brief"].as_bytes());
+    }
+    let start = Instant::now();
+    let (exit, timed_out) = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break (s.code(), false);
+        }
+        if start.elapsed() > opts.timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            break (None, true);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let raw = std::fs::read_to_string(&transcript).unwrap_or_default();
+    let mut usage = cost::Entry {
+        role: action["role"].as_str().unwrap_or("?").to_owned(),
+        stage: "build".into(),
+        task: action["task"].as_str().map(str::to_owned),
+        harness: Some(prog.clone()),
+        model,
+        seconds: start.elapsed().as_secs(),
+        ..Default::default()
+    };
+    let final_text = if t.output == "stream-json" { parse_stream_json(&raw, &mut usage) } else { raw.clone() };
+    std::fs::write(dir.join("final.txt"), &final_text).map_err(|e| e.to_string())?;
+    Ok(Session { exit, timed_out, final_text, usage })
+}
+
+/// Final text and usage from a Claude-Code-style stream-json transcript.
+pub fn parse_stream_json(raw: &str, usage: &mut cost::Entry) -> String {
+    let result = raw.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).rfind(|v| v["type"] == "result");
+    let Some(r) = result else { return String::new() };
+    let u = &r["usage"];
+    let n = |k: &str| u[k].as_u64().unwrap_or(0);
+    usage.input_tokens = n("input_tokens") + n("cache_creation_input_tokens");
+    usage.cached_tokens = n("cache_read_input_tokens");
+    usage.output_tokens = n("output_tokens");
+    usage.usd = r["total_cost_usd"].as_f64().unwrap_or(0.0);
+    r["result"].as_str().unwrap_or_default().to_owned()
+}
+
+/// The step/report loop. Returns the last action (`done`, `blocked` or `wait`).
+pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Result<Value, String> {
+    for _ in 0..opts.max_sessions {
+        let action = runner::step(root, opts.task.as_ref(), false)?;
+        if action["action"] != "spawn" {
+            let _ = writeln!(
+                log,
+                "{}: {}",
+                action["action"].as_str().unwrap_or("?"),
+                action["reason"].as_str().unwrap_or("")
+            );
+            return Ok(action);
+        }
+        let run_id = action["run_id"].as_str().unwrap_or_default().to_owned();
+        let _ = writeln!(log, "{run_id}: {} session (tier {})", action["role"].as_str().unwrap_or("?"), action["tier"]);
+        let s = run_session(root, t, &action, opts, log)?;
+        if s.timed_out {
+            let _ = writeln!(log, "{run_id}: session timed out after {} s", opts.timeout.as_secs());
+        }
+        let mut entry = s.usage;
+        entry.ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let _ = cost::append(root, &entry);
+        let r = runner::report(root, &run_id, Some(&s.final_text))?;
+        for m in r["messages"].as_array().into_iter().flatten().chain(r["failures"].as_array().into_iter().flatten()) {
+            let _ = writeln!(log, "  {}", m.as_str().unwrap_or_default().lines().next().unwrap_or_default());
+        }
+        let _ = writeln!(log, "  -> {}", r["phase"].as_str().unwrap_or("?"));
+        if opts.task.is_some() && matches!(r["phase"].as_str(), Some("done" | "blocked")) {
+            return Ok(
+                serde_json::json!({"schema": 1, "action": r["phase"], "task": r["task"], "reason": r["reason"]}),
+            );
+        }
+    }
+    Err(format!("stopped after {} sessions; run again to continue", opts.max_sessions))
+}

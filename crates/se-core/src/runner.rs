@@ -769,3 +769,42 @@ pub fn brief(root: &Path, id: &Id, role: Role) -> Result<String, String> {
     };
     Ok(compile_brief(&p, t, role, &st, &cfg, &allow))
 }
+
+/// Whether the current session of `run_id` may write `path` (absolute or
+/// relative to the root). The harness calls this to refuse writes early;
+/// `report` enforces the same rule regardless.
+pub fn allowed_write(root: &Path, run_id: &str, path: &str) -> Result<(), String> {
+    let task = run_id.split('/').next().unwrap_or_default();
+    let st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
+    let run = st.run.filter(|r| r.id == run_id).ok_or_else(|| format!("{run_id} is not a running session"))?;
+    let deny = Config::from_semp(&Semp::load(root).map_err(|e| e.to_string())?).deny();
+    let p = Path::new(path);
+    let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let rel = if p.is_absolute() {
+        let parent = p.parent().and_then(|d| d.canonicalize().ok()).map(|d| d.join(p.file_name().unwrap_or_default()));
+        match parent.as_deref().unwrap_or(p).strip_prefix(&canon_root) {
+            Ok(r) => r.to_path_buf(),
+            Err(_) => return Err(format!("{path} is outside the project; write only inside it")),
+        }
+    } else {
+        PathBuf::from(path.trim_start_matches("./"))
+    };
+    if rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err(format!("{path}: '..' is not allowed in paths"));
+    }
+    if matches_any(&rel, &deny) {
+        return Err(format!(
+            "{} is protected (plan, gate, toolchain or locked); it cannot be changed in this session",
+            rel.display()
+        ));
+    }
+    if st.locked.contains_key(&rel.display().to_string()) {
+        return Err(format!("{} is a locked test; tests cannot change after they are accepted", rel.display()));
+    }
+    if !matches_any(&rel, &run.write_allow) {
+        let allow =
+            if run.write_allow.is_empty() { "nothing (read-only role)".to_owned() } else { run.write_allow.join(", ") };
+        return Err(format!("{} is outside this session's write allowlist: {allow}", rel.display()));
+    }
+    Ok(())
+}
