@@ -11,6 +11,7 @@ Rules:
 - Read files before editing them; match the surrounding style and conventions.
 - Use `index` to see a file's structure, then `read` with offset and limit for the part you need. Use `grep` and `glob` to find things.
 - Prefer `edit` over `write` for existing files.
+- Plan before acting: read what you need in few calls, make the change, then run `se_gate` once. Do not re-run checks after every small edit.
 - Only the tools you were given exist. There is no shell. Run checks with `se_gate`.
 - Writes outside your allowed paths are refused; the refusal says what to do instead.
 - Keep output short. No greetings or recaps. End with a summary of at most five lines.

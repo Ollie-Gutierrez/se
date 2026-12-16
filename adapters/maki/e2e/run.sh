@@ -59,7 +59,7 @@ S
 chmod +x se/gate
 printf 'se/.results/\nse/.runs/\n' > .gitignore
 # The built-in maki template plus --trust, so the project-local adapter loads.
-sed 's/"maki", "-p",/"maki", "-p", "--trust",/' "$here/../../knowledge/harnesses/maki.toml" > harness.toml
+sed -e "s/\"maki\", \"-p\",/\"maki\", \"-p\", \"--trust\",/" -e "s/--system-prompt/${SE_E2E_PROMPT_FLAG:---system-prompt}/" "$here/../../knowledge/harnesses/maki.toml" > harness.toml
 git init -q && git config user.name e2e && git config user.email e2e@local && git add -A && git commit -qm init
 "$se" run --task TSK-001 --harness-file harness.toml --tier "medium=$model" --tier "strong=$model" --timeout 600
 echo "--- tasks"; cat se/tasks.md
