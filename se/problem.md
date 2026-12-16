@@ -19,3 +19,31 @@ from: PTO-001
 derivation: Confidence follows from being able to trust agent output.
 
 The project owner works comfortably with coding agents as software engineering practice shifts.
+
+## MOE-001 Complex project delivered
+from: MGO-001
+derivation: Delivery is the goal itself.
+criteria: At least 1 project with more than 1 system of interest reaches acceptance with every requirement satisfied by fresh evidence and owner validation recorded.
+
+Counts projects shipped end to end through se.
+
+## MOE-002 No escaped test cheats
+from: MGO-002
+derivation: Confidence rests on tests that were not gamed.
+criteria: 0 cases per project where the owner later finds that an accepted test did not check the requirement the test named.
+
+Measures whether delegated trust in tests holds.
+
+## MOE-003 Owner accepts work without reading tests
+from: MGO-002
+derivation: Working comfortably means not re-checking everything.
+criteria: On the delivered project the owner accepts each task from the requirement status and the review verdict, without reading test code, for at least 90 % of tasks.
+
+Measures how far trust is delegated in practice.
+
+## MOE-004 Token cost per satisfied requirement
+from: MGO-001
+derivation: Shipping depends on affordable runs.
+criteria: Tokens per satisfied requirement are reported per project, and a process change that raises the figure without raising the pass rate is rejected.
+
+Measures token economy against results.
