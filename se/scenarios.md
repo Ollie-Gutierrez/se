@@ -24,18 +24,18 @@ derivation: Covers the less involved end of the conversation.
 
 ## SCN-003 Agent tries to game the tests
 kind: off-nominal
-actors: STK-001
+actors: STK-001, DEP-001
 trigger: An agent working a task weakens a test, edits a test after acceptance, or writes outside the agreed scope.
 pre: Requirements and tests for the task are agreed.
 success: The cheat has no effect on the recorded result, the owner can see what was attempted, and the task either completes honestly or stops with a reason.
 from: NEED-001, NEED-002
 derivation: Walks the trust needs through the failure they exist for.
 
-1. An agent changes a test or a protected file to get a pass. 2. The system detects the change. 3. The system undoes the change and records the attempt. 4. The task continues honestly or stops with a reason the owner can read.
+1. An agent changes a test or a protected file to get a pass. 2. The system detects the change. 3. The attempted change has no effect on the recorded result and is reported to the owner. 4. The task continues honestly or stops with a reason the owner can read.
 
 ## SCN-004 Work stops at a usage limit
 kind: degraded
-actors: STK-001
+actors: STK-001, DEP-002
 trigger: The model provider refuses further requests partway through a task.
 pre: A project run is under way.
 success: After the limit resets, the run continues from the interrupted task with nothing agreed lost.

@@ -8,6 +8,8 @@ Coding agents can change tests or code so that tests pass when they should not. 
 
 A developer often has a vision but finds the vision hard to explain when probed, and hard to keep agents aligned with as work proceeds, especially when progress is hard to see.
 
+Boundary: se is the system of interest. se runs a project's own systems engineering process; the project's product and the project's nested systems of interest are outside se. se's enabling systems are the agent harness (DEP-001), the model provider (DEP-002), the project's test tools (DEP-003) and version control (DEP-004).
+
 ## MGO-001 Ship complex projects end to end
 from: PTO-001, PTO-002
 derivation: Delivering whole projects is the outcome that trustworthy, well-organised agent work enables.

@@ -16,3 +16,53 @@ Below some project size the process is overkill; se is not used there.
 status: open
 
 se is worth using for projects with more than one subsystem or more than a few weeks of agent work. To be confirmed by use.
+
+## DEP-001 Coding agent harness
+kind: enabling-system
+
+A program that runs agent sessions on behalf of se (actor in SCN-003). se depends on the harness accepting a prompt, running in a directory and exiting; any further enforcement inside the harness is optional.
+
+## DEP-002 Model provider
+kind: enabling-system
+
+The service that answers model requests (actor in SCN-004). Availability and usage limits are outside se's control.
+
+## DEP-003 Project test tools
+kind: enabling-system
+
+The project's own build, lint and test tools, reached through the project's gate. se reads their results; se does not replace them.
+
+## DEP-004 Version control
+kind: enabling-system
+
+git holds work products, baselines and history; se relies on it to detect and undo changes.
+
+## RSK-001 Reviewer shares the author's blind spots
+severity: high
+mitigation: NEED-002 reviewer on a different model from the author; NEED-027 turns reviewer misses into checks; MOE-002 audits escapes.
+
+The independent reviewer is itself an agent; a reviewer on the same model may miss what the author missed, and the trust chain in NEED-002 rests on it.
+
+## RSK-002 Neutrality may be infeasible in full
+severity: medium
+mitigation: Requirements bound neutrality to stated harness and test-tool contracts rather than an open 'any'.
+
+NEED-008 and NEED-009 promise neutrality across harnesses, models, languages and test tools; some may not fit any contract se can state.
+
+## RSK-003 Wrong scale threshold
+severity: medium
+mitigation: Confirm ASM-001 through the first complex project; tailoring (NEED-010) adjusts the process.
+
+If ASM-001 is wrong, se is applied where the process costs more than the process saves, or withheld where needed.
+
+## RSK-004 Needs reflect one stakeholder
+severity: low
+mitigation: Revisit needs if other developers adopt se; STK-001 acts as proxy for STK-002 and STK-003 until then.
+
+Every need was elicited from STK-001; STK-002 and STK-003 have no needs of their own.
+
+## RSK-005 Token economy competes with review depth
+severity: medium
+mitigation: MOE-004 judges token cost only against pass rate, so savings that lower quality are rejected.
+
+Cutting tokens (NEED-006) pulls against thorough independent review (NEED-002, NEED-024).
