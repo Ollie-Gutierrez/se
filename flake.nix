@@ -4,9 +4,12 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    # The stable se that runs this repo's own se/ process (self-hosting).
+    # Move the tag when a milestone is accepted; never point it at HEAD.
+    se-stable.url = "git+file:.?ref=refs/tags/v0.5";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, flake-utils, se-stable }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
@@ -28,6 +31,7 @@
             rustfmt
             rust-analyzer
             poppler-utils
+            se-stable.packages.${system}.default
             (lua5_4.withPackages (ps: [ ps.luaunit ]))
           ];
         };
