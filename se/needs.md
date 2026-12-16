@@ -64,8 +64,8 @@ The stakeholders need the system to keep agent work aligned with the requirement
 source: STK-001
 priority: must
 group: performance
-validate: A project run reaches delivery within the owner's usage limits, with results no worse than a more expensive configuration.
-rationale: Token limits, not willingness, are what bound the owner's progress; cost is the most likely reason to abandon se.
+validate: Comparison runs show a configuration that uses fewer tokens at the same pass rate is chosen over a more expensive one.
+rationale: Tokens are the scarce resource; usage limits pause work but do not shape the process.
 from: MGO-001
 derivation: Shipping depends on affordable runs.
 validated: pending
@@ -153,5 +153,162 @@ rationale: Solving an already solved problem wastes effort.
 from: MGO-001
 derivation: Effort should go where nothing exists.
 validated: pending
+retired: Not a need: a scope rule for assessing future features against existing tools, recorded as DEC-001.
 
 The stakeholders need the system to rely on mature existing tools where those tools already solve a problem well.
+
+## NEED-015 Resume after interruption
+source: STK-001
+priority: must
+group: function
+validate: Work stopped mid task by a usage limit resumes later with no loss and no repeated work beyond the interrupted session.
+rationale: Usage limits pause work at unpredictable points; progress must survive the pause.
+from: MGO-001
+derivation: Shipping a long project needs work that survives pauses.
+validated: pending
+
+The stakeholders need the system to resume a project after an interruption at the point the project stopped, with nothing lost.
+
+## NEED-016 Recognised systems engineering lifecycle
+source: STK-001
+priority: must
+group: function
+validate: The owner maps each stage of a project run to the lifecycle of a recognised systems engineering standard.
+rationale: The owner chose systems engineering for the maturity of the process; INCOSE, NASA and ISO 15288 define the lifecycle.
+from: MGO-001
+derivation: Applies the mature process the opportunity names.
+validated: pending
+
+The stakeholders need the system to run each project through a recognised systems engineering lifecycle: problem definition, requirements and design, then integration, verification, transition and validation.
+
+## NEED-017 Problem kept apart from solution
+source: STK-001
+priority: must
+group: function
+validate: A need or stakeholder requirement that names a design choice is flagged before acceptance.
+rationale: Treating stakeholder wishes as the solution, or jumping to design early, are the classic failures the process prevents.
+from: MGO-001
+derivation: A core rule of the process.
+validated: pending
+
+The stakeholders need the system to keep needs, requirements and design separate, so that no design choice enters the problem description unless the owner imposes the choice.
+
+## NEED-018 Recursive decomposition into systems of interest
+source: STK-001
+priority: must
+group: function
+validate: A complex project is split into subsystems, each run through the same process with requirements allocated from the parent.
+rationale: Big projects become manageable when decomposed; the process applies at every level.
+from: MGO-001
+derivation: Complex projects need decomposition.
+validated: pending
+
+The stakeholders need the system to decompose a project into systems of interest, each with requirements allocated from the parent and the same process applied.
+
+## NEED-019 Controlled interfaces
+source: STK-001
+priority: must
+group: fit
+validate: Two subsystems built in parallel integrate without interface mismatch, and a frozen interface changes only with the owner's approval.
+rationale: Parallel work only integrates when interfaces are defined and controlled.
+from: MGO-001
+derivation: Decomposed work must fit back together.
+validated: pending
+
+The stakeholders need the system to define and control the interfaces between systems of interest, with a maturity level that limits change.
+
+## NEED-020 Traceability from need to evidence
+source: STK-001
+priority: must
+group: function
+validate: For a chosen need the owner follows the chain to requirements, design, tests and results, and back.
+rationale: Traceability shows nothing is missing and nothing is unjustified.
+from: NEED-004
+derivation: Makes visible status possible.
+validated: pending
+
+The stakeholders need the system to trace each need through requirements and design to the verification evidence, in both directions.
+
+## NEED-021 Well formed requirements
+source: STK-001
+priority: must
+group: form
+validate: Requirements written by agents pass the recognised writing rules, and violations are reported with the fix.
+rationale: Vague, compound or unverifiable requirements make tests meaningless.
+from: MGO-001
+derivation: Writing rules are part of the mature process.
+validated: pending
+
+The stakeholders need the system to hold every requirement to recognised requirement writing rules.
+
+## NEED-022 Verification and validation
+source: STK-001
+priority: must
+group: function
+validate: Each requirement is verified by a stated method with evidence, and the owner validates the delivered project against the needs.
+rationale: Verified means built right; validated means the right thing was built. Both are needed for trust.
+from: MGO-001, NEED-001
+derivation: Closes the lifecycle.
+validated: pending
+
+The stakeholders need the system to verify each requirement by a stated method with evidence and to support the owner in validating the result against the needs.
+
+## NEED-023 Controlled change after agreement
+source: STK-001
+priority: must
+group: function
+validate: A change to an agreed requirement is recorded with a reason and an impact analysis before work proceeds.
+rationale: Change is expected, but uncontrolled change is how alignment is lost.
+from: NEED-005
+derivation: Alignment through change needs change control.
+validated: pending
+
+The stakeholders need the system to control changes to agreed work products, with a recorded reason and impact analysis for each change.
+
+## NEED-024 Reviews at defined points
+source: STK-001
+priority: should
+group: function
+validate: At each defined point an independent review reports findings, and the owner signs where the owner chose to.
+rationale: Reviews are where problems are caught before work builds on them.
+from: MGO-001
+derivation: Reviews are part of the mature process.
+validated: pending
+
+The stakeholders need the system to review work products at defined points in the lifecycle, with sign-off by the owner where the owner chooses.
+
+## NEED-025 Design decisions from alternatives
+source: STK-001
+priority: should
+group: function
+validate: A design decision that crosses subsystems records at least two alternatives, the criteria, the owner's weights and the choice.
+rationale: Balanced decisions avoid gold plating and premature choices.
+from: MGO-001
+derivation: Trade studies are part of the mature process.
+validated: pending
+
+The stakeholders need the system to make design decisions that cross subsystem boundaries or are hard to reverse by comparing alternatives against criteria the owner weights.
+
+## NEED-026 Risks and assumptions recorded
+source: STK-001
+priority: should
+group: function
+validate: Each open risk has a mitigation and each assumption is confirmed or retired before work depends on the assumption.
+rationale: Unrecorded guesses become hidden failures.
+from: MGO-001
+derivation: Risk management is part of the mature process.
+validated: pending
+
+The stakeholders need the system to record risks, assumptions, dependencies and exclusions and to track each to closure.
+
+## NEED-027 Each correction becomes a check
+source: STK-001
+priority: should
+group: function
+validate: After a class of mistake is found, a check exists that would have caught the mistake.
+rationale: Prose instructions do not stop agents repeating mistakes; checks do.
+from: NEED-001
+derivation: Keeps trust from eroding.
+validated: pending
+
+The stakeholders need the system to turn each class of mistake that is found into an automated check.
