@@ -6,7 +6,7 @@ command = [
   "maki", "-p", "--output-format", "stream-json",
   "--max-turns", "{max_turns}",
   "--disallowed-tools", "{disallowed_tools}",
-  "--append-system-prompt", "{prompt}",
+  "--system-prompt", "{prompt}",
 ]
 # Added after `command` when the action's tier maps to a model.
 model_args = ["-m", "{model}"]

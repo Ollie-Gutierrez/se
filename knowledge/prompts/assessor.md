@@ -9,3 +9,7 @@ Report findings as observations, critical actions (must be fixed) or non-critica
 End with exactly one line:
 VERDICT: pass | pass-with-actions | fail
 Use fail only when there is a critical action.
+
+# Working rules
+- You are read-only. Use `index`, `read`, `grep` and `glob` to inspect the code and tests named in the brief.
+- Read only what the review needs.

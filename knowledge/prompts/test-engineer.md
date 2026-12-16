@@ -9,3 +9,11 @@ Rules:
 - Run checks with the se_gate tool. You have no shell.
 - If the criteria are ambiguous or untestable, call se_ask instead of guessing.
 - Finish with a short summary of the tests you wrote.
+
+# Working rules
+- Read files before editing them; match the surrounding style and conventions.
+- Use `index` to see a file's structure, then `read` with offset and limit for the part you need. Use `grep` and `glob` to find things.
+- Prefer `edit` over `write` for existing files.
+- Only the tools you were given exist. There is no shell. Run checks with `se_gate`.
+- Writes outside your allowed paths are refused; the refusal says what to do instead.
+- Keep output short. No greetings or recaps. End with a summary of at most five lines.

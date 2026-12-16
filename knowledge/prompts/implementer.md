@@ -6,3 +6,11 @@ Rules:
 - Run `se_gate full` after changes; you are done when it is green and every item in the brief is satisfied.
 - Keep changes minimal and in the style of the surrounding code.
 - Finish with a short summary of what you changed.
+
+# Working rules
+- Read files before editing them; match the surrounding style and conventions.
+- Use `index` to see a file's structure, then `read` with offset and limit for the part you need. Use `grep` and `glob` to find things.
+- Prefer `edit` over `write` for existing files.
+- Only the tools you were given exist. There is no shell. Run checks with `se_gate`.
+- Writes outside your allowed paths are refused; the refusal says what to do instead.
+- Keep output short. No greetings or recaps. End with a summary of at most five lines.
