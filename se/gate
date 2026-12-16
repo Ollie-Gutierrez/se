@@ -6,7 +6,7 @@ fast() {
 }
 tests() {
   rc=0
-  cargo nextest run -q --profile ci || rc=1
+  cargo nextest run --profile ci --status-level fail --final-status-level fail || rc=1
   cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || rc=1
   (cd adapters/maki && lua spec/core_spec.lua >/dev/null) || rc=1
   return $rc
