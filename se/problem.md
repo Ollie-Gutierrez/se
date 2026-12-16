@@ -32,7 +32,7 @@ Counts projects shipped end to end through se.
 ## MOE-002 No escaped test cheats
 from: MGO-002
 derivation: Confidence rests on tests that were not gamed.
-criteria: 0 cases per project where the owner later finds that an accepted test did not check the requirement the test named.
+criteria: 0 cases per project where a post-project audit finds an accepted test that did not check the requirement the test named; the audit uses a reviewer on a different model from the authors and samples at least 10 % of accepted tests.
 
 Measures whether delegated trust in tests holds.
 

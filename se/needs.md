@@ -1,16 +1,16 @@
 # Needs
 
-## NEED-001 Tests that truly check requirements
+## NEED-001 Tests that check requirements
 source: STK-001
 priority: must
 group: function
-validate: The owner tries to make a test pass by weakening the test and se refuses the change.
+validate: For an agreed requirement, an independent check confirms the accepted tests fail when the behaviour the requirement states is removed.
 rationale: Trust in agent output rests mainly on the tests.
 from: MGO-002
 derivation: Trust requires that tests are honest.
 validated: STK-001, elicitation session 2
 
-The stakeholders need the system to ensure that tests check the requirements and that no agent weakens a test to obtain a pass.
+The stakeholders need the system to ensure that the tests for a requirement check that requirement.
 
 ## NEED-002 Independent judgement of tests
 source: STK-001
@@ -129,6 +129,7 @@ rationale: se is meant for big, complex projects.
 from: MGO-001
 derivation: Directly the goal.
 validated: STK-001, elicitation session 2
+retired: Merged into NEED-016 at StRR 1.
 
 The stakeholders need the system to carry a complex project from first idea to delivery.
 
@@ -174,10 +175,11 @@ source: STK-001
 priority: must
 group: function
 validate: The owner maps each stage of a project run to the lifecycle of a recognised systems engineering standard.
-rationale: The owner chose systems engineering for the maturity of the process; INCOSE, NASA and ISO 15288 define the lifecycle.
+rationale: The owner chose systems engineering for the maturity of the process, and the project must be carried from first idea to delivery; INCOSE, NASA and ISO 15288 define the lifecycle.
 from: MGO-001
 derivation: Applies the mature process the opportunity names.
 validated: STK-001, elicitation session 2
+constraint: owner-imposed: the owner chose the systems engineering process for se
 
 The stakeholders need the system to run each project through a recognised systems engineering lifecycle: problem definition, requirements and design, then integration, verification, transition and validation.
 
@@ -202,6 +204,7 @@ rationale: Big projects become manageable when decomposed; the process applies a
 from: MGO-001
 derivation: Complex projects need decomposition.
 validated: STK-001, elicitation session 2
+constraint: owner-imposed: the owner chose the systems engineering process for se
 
 The stakeholders need the system to decompose a project into systems of interest, each with requirements allocated from the parent and the same process applied.
 
@@ -241,17 +244,17 @@ validated: STK-001, elicitation session 2
 
 The stakeholders need the system to hold every requirement to recognised requirement writing rules.
 
-## NEED-022 Verification and validation
+## NEED-022 Verification with evidence
 source: STK-001
 priority: must
 group: function
-validate: Each requirement is verified by a stated method with evidence, and the owner validates the delivered project against the needs.
+validate: Each requirement shows a stated method and fresh evidence of the result.
 rationale: Verified means built right; validated means the right thing was built. Both are needed for trust.
 from: MGO-001, NEED-001
 derivation: Closes the lifecycle.
 validated: STK-001, elicitation session 2
 
-The stakeholders need the system to verify each requirement by a stated method with evidence and to support the owner in validating the result against the needs.
+The stakeholders need the system to verify each requirement by a stated method with evidence.
 
 ## NEED-023 Controlled change after agreement
 source: STK-001
@@ -286,6 +289,7 @@ rationale: Balanced decisions avoid gold plating and premature choices.
 from: MGO-001
 derivation: Trade studies are part of the mature process.
 validated: STK-001, elicitation session 2
+constraint: owner-imposed: the owner chose the systems engineering process for se
 
 The stakeholders need the system to make design decisions that cross subsystem boundaries or are hard to reverse by comparing alternatives against criteria the owner weights.
 
@@ -312,3 +316,27 @@ derivation: Keeps trust from eroding.
 validated: STK-001, elicitation session 2
 
 The stakeholders need the system to turn each class of mistake that is found into an automated check.
+
+## NEED-028 Tests protected from weakening
+source: STK-001
+priority: must
+group: function
+validate: The owner tries to make a test pass by weakening the test and se refuses the change.
+rationale: Trust in agent output rests mainly on the tests; an agent can bend a test to obtain a pass.
+from: MGO-002
+derivation: Split from NEED-001 at StRR 1.
+validated: STK-001, StRR 1
+
+The stakeholders need the system to prevent any agent from weakening an agreed test to obtain a pass.
+
+## NEED-029 Validation against the needs
+source: STK-001
+priority: must
+group: function
+validate: At delivery the owner walks the scenarios against the running result and records whether each need is met.
+rationale: Verified means built right; validated means the right thing was built.
+from: MGO-001
+derivation: Split from NEED-022 at StRR 1.
+validated: STK-001, StRR 1
+
+The stakeholders need the system to support the owner in validating the delivered result against the needs.

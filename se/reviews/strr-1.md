@@ -77,3 +77,17 @@ VERDICT: pass-with-actions
 - Also: SCN-003 step 3 reworded to an outcome.
 
 Non-critical actions remain open for the owner's decision.
+
+## Owner decisions on non-critical actions
+
+1. NEED-001 split (NEED-028 tests protected from weakening); NEED-022 split (NEED-029 validation).
+2. NEED-011 merged into NEED-016 and retired; NEED-001, NEED-002 and NEED-027 kept as distinct angles.
+3. Vague terms bounded at requirement level.
+4. NEED-016, NEED-018 and NEED-025 marked as owner-imposed constraints.
+5. MOE-002 uses a post-project audit: a different-model reviewer samples at least 10 % of accepted tests.
+6. Scenarios for the remaining must needs are added when their requirements are derived.
+7. NEED-012 was deleted by the owner's decision.
+
+## Sign-off
+
+StRR 1 signed by STK-001 (the owner). Baseline: tag se/root/strr-1.
