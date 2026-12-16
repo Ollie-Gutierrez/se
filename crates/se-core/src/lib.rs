@@ -1,10 +1,16 @@
 pub mod check;
 pub mod cost;
 pub mod edit;
+pub mod evidence;
+pub mod gate;
 pub mod git;
+pub mod glob;
 pub mod graph;
 pub mod item;
+pub mod predicate;
 pub mod project;
 pub mod reference;
 pub mod schema;
+pub mod semp;
 pub mod status;
+pub mod vcrm;

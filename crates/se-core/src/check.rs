@@ -230,6 +230,35 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             );
         }
 
+        // measurable requirements carry a predicate se can evaluate
+        if let Some(src) = i.get("check").filter(|v| !has_tbx(v)) {
+            if let Err(e) = crate::predicate::Predicate::parse(src) {
+                add(
+                    Severity::Error,
+                    "bad-check",
+                    Some(i),
+                    &i.file,
+                    line_of("check"),
+                    format!("{}: `check:` {e}", i.id),
+                );
+            }
+        } else if !i.is_retired()
+            && i.get("class").is_some_and(|c| c.trim() == "performance")
+            && i.get("check").is_none()
+        {
+            add(
+                Severity::Error,
+                "missing-check",
+                Some(i),
+                &i.file,
+                i.line,
+                format!(
+                    "{}: performance requirements need `check:`, a predicate se evaluates, e.g. `check: p95(latency) <= 200 ms, n >= 100`",
+                    i.id
+                ),
+            );
+        }
+
         // other ID references
         for key in ["see", "after"] {
             for id in i.ids(key) {

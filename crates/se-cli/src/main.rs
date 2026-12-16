@@ -6,7 +6,9 @@ use se_core::graph;
 use se_core::item::{File, Id};
 use se_core::project::{self, Project};
 use se_core::reference::{Corpus, Ref};
+use se_core::semp::Semp;
 use se_core::status;
+use se_core::{evidence, gate, vcrm};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -22,6 +24,8 @@ macro_rules! outln {
 /// Exit codes (spec 7.4).
 const EXIT_FAILED: u8 = 1;
 const EXIT_USAGE: u8 = 2;
+/// Gate output lines shown; failures are summarised at the end.
+const GATE_TAIL: usize = 40;
 
 #[derive(Parser)]
 #[command(
@@ -75,6 +79,34 @@ enum Command {
     /// Add, update or retire items (validated before writing)
     #[command(subcommand)]
     Item(ItemCmd),
+    /// Run se/gate MODE and stamp its results with the code fingerprint
+    Gate {
+        #[arg(default_value = "full")]
+        mode: String,
+    },
+    /// Evidence records from all adapters; --check runs adapter fixtures
+    Evidence {
+        #[arg(long)]
+        check: bool,
+    },
+    /// Record a human Demonstration, Inspection or validation result
+    Sign {
+        id: String,
+        #[arg(long, value_parser = ["pass", "fail"])]
+        result: String,
+        #[arg(long, default_value = "D")]
+        method: String,
+        #[arg(long)]
+        notes: Option<String>,
+        /// Signer; default: git user.name
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Verification matrix from fresh evidence; --strict fails unless all satisfied
+    Vcrm {
+        #[arg(long)]
+        strict: bool,
+    },
     /// Cost and time log
     #[command(subcommand)]
     Cost(CostCmd),
@@ -200,8 +232,207 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Impact { ids } => cmd_impact(&p, &ids, j),
         Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
         Command::Item(c) => cmd_item(&p, c, j),
+        Command::Gate { mode } => cmd_gate(&p, &mode, j),
+        Command::Evidence { check } => cmd_evidence(&p, check, j),
+        Command::Sign {
+            id,
+            result,
+            method,
+            notes,
+            by,
+        } => cmd_sign(&p, &id, &result, &method, notes, by, j),
+        Command::Vcrm { strict } => cmd_vcrm(&p, strict, j),
         Command::Cost(CostCmd::Add(a)) => cmd_cost_add(root, a, j),
     }
+}
+
+fn cmd_gate(p: &Project, mode: &str, j: bool) -> Res {
+    let run = gate::run(&p.root, mode).map_err(usage)?;
+    let fs = check::check(p, false);
+    let errors = fs.iter().filter(|f| f.severity == Severity::Error).count();
+    let ok = run.code == 0 && errors == 0 && run.unstamped.is_none();
+    let lines: Vec<&str> = run.output.lines().collect();
+    let tail = &lines[lines.len().saturating_sub(GATE_TAIL)..];
+    if j {
+        outln!(
+            "{}",
+            json!({"schema": 1, "ok": ok, "mode": mode, "exit": run.code, "fingerprint": run.fingerprint,
+                "unstamped": run.unstamped, "check_errors": errors, "tail": tail.join("\n")})
+        );
+    } else {
+        for l in tail {
+            outln!("{l}");
+        }
+        outln!("gate {mode}: exit {}", run.code);
+        if let Some(u) = &run.unstamped {
+            outln!("not stamped: {u}");
+        }
+        print_findings(&fs);
+        outln!("check: {errors} error(s)");
+    }
+    Ok(if ok { 0 } else { EXIT_FAILED })
+}
+
+fn cmd_evidence(p: &Project, fixtures: bool, j: bool) -> Res {
+    let semp = Semp::load(&p.root)?;
+    if fixtures {
+        let problems = evidence::check_fixtures(&p.root, &semp);
+        if j {
+            outln!(
+                "{}",
+                json!({"schema": 1, "ok": problems.is_empty(), "problems": problems})
+            );
+        } else {
+            for pr in &problems {
+                outln!("{pr}");
+            }
+            outln!("{} adapter problem(s)", problems.len());
+        }
+        return Ok(if problems.is_empty() { 0 } else { EXIT_FAILED });
+    }
+    let c = evidence::collect(&p.root, &semp);
+    if j {
+        outln!(
+            "{}",
+            json!({"schema": 1, "ok": c.problems.is_empty(), "records": c.records, "problems": c.problems})
+        );
+    } else {
+        for r in &c.records {
+            let what = match r.kind {
+                evidence::Kind::Verdict => {
+                    format!("{:?}", r.result.unwrap_or(evidence::Verdict::Fail)).to_lowercase()
+                }
+                evidence::Kind::Measurement => {
+                    format!(
+                        "{} x{} {}",
+                        r.metric.as_deref().unwrap_or("?"),
+                        r.all_samples().len(),
+                        r.unit.as_deref().unwrap_or("")
+                    )
+                }
+            };
+            let fp = r
+                .fingerprint
+                .as_deref()
+                .map_or("unstamped".to_owned(), |f| f.chars().take(10).collect());
+            outln!(
+                "{} {} {what} [{fp}] {}",
+                r.item,
+                r.method,
+                r.source.as_deref().unwrap_or("")
+            );
+        }
+        for pr in &c.problems {
+            outln!("problem: {pr}");
+        }
+        outln!(
+            "{} record(s), {} problem(s)",
+            c.records.len(),
+            c.problems.len()
+        );
+    }
+    Ok(if c.problems.is_empty() {
+        0
+    } else {
+        EXIT_FAILED
+    })
+}
+
+fn cmd_sign(
+    p: &Project,
+    raw: &str,
+    result: &str,
+    method: &str,
+    notes: Option<String>,
+    by: Option<String>,
+    j: bool,
+) -> Res {
+    let id = parse_ids(p, &[raw.to_owned()])?.remove(0);
+    let by = by
+        .or_else(|| se_core::git::user_name(&p.root))
+        .ok_or_else(|| usage("no signer: pass --by or set git user.name"))?;
+    let verdict = if result == "pass" {
+        evidence::Verdict::Pass
+    } else {
+        evidence::Verdict::Fail
+    };
+    let mut r = evidence::Record::verdict(&id.raw, method, verdict);
+    r.validate().map_err(usage)?;
+    r.signed = Some(by);
+    r.notes = notes;
+    r.fingerprint = se_core::git::fingerprint(&p.root).ok();
+    r.ts = Some(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs(),
+    );
+    let path = p.root.join(evidence::SIGNED_FILE);
+    std::fs::create_dir_all(path.parent().expect("signed file has a parent"))?;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?;
+    use std::io::Write;
+    writeln!(f, "{}", serde_json::to_string(&r)?)?;
+    if j {
+        outln!("{}", json!({"schema": 1, "ok": true, "record": r}));
+    } else {
+        outln!("signed {id} {method} {result}");
+    }
+    Ok(0)
+}
+
+fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
+    let semp = Semp::load(&p.root)?;
+    let c = evidence::collect(&p.root, &semp);
+    let envs: Vec<String> = semp
+        .table("Environments")
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| r.into_iter().next())
+        .collect();
+    let fp = se_core::git::fingerprint(&p.root).ok();
+    let m = vcrm::build(p, &c.records, fp.as_deref(), &envs);
+    let ok = c.problems.is_empty()
+        && (!strict || m.rows.iter().all(|r| r.status == vcrm::Status::Satisfied));
+    if j {
+        let mut v = serde_json::to_value(&m)?;
+        v["schema"] = json!(1);
+        v["ok"] = json!(ok);
+        v["problems"] = json!(c.problems);
+        outln!("{v}");
+        return Ok(if ok { 0 } else { EXIT_FAILED });
+    }
+    for r in &m.rows {
+        let methods: Vec<String> = r
+            .methods
+            .iter()
+            .map(|x| format!("{} {}", x.method, x.status.label()))
+            .collect();
+        outln!(
+            "{} {:<11} {} [{}]",
+            r.id,
+            r.status.label(),
+            r.title,
+            methods.join(", ")
+        );
+        for d in r.methods.iter().flat_map(|x| &x.detail) {
+            outln!("    {d}");
+        }
+    }
+    for o in &m.orphans {
+        outln!("evidence for unknown item: {o}");
+    }
+    for pr in &c.problems {
+        outln!("problem: {pr}");
+    }
+    let sat = m
+        .rows
+        .iter()
+        .filter(|r| r.status == vcrm::Status::Satisfied)
+        .count();
+    outln!("{sat}/{} satisfied", m.rows.len());
+    Ok(if ok { 0 } else { EXIT_FAILED })
 }
 
 fn cmd_cost_add(root: &Path, a: CostArgs, j: bool) -> Res {
