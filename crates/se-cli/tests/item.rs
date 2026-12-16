@@ -90,6 +90,14 @@ fn rejected_add_writes_nothing() {
 }
 
 #[test]
+fn lint_errors_reject_edits() {
+    let root = scratch("lint");
+    let (code, out) = se(&root, &["item", "update", "STR-001", "--body", "The system shall export quickly, where possible."]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("[R35]") && out.contains("[R8]"), "{out}");
+}
+
+#[test]
 fn add_update_retire_roundtrip() {
     let root = scratch("roundtrip");
     let (code, out) = se(&root, FULL_SYR);

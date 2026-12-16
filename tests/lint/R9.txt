@@ -1,0 +1,4 @@
+# R9 open-ended clauses
+- The exporter shall support PNG, JPEG, etc.
+- The exporter shall support formats including but not limited to PNG.
++ The exporter shall support the formats listed in IF-003.

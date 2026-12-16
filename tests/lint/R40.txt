@@ -1,0 +1,5 @@
+# R40 space between number and unit
+- [performance] The exporter shall write the export file within 200ms.
+- [performance] The cache shall hold at most 10MB.
++ [performance] The exporter shall write the export file within 200 ms.
++ The exporter shall support 3D models.

@@ -8,7 +8,7 @@ use se_core::project::{self, Project};
 use se_core::reference::{Corpus, Ref};
 use se_core::semp::Semp;
 use se_core::status;
-use se_core::{evidence, gate, vcrm};
+use se_core::{evidence, gate, lint, vcrm};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -57,6 +57,11 @@ enum Command {
     Check {
         #[arg(long)]
         strict: bool,
+    },
+    /// Requirement writing rules; exit 1 on errors
+    Lint {
+        /// Items to lint; default all
+        ids: Vec<String>,
     },
     /// Item counts, TBD/TBR, tasks, check summary, cost
     Status,
@@ -228,6 +233,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Ref { .. } => unreachable!("handled before loading a project"),
         Command::Check { strict } => cmd_check(&p, strict, j),
         Command::Status => cmd_status(&p, j),
+        Command::Lint { ids } => cmd_lint(&p, &ids, j),
         Command::Fmt { check } => cmd_fmt(&p, check, j),
         Command::Impact { ids } => cmd_impact(&p, &ids, j),
         Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
@@ -497,6 +503,27 @@ fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
         outln!("{e} error(s), {g} gap(s), {w} warning(s)");
     }
     Ok(if ok { 0 } else { EXIT_FAILED })
+}
+
+fn cmd_lint(p: &Project, raw: &[String], j: bool) -> Res {
+    let ids = parse_ids(p, raw)?;
+    let terms = lint::SolutionTerms::from_semp(&Semp::load(&p.root)?);
+    let fs = lint::lint(
+        p.items().filter(|i| ids.is_empty() || ids.contains(&i.id)),
+        &terms,
+    );
+    let errors = fs.iter().filter(|f| f.severity == Severity::Error).count();
+    let warnings = fs.len() - errors;
+    if j {
+        outln!(
+            "{}",
+            json!({"schema": 1, "ok": errors == 0, "errors": errors, "warnings": warnings, "findings": fs})
+        );
+    } else {
+        print_findings(&fs);
+        outln!("{errors} error(s), {warnings} warning(s)");
+    }
+    Ok(if errors == 0 { 0 } else { EXIT_FAILED })
 }
 
 fn cmd_status(p: &Project, j: bool) -> Res {

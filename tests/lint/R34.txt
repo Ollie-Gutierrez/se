@@ -1,0 +1,3 @@
+# R34 measurable performance
+- [performance] The exporter shall write the export file without noticeable delay.
++ [performance] The exporter shall write the export file within 2 s.

@@ -14,6 +14,8 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("basic", "fmt-check", &["fmt", "--check"]),
     ("broken", "check", &["check"]),
     ("broken", "check-json", &["check", "--json"]),
+    ("broken", "lint", &["lint"]),
+    ("basic", "lint", &["lint"]),
     ("broken", "impact-missing", &["impact", "SYR-404"]),
 ];
 

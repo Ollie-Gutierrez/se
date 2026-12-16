@@ -1,0 +1,4 @@
+# R10 superfluous infinitives
+- The exporter shall be able to write PDF files.
+- The exporter shall be capable of resuming an export.
++ The exporter shall write PDF files.

@@ -7,6 +7,7 @@ pub mod git;
 pub mod glob;
 pub mod graph;
 pub mod item;
+pub mod lint;
 pub mod predicate;
 pub mod project;
 pub mod reference;

@@ -1,0 +1,5 @@
+# R8 escape clauses
+- The exporter shall retry failed writes where possible.
+- The log shall record errors as required.
+- [criteria] Passes if practical on the reference machine.
++ The exporter shall retry a failed write 3 times.

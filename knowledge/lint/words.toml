@@ -1,0 +1,52 @@
+# Word lists for `se lint` (INCOSE Guide to Writing Requirements rule numbers).
+# Phrases match case-insensitively on word boundaries.
+
+[R7]
+name = "vague term"
+fix = "replace it with a measurable value and unit, e.g. \"within 200 ms of <trigger>\""
+words = [
+  "usually", "adequate", "adequately", "relevant", "appropriate", "appropriately", "easy", "easily",
+  "fast", "quick", "robust", "approximately", "user-friendly", "user friendly", "flexible",
+  "efficient", "efficiently", "significant", "minimal", "sufficient", "several", "some", "many",
+  "few", "normally", "typically", "generally", "best", "fastest", "better than", "improved",
+  "cost-effective", "reasonable", "suitable", "intuitive",
+  "seamless", "seamlessly", "simple", "optimal", "optimised", "optimized", "maximise", "maximize",
+  "minimise", "minimize", "acceptable", "enough", "sufficiently",
+]
+
+[R8]
+name = "escape clause"
+fix = "delete it and state exactly when the requirement applies"
+words = [
+  "where practicable", "where possible", "if possible", "as needed", "as required", "as appropriate",
+  "to the extent", "as far as possible", "if practical", "where practical", "if necessary",
+  "where necessary", "when necessary", "where applicable", "if applicable",
+]
+
+[R9]
+name = "open-ended clause"
+fix = "list every case explicitly, or reference a controlled list"
+words = ["etc", "and so on", "including but not limited to", "as a minimum", "provide support"]
+warn = ["such as", "including", "e.g", "for example"]
+
+[R10]
+name = "superfluous infinitive"
+fix = "write the verb directly, e.g. \"shall export\" not \"shall be able to export\""
+words = ["shall be able to", "shall be capable of", "shall have the ability to", "shall have the capability to", "shall be designed to"]
+
+[R24]
+name = "unclear pronoun"
+fix = "repeat the noun it refers to"
+words = ["it", "its", "they", "them", "their"]
+# Demonstratives only count when used alone, e.g. "this shall", "that is".
+demonstratives = ["this", "these", "those"]
+
+[R26]
+name = "absolute"
+fix = "make it measurable, or define the set and confirm it is truly absolute"
+words = ["always", "never", "all", "every", "100 %", "100%", "none", "any", "totally", "completely", "entirely"]
+
+[R35]
+name = "temporal dependency without a value"
+fix = "give the time limit with a value and unit, e.g. \"within 50 ms of <event>\""
+words = ["promptly", "soon", "immediately", "quickly", "in a timely manner", "as soon as possible", "asap", "eventually", "rapidly", "instantly", "without delay", "real-time", "real time"]

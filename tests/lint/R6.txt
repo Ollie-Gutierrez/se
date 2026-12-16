@@ -1,0 +1,4 @@
+# R6 common units (warning, performance statements)
+- [performance] The exporter shall write the export file within 2 of the request.
++ [performance] The exporter shall write the export file within 2 s of the request.
++ [performance] The exporter shall keep memory use below 512 MB.

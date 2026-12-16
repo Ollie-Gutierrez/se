@@ -1,0 +1,5 @@
+# R35 temporal dependencies
+- The exporter shall notify the user immediately.
+- The exporter shall show progress in real-time.
+- [criteria] The notification appears promptly.
++ The exporter shall notify the user within 100 ms of completion.

@@ -1,0 +1,4 @@
+# R18 single thought: exactly one shall
+- The exporter shall write the file and shall notify the user.
+- The exporter writes the file.
++ When the export completes, the exporter shall notify the user.

@@ -1,0 +1,6 @@
+# R24 pronouns
+- When the export fails, it shall notify the user.
+- The exporter shall retry this.
+- The exporter shall log the error. This shall be visible.
++ When the export fails, the exporter shall notify the user.
++ The exporter shall write this project to the selected path.

@@ -1,0 +1,6 @@
+# R31 solution free (terms: database, server)
+- [NEED] The stakeholders need the system to store projects in a database.
+- The service shall run on a server.
++ [NEED] The stakeholders need the system to keep projects between sessions.
++ [constraint] The service shall use the existing customer database.
++ [EL] Stores projects in the database.

@@ -1,0 +1,7 @@
+# R7 vague terms
+- The exporter shall write the export file fast.
+- The display shall be user-friendly.
+- The service shall use adequate encryption.
+- [criteria] The export is reasonably quick and efficient.
++ The exporter shall write the export file within 2 s of the request.
++ The exporter shall write the export file to the selected path.

@@ -1,0 +1,4 @@
+# R26 absolutes (warning)
+- The exporter shall never lose data.
+- The exporter shall accept all formats.
++ The exporter shall accept the formats listed in IF-003.

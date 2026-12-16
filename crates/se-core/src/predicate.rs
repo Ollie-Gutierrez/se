@@ -317,38 +317,41 @@ fn aggregate(a: &Agg, v: &mut [f64]) -> f64 {
     }
 }
 
-/// (dimension, factor to base unit).
+/// Units the predicate and lint rules know: (name, dimension, factor to base unit).
+pub const UNITS: &[(&str, &str, f64)] = &[
+    ("ns", "time", 1e-9),
+    ("us", "time", 1e-6),
+    ("µs", "time", 1e-6),
+    ("ms", "time", 1e-3),
+    ("s", "time", 1.0),
+    ("min", "time", 60.0),
+    ("h", "time", 3600.0),
+    ("B", "size", 1.0),
+    ("kB", "size", 1e3),
+    ("KB", "size", 1e3),
+    ("MB", "size", 1e6),
+    ("GB", "size", 1e9),
+    ("KiB", "size", 1024.0),
+    ("MiB", "size", 1048576.0),
+    ("GiB", "size", 1073741824.0),
+    ("bit/s", "bitrate", 1.0),
+    ("kbit/s", "bitrate", 1e3),
+    ("Mbit/s", "bitrate", 1e6),
+    ("B/s", "byterate", 1.0),
+    ("kB/s", "byterate", 1e3),
+    ("MB/s", "byterate", 1e6),
+    ("Hz", "freq", 1.0),
+    ("kHz", "freq", 1e3),
+    ("MHz", "freq", 1e6),
+    ("%", "percent", 1.0),
+    ("m", "length", 1.0),
+    ("mm", "length", 1e-3),
+    ("km", "length", 1e3),
+    ("count", "count", 1.0),
+];
+
 fn dimension(u: &str) -> Option<(&'static str, f64)> {
-    Some(match u {
-        "ns" => ("time", 1e-9),
-        "us" | "µs" => ("time", 1e-6),
-        "ms" => ("time", 1e-3),
-        "s" => ("time", 1.0),
-        "min" => ("time", 60.0),
-        "h" => ("time", 3600.0),
-        "B" => ("size", 1.0),
-        "kB" | "KB" => ("size", 1e3),
-        "MB" => ("size", 1e6),
-        "GB" => ("size", 1e9),
-        "KiB" => ("size", 1024.0),
-        "MiB" => ("size", 1048576.0),
-        "GiB" => ("size", 1073741824.0),
-        "bit/s" => ("bitrate", 1.0),
-        "kbit/s" => ("bitrate", 1e3),
-        "Mbit/s" => ("bitrate", 1e6),
-        "B/s" => ("byterate", 1.0),
-        "kB/s" => ("byterate", 1e3),
-        "MB/s" => ("byterate", 1e6),
-        "Hz" => ("freq", 1.0),
-        "kHz" => ("freq", 1e3),
-        "MHz" => ("freq", 1e6),
-        "%" => ("percent", 1.0),
-        "m" => ("length", 1.0),
-        "mm" => ("length", 1e-3),
-        "km" => ("length", 1e3),
-        "count" => ("count", 1.0),
-        _ => return None,
-    })
+    UNITS.iter().find(|x| x.0 == u).map(|x| (x.1, x.2))
 }
 
 /// Converts `v` in unit `from` to unit `to`. Empty units are only comparable with each other.

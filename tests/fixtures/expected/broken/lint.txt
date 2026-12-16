@@ -1,0 +1,7 @@
+exit: 1
+se/needs.md:3: error[R31] solution term 'database' in NEED-001 (NEED): state what is needed, not how; if the stakeholder imposes it, add `constraint: <why>`
+se/requirements.md:6: error[R18] no "shall" in STR-001 statement: state exactly one obligation as "<subject> shall <verb> ..."
+se/requirements.md:14: error[R18] no "shall" in SYR-001 statement: state exactly one obligation as "<subject> shall <verb> ..."
+se/requirements.md:22: error[R18] no "shall" in SYR-001 statement: state exactly one obligation as "<subject> shall <verb> ..."
+se/requirements.md:31: error[R18] no "shall" in SYR-002 statement: state exactly one obligation as "<subject> shall <verb> ..."
+5 error(s), 0 warning(s)

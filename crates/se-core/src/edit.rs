@@ -181,8 +181,19 @@ pub fn apply(p: &Project, edit: Edit) -> Result<Applied, Error> {
     };
     let before: HashSet<_> = check::check(p, false).iter().map(key).collect();
     let now = check::check(&after, false);
+    let terms = crate::lint::SolutionTerms::from_semp(
+        &crate::semp::Semp::load(&p.root).map_err(Error::Io)?,
+    );
+    let lint_of = |proj: &Project| {
+        proj.get(&id)
+            .map(|i| crate::lint::lint_item(i, &terms))
+            .unwrap_or_default()
+    };
+    let lint_before: HashSet<_> = lint_of(p).iter().map(key).collect();
+    let lint_now = lint_of(&after);
     let introduced: Vec<Finding> = now
         .iter()
+        .chain(lint_now.iter().filter(|f| !lint_before.contains(&key(f))))
         .filter(|f| f.severity == Severity::Error && !before.contains(&key(f)))
         .cloned()
         .collect();
@@ -203,6 +214,11 @@ pub fn apply(p: &Project, edit: Edit) -> Result<Applied, Error> {
     let findings = check::check(&after, true)
         .into_iter()
         .filter(|f| f.item.as_deref() == Some(id.raw.as_str()))
+        .chain(
+            lint_now
+                .into_iter()
+                .filter(|f| f.severity != Severity::Error),
+        )
         .collect();
     let id = after.get(&id).map_or(id, |i| i.id.clone());
     Ok(Applied {
