@@ -383,3 +383,47 @@ criteria: An open high risk with no mitigation, and an assumption relied on afte
 comply: full
 
 se shall track each risk, assumption, dependency and exclusion to closure.
+
+## STR-034 Runs on any capable harness
+from: NEED-008
+derivation: Neutrality is bounded by what the executor contract needs.
+rationale: The owner changed harness recently and expects to change again; other users run other harnesses.
+class: functional
+verify: T
+criteria: A second harness with no maki-specific features runs a task to done through the documented contract.
+comply: full
+
+se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
+
+## STR-035 Model choice outside the project
+from: NEED-008
+derivation: Model names in a committed project would lock the project to providers.
+rationale: Tier to model mapping is a per-machine choice of the owner running the work.
+class: functional
+verify: T
+criteria: A project contains no model names, and the same project runs with two different mappings.
+comply: full
+
+se shall map capability tiers to models through a configuration outside the project repository.
+
+## STR-036 Runs on any capable harness
+from: NEED-008
+derivation: Neutrality is bounded by what the executor contract needs.
+rationale: The owner changed harness recently and expects to change again; other users run other harnesses.
+class: functional
+verify: T
+criteria: A second harness with no maki-specific features runs a task to done through the documented contract.
+comply: full
+
+se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
+
+## STR-037 Model choice outside the project
+from: NEED-008
+derivation: Model names in a committed project would lock the project to providers.
+rationale: Tier to model mapping is a per-machine choice of the owner running the work.
+class: functional
+verify: T
+criteria: A project contains no model names, and the same project runs with two different mappings.
+comply: full
+
+se shall map capability tiers to models through a configuration outside the project repository.
