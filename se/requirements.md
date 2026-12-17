@@ -427,3 +427,14 @@ criteria: A project contains no model names, and the same project runs with two 
 comply: full
 
 se shall map capability tiers to models through a configuration outside the project repository.
+
+## STR-038 Checks run without a session
+from: NEED-020
+derivation: Continuous integration must be able to run the checks headlessly.
+rationale: External changes arrive where no agent session exists.
+class: functional
+verify: T
+criteria: All checks run in a repository with no session state and report the same result.
+comply: full
+
+se shall run every check without an agent session.
