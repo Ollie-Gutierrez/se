@@ -361,3 +361,25 @@ criteria: A plan with no row for a process, or an N/A row without a reason, fail
 comply: full
 
 se shall require, in the plan, a reason for each process not applied.
+
+## STR-032 Involvement per system of interest
+from: NEED-007
+derivation: Involvement is a per-system choice, not a project-wide level.
+rationale: The owner directs each system at the depth chosen, and involvement shifts during a project.
+class: functional
+verify: T
+criteria: A question raised in a child system waits on the owner while work in other systems continues.
+comply: full
+
+se shall let the owner set and change involvement per system of interest, routing the questions of each system to the owner or to agents as set.
+
+## STR-033 Risks and assumptions tracked
+from: NEED-026
+derivation: Risk management is part of the mature process.
+rationale: Unrecorded guesses become hidden failures; each needs closure.
+class: functional
+verify: T
+criteria: An open high risk with no mitigation, and an assumption relied on after the gate that depends on the assumption, are each reported.
+comply: full
+
+se shall track each risk, assumption, dependency and exclusion to closure.
