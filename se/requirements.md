@@ -251,3 +251,102 @@ comply: full
 existing: yes
 
 se shall report each item that is not yet derived into the layer below.
+
+## STR-022 Decompose into systems of interest
+from: NEED-018
+derivation: Complex projects become manageable when decomposed and the same process applies at each level.
+rationale: Big projects need structure the owner can direct.
+class: functional
+verify: T
+criteria: A two-level fixture project runs, and the input requirements of each child system are exactly the set allocated from the parent.
+comply: full
+
+se shall decompose a project into systems of interest, each with requirements allocated from the parent.
+
+## STR-023 Decompose into systems of interest
+from: NEED-018
+derivation: Complex projects become manageable when decomposed and the same process applies at each level.
+rationale: Big projects need structure the owner can direct.
+class: functional
+verify: T
+criteria: A two-level fixture project runs, and the input requirements of each child system are exactly the set allocated from the parent.
+comply: full
+
+se shall decompose a project into systems of interest, each with requirements allocated from the parent.
+
+## STR-024 Interface maturity recorded and reported
+from: NEED-019
+derivation: Interface maturity limits change and gates parallel work on proven interfaces.
+rationale: Parallel work only integrates when interfaces are defined and controlled.
+class: functional
+verify: T
+criteria: Lowering or changing an maturity of an interface without a CHG fails the check, and the report between baselines names each changed interface and the change.
+comply: full
+
+se shall report, between baselines, each interface whose maturity level changed.
+
+## STR-025 Budget roll-up checked
+from: NEED-019
+derivation: Budgets that do not sum within the parent surface integration failures early.
+rationale: Allocation without a roll-up check hides overruns until integration.
+class: functional
+verify: T
+criteria: A child budget that sums above the parent budget is reported with both values.
+comply: full
+
+se shall report each budget that the child systems together exceed.
+
+## STR-026 Design decisions from alternatives
+from: NEED-025
+derivation: Comparing alternatives against owner-weighted criteria avoids premature and unbalanced choices.
+rationale: A decision recorded without alternatives cannot be judged balanced.
+class: functional
+verify: I
+criteria: A decision record with fewer than two alternatives, criteria, weights approved by the owner, or a chosen option is rejected.
+comply: full
+
+se shall record each design decision with at least two alternatives, the criteria, the weights approved by the owner, and the choice made.
+
+## STR-027 Reviews at the planned gates
+from: NEED-024
+derivation: Reviews at defined points catch problems before work builds on the problems.
+rationale: The gates a project runs and reviews at the gates are project choices recorded in the plan.
+class: functional
+verify: T
+criteria: A gate named in the plan that is reached with no review record fails the check.
+comply: full
+
+se shall run an independent review at each gate the plan names, using the plan's own gate names.
+
+## STR-028 Owner sign-off where planned
+from: NEED-024
+derivation: Sign-off at the points the owner chose keeps decisions with the owner.
+rationale: Involvement is the owner's choice, recorded in the plan.
+class: functional
+verify: T
+criteria: A gate the plan marks for owner sign-off passes only with a recorded sign-off by the owner.
+comply: full
+
+se shall require the owner's sign-off at the points the plan names.
+
+## STR-029 Full lifecycle stages
+from: NEED-016
+derivation: The recognised lifecycle carries a project from problem to validated delivery.
+rationale: The owner chose the systems engineering process for its whole-lifecycle view.
+class: functional
+verify: T
+criteria: A fixture project moves through each stage the plan names in order, and a failed gate blocks the move to the next stage.
+comply: full
+
+se shall run a project through the stages the plan names, drawn from problem definition, requirements and design, integration, verification, transition and validation.
+
+## STR-030 Tailoring approved and recorded
+from: NEED-010
+derivation: The process must fit each project, and the owner owns the fit.
+rationale: Tailoring is how a project scales the process without switching modes; the owner approves the fit.
+class: functional
+verify: T
+criteria: A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner.
+comply: full
+
+se shall require, in the plan, a reason for each process not applied.
