@@ -119,3 +119,135 @@ comply: full
 existing: no
 
 When a defect with a systemic cause is closed, se shall require the defect record to name the check that detects the defect class.
+
+## STR-011 Elicit with open questions
+from: NEED-003
+derivation: Open questions draw out intent without the interviewer putting words in the owner's mouth.
+rationale: A vision is hard to explain when probed; closed or leading questions record the interviewer's assumptions instead of the vision.
+class: functional
+verify: T
+criteria: In a scripted elicitation session, each recorded need traces to a question the owner answered.
+comply: full
+existing: no
+
+se shall elicit needs by asking the owner open questions.
+
+## STR-012 Playback before validation
+from: NEED-003
+derivation: Playing back each recorded need catches misunderstanding before the need counts as validated.
+rationale: A need the owner does not recognise is not a need.
+class: functional
+verify: T
+criteria: Each need is played back to the owner before validated is set.
+comply: full
+existing: no
+
+se shall play back each recorded need to the owner before the need is marked validated.
+
+## STR-013 Writing rules enforced
+from: NEED-021
+derivation: Writing rules make requirements unambiguous and testable, and the message must name the fix for an agent to act on.
+rationale: Vague or compound requirements make tests meaningless.
+class: functional
+verify: T
+criteria: A requirement statement that breaks an enabled writing rule is rejected with the rule and the fix named in the message.
+comply: full
+existing: yes
+
+se shall reject a requirement statement that breaks a writing rule enabled in the SEMP, stating the rule and the fix in the rejection.
+
+## STR-014 Solution terms blocked above the design layers
+from: NEED-017
+derivation: Keeping the problem free of design keeps options open and tests meaningful.
+rationale: A design choice in the problem statement is the classic failure the process prevents.
+class: functional
+verify: T
+criteria: A problem-domain item using a solution term listed in the SEMP is rejected unless the item records a constraint naming the owner's reason.
+comply: full
+existing: yes
+
+se shall reject a problem-domain item that uses a solution term listed in the SEMP, unless the item records a constraint naming the owner's reason.
+
+## STR-015 Derived items state their derivation
+from: NEED-020
+derivation: A stated derivation is something a reviewer can check; a bare link is cheap to invent.
+rationale: Links without reasons let an agent fake traceability.
+class: functional
+verify: T
+criteria: An item with from and no derivation is rejected.
+comply: full
+existing: yes
+
+se shall require each item derived from other items to state how the item follows from those items.
+
+## STR-016 Requirements linked to tests
+from: NEED-020
+derivation: The link from requirement to test is what makes satisfaction checkable.
+rationale: Coverage cannot be judged without the link.
+class: functional
+verify: T
+criteria: The tests naming a requirement are listed from the requirement.
+comply: full
+existing: yes
+
+se shall link each requirement verified by test to the tests that name the requirement.
+
+## STR-017 Status visible with evidence
+from: NEED-004
+derivation: The owner reads requirement status instead of reading tests.
+rationale: Visible status with evidence is how trust is delegated without reading test code.
+class: functional
+verify: T
+criteria: Each requirement shows satisfied, failed, stale or no-evidence with the evidence that produced the status.
+comply: full
+existing: yes
+
+se shall show for each requirement whether the requirement is satisfied, failed, stale or without evidence, together with the evidence.
+
+## STR-018 Plain text work products
+from: NEED-004
+derivation: Plain text is readable by the owner by hand and processed reliably by agents.
+rationale: The owner reads and edits work products by hand, and agents process plain text and Markdown more reliably than any other form.
+class: functional
+verify: T
+criteria: Every work product opens as plain text.
+comply: full
+existing: yes
+
+se shall keep every work product as a plain text file that can be read and edited without se.
+
+## STR-019 Baselined items change only with a record
+from: NEED-023
+derivation: Uncontrolled change is how alignment is lost.
+rationale: Change is expected, but each change must be visible and justified.
+class: functional
+verify: T
+criteria: A change to a baselined item with no CHG or DEF citing the item fails the check.
+comply: full
+existing: no
+
+se shall reject a change to a baselined item unless a change record cites the item.
+
+## STR-020 Impact listed for a change
+from: NEED-023
+derivation: An impact listing shows the full reach of a change before work proceeds.
+rationale: Changing one item without seeing what depends on the item breaks alignment.
+class: functional
+verify: T
+criteria: The listing for a changed item contains each derived item, each citing record, each test and each code line naming the item.
+comply: full
+existing: yes
+
+When a change is raised, se shall list each item, test and code location derived from or naming the changed items.
+
+## STR-021 Trace items and report gaps
+from: NEED-020
+derivation: Traceability shows nothing is missing and nothing is unjustified.
+rationale: Undiscovered gaps are work that will surface later as missing behaviour.
+class: functional
+verify: T
+criteria: A need not derived into requirements is reported as a gap.
+comply: full
+existing: yes
+
+se shall report each item that is not yet derived into the layer below.
