@@ -350,3 +350,14 @@ criteria: A plan with no row for a process, or an N/A row without a reason, fail
 comply: full
 
 se shall require, in the plan, a reason for each process not applied.
+
+## STR-031 Tailoring approved and recorded
+from: NEED-010
+derivation: Tailoring is how a project scales the process without switching modes; the owner approves the fit.
+rationale: The process must fit each project, and the owner owns the fit.
+class: functional
+verify: T
+criteria: A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner.
+comply: full
+
+se shall require, in the plan, a reason for each process not applied.
