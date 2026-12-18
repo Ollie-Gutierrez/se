@@ -464,3 +464,36 @@ criteria: A change made outside se passes only after the same gate, checks and r
 comply: full
 
 se shall check an external change through the same gate, checks and review as a task.
+
+## STR-041 Signed human evidence
+from: NEED-029
+derivation: Validation and demonstration results are recorded as evidence like any other.
+rationale: A signed record of the owner accepting a result is evidence no agent can produce.
+class: functional
+verify: T
+criteria: A signed record satisfies the method it records, and a record without a signer is rejected.
+comply: full
+
+se shall record the owner signed result for a demonstration, inspection or validation.
+
+## STR-042 Frugal briefs
+from: NEED-006
+derivation: Briefs carry only the slice of work a session needs, which is the main lever on token use.
+rationale: Each session resends its whole context, so the brief is where token use is decided.
+class: functional
+verify: T
+criteria: A compiled brief contains the items in scope with trace neighbours, the plan sections the role needs, the write paths and the feedback, and no other content.
+comply: full
+
+se shall compile each session brief from only the items, plan sections and paths the session needs.
+
+## STR-043 Any test tool with an adapter
+from: NEED-009
+derivation: Adapters with fixtures keep se neutral across languages and test tools.
+rationale: The owner wants Rust, C, C++ and new languages; test tools differ per language.
+class: functional
+verify: T
+criteria: A test tool se has never seen is read through a command adapter with a fixture, and an adapter whose output differs from the fixture is rejected.
+comply: full
+
+se shall read test results in any format for which the plan declares an adapter that passes the declared fixture.
