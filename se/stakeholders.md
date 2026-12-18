@@ -9,6 +9,7 @@ The individual developer who owns a project run through se: customer, design aut
 ## STK-002 Individual developer on GitHub
 interest: medium
 influence: low
+constraint: owner-imposed: GitHub is where the owner shares public projects
 
 A solo developer who might adopt se for a project.
 
