@@ -43,9 +43,9 @@ criteria: On the delivered project the owner accepts each task from the requirem
 
 Measures how far trust is delegated in practice.
 
-## MOE-004 Token cost per satisfied requirement
+## MOE-004 Token frugal by design
 from: MGO-001
-derivation: Shipping depends on affordable runs.
-criteria: Tokens per satisfied requirement are reported per project, and a process change that raises the figure without raising the pass rate is rejected.
+derivation: Token economy is a property of how se is built, not a number to track.
+criteria: Each mechanism that spends tokens on every session (role prompts, briefs, tool lists, reviews, retries) carries a recorded decision naming the cheaper alternative considered, and the smallest sufficient form is the default.
 
-Measures token economy against results.
+Measures whether the design keeps token use to what the work needs, without tracking usage.

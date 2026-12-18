@@ -63,6 +63,6 @@ Every need was elicited from STK-001; STK-002 and STK-003 have no needs of their
 
 ## RSK-005 Token economy competes with review depth
 severity: medium
-mitigation: MOE-004 judges token cost only against pass rate, so savings that lower quality are rejected.
+mitigation: Token-frugal defaults: smallest sufficient briefs, minimal tool lists, delta reviews, cheapest tier that passes; design review rejects a widening that does not improve outcomes.
 
 Cutting tokens (NEED-006) pulls against thorough independent review (NEED-002, NEED-024).
