@@ -271,6 +271,7 @@ class: functional
 verify: T
 criteria: A two-level fixture project runs, and the input requirements of each child system are exactly the set allocated from the parent.
 comply: full
+retired: Duplicate of STR-022 recorded when a rejected edit was retried.
 
 se shall decompose a project into systems of interest, each with requirements allocated from the parent.
 
@@ -359,6 +360,7 @@ class: functional
 verify: T
 criteria: A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner.
 comply: full
+retired: Duplicate of STR-030 recorded when a rejected edit was retried.
 
 se shall require, in the plan, a reason for each process not applied.
 
@@ -414,6 +416,7 @@ class: functional
 verify: T
 criteria: A second harness with no maki-specific features runs a task to done through the documented contract.
 comply: full
+retired: Duplicate of STR-034 recorded when a rejected edit was retried.
 
 se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
 
@@ -425,6 +428,7 @@ class: functional
 verify: T
 criteria: A project contains no model names, and the same project runs with two different mappings.
 comply: full
+retired: Duplicate of STR-035 recorded when a rejected edit was retried.
 
 se shall map capability tiers to models through a configuration outside the project repository.
 
@@ -438,3 +442,25 @@ criteria: All checks run in a repository with no session state and report the sa
 comply: full
 
 se shall run every check without an agent session.
+
+## STR-039 Resume after interruption
+from: NEED-015
+derivation: Work must survive a pause at any point.
+rationale: Usage limits stop runs at unpredictable points; progress must not be lost.
+class: functional
+verify: T
+criteria: A run killed mid task continues from the interrupted task on the next run, with no agreed work lost or repeated.
+comply: full
+
+se shall resume a run at the task that was interrupted.
+
+## STR-040 External changes through the same checks
+from: NEED-013
+derivation: Outside work earns trust through the same checks as work done inside.
+rationale: Public projects receive issues and changes from people not using se.
+class: functional
+verify: T
+criteria: A change made outside se passes only after the same gate, checks and review as a task, with each changed baselined item cited by a change record.
+comply: full
+
+se shall check an external change through the same gate, checks and review as a task.
