@@ -28,6 +28,7 @@ loop:
 | `brief_path` | The first user message: the compiled brief |
 | `brief_tokens` | Rough size of the brief |
 | `tier` | `fast`, `medium` or `strong`; the executor maps tiers to models |
+| `escalated`, `reviewer_tier` | Whether an implementer session runs on the escalation tier, and the tier of the reviewer. `se run` blocks the task instead of escalating onto the reviewer's model. |
 | `distinct_from` | Role whose model this session must not use, or null. `se run` maps tiers to models itself and refuses a session whose model equals an author's, or whose tier has no mapping. Other executors must enforce the same rule. Keep the reviewer's tier on a different model from every tier an author can run on, including the escalation tier. |
 | `thinking` | Thinking level |
 | `max_turns` | Turn budget for the session |

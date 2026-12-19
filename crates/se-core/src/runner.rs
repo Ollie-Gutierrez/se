@@ -198,6 +198,15 @@ pub fn load_state(root: &Path, task: &str) -> Option<TaskState> {
     serde_json::from_str(&std::fs::read_to_string(state_path(root, task)).ok()?).ok()
 }
 
+/// Blocks a task with a reason, dropping any run in flight.
+pub fn block(root: &Path, task: &str, reason: &str) -> Result<(), String> {
+    let mut st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
+    st.phase = Phase::Blocked;
+    st.reason = Some(reason.to_owned());
+    st.run = None;
+    save_state(root, &st)
+}
+
 fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
     let p = state_path(root, &s.task);
     std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -433,6 +442,8 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
         "prompt_path": rel("prompt.md"),
         "brief_tokens": brief.len() / CHARS_PER_TOKEN,
         "tier": tier,
+        "escalated": role == Role::Implementer && st.escalated,
+        "reviewer_tier": cfg.roles[&Role::Assessor].tier,
         "distinct_from": if role == Role::Assessor { json!("implementer") } else { Value::Null },
         "thinking": rc.thinking,
         "max_turns": rc.iterations * 10,

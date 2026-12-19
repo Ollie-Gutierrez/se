@@ -245,6 +245,20 @@ pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Re
             );
             return Ok(action);
         }
+        let model_of = |tier: &str| opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned();
+        if action["escalated"] == true {
+            let tier = action["tier"].as_str().unwrap_or("strong");
+            let reviewer = action["reviewer_tier"].as_str().unwrap_or("strong");
+            if model_of(tier).is_some() && model_of(tier) == model_of(reviewer) {
+                let task = action["task"].as_str().unwrap_or_default();
+                let reason = format!(
+                    "escalating to tier '{tier}' would put the implementer on the reviewer's model; map tiers '{tier}' and '{reviewer}' to different models"
+                );
+                runner::block(root, task, &reason)?;
+                let _ = writeln!(log, "blocked: {reason}");
+                return Ok(serde_json::json!({"schema": 1, "action": "blocked", "task": task, "reason": reason}));
+            }
+        }
         let run_id = action["run_id"].as_str().unwrap_or_default().to_owned();
         let _ = writeln!(log, "{run_id}: {} session (tier {})", action["role"].as_str().unwrap_or("?"), action["tier"]);
         let s = run_session(root, t, &action, opts, log)?;

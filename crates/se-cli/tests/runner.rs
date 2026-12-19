@@ -436,6 +436,37 @@ fn test_STR_007_reviewer_on_the_implementers_model_is_refused() {
 }
 
 #[test]
+fn test_STR_007_escalation_onto_the_reviewers_model_blocks() {
+    let root = project("escalate-clash");
+    write(&root, "mutate.ok", "");
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+tried="$(dirname "$SE_ACTION")/../.tried"
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
+  implementer) if [ -e "$tried" ]; then printf 'echo $(($1 - $2))\n' > src/sub.sh; else touch "$tried"; printf 'echo 0\n' > src/sub.sh; fi ;;
+esac
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(
+        &root,
+        &["run", "--task", "TSK-002", "--harness-file", "fake.toml", "--tier", "medium=m/a", "--tier", "strong=m/b"],
+    );
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("would put the implementer on the reviewer's model"), "{out}");
+    assert!(!read(&root, "se/tasks.md").contains("status: done\nowns: src/sub.sh"));
+}
+
+#[test]
 fn test_STR_007_reviewer_on_a_different_model_passes() {
     let (root, code, out) = key_task("distinct-model", &["medium=m/a", "strong=m/b"]);
     assert_eq!(code, 0, "{out}");
