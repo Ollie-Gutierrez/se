@@ -66,3 +66,20 @@ severity: medium
 mitigation: Token-frugal defaults: smallest sufficient briefs, minimal tool lists, delta reviews, cheapest tier that passes; design review rejects a widening that does not improve outcomes.
 
 Cutting tokens (NEED-006) pulls against thorough independent review (NEED-002, NEED-024).
+
+## DEP-005 Local reference corpus
+kind: input
+
+The per-project corpus directory with its section map, read only by the core (se ref and briefs). Not committed with a project.
+
+## RSK-006 Write protection is conventional, not structural
+severity: medium
+mitigation: SYR-001 and FN-043 restore out-of-scope writes byte-identically, and DR-004 keeps allowlist computation in the core; a future split to structural isolation stays open through this record.
+
+Architecture A isolates node state by refusing agent writes under se/ rather than by process boundaries; a harness that bypasses the write guard relies on the core's restore step catching the change afterwards.
+
+## RSK-007 One core process serialises heavy work
+severity: low
+mitigation: Sessions run as harness processes in parallel; the core only schedules. Worktrees per overlapping task are git plumbing on the integration path.
+
+All deterministic work happens in one process, so a long gate run blocks the scheduler until the gate finishes.
