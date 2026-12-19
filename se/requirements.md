@@ -73,7 +73,7 @@ class: functional
 verify: T
 criteria: Each task's test set is reviewed by a session that authored neither tests nor implementation, on a model different from the implementer's; key and critical items use the strong tier; a review on the implementer's model is rejected.
 comply: full
-existing: no
+existing: yes
 
 se shall have the test set of each task judged by a review session that authored neither the tests nor the implementation, on a model different from the implementer's model.
 
