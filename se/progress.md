@@ -5,3 +5,4 @@
 - TSK-005 done: Review packets and owner sign-off at planned gates
 - TSK-006 done: Adapter tools for questions and review packets
 - TSK-007 done: Questions and elicitation through the command line
+- TSK-008 done: Gate review records from the Project Plan

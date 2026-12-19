@@ -11,13 +11,35 @@ pub fn check(root: &Path, gate: &str) -> Result<(), String> {
     let rows = plan.table("Gates").unwrap_or_default();
     let row = rows
         .iter()
-        .find(|r| r.first().is_some_and(|g| g == gate))
+        .find(|r| r.first().is_some_and(|g| g.eq_ignore_ascii_case(gate)))
         .ok_or_else(|| format!("gate {gate} is not named in the Project Plan"))?;
     let owner = row.get(1).is_some_and(|c| c.eq_ignore_ascii_case("yes"));
-    let rec = std::fs::read_to_string(root.join(REVIEW_DIR).join(format!("{gate}.md")))
-        .map_err(|_| format!("gate {gate} has no review record in {REVIEW_DIR}/{gate}.md"))?;
-    if owner && !rec.lines().any(|l| l.trim().eq_ignore_ascii_case("sign-off: owner")) {
-        return Err(format!("gate {gate} requires owner sign-off; none recorded"));
+    let prefix = format!("{}-", gate.to_lowercase());
+    let newest = std::fs::read_dir(root.join(REVIEW_DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            let n = name.strip_prefix(&prefix)?.strip_suffix(".md")?.parse::<u64>().ok()?;
+            Some((n, e.path()))
+        })
+        .max_by_key(|(n, _)| *n);
+    let Some((n, path)) = newest else {
+        return Err(format!("gate {gate} has no review record {REVIEW_DIR}/{prefix}<n>.md"));
+    };
+    let rec = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let want = format!("{gate} {n} signed by STK-001").to_lowercase();
+    if owner && !rec.lines().any(|l| signs(l, &want)) {
+        return Err(format!(
+            "gate {gate} requires owner sign-off; record {n} has no '{gate} {n} signed by STK-001' line"
+        ));
     }
     Ok(())
+}
+
+/// The line starts with the sign-off text and ends there or continues after a non-word character.
+fn signs(line: &str, want: &str) -> bool {
+    let line = line.trim().to_lowercase();
+    line.strip_prefix(want).is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '-'))
 }

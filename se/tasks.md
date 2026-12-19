@@ -46,7 +46,7 @@ The Router and Elicitation types in crates/se-core/src/question.rs live only in 
 ## TSK-008 Gate review records from the Project Plan
 see: STR-027, STR-028
 after: TSK-007
-status: blocked
+status: done
 owns: crates/se-core/src/review.rs, crates/se-core/src/plan.rs, crates/se-cli/src/main.rs, docs/protocol.md
 
 `se review check GATE` must work on se's own Project Plan: it reads the Gates table (Gate, Owner sign-off), finds the newest record se/reviews/<gate lower case>-<n>.md, fails when none exists, and where the table says yes fails unless the record has the line `<GATE> <n> signed by STK-001`. Tests run the se binary on fixture projects, and one runs it on this repository for the PDR gate.

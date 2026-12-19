@@ -94,7 +94,14 @@ pub fn commit(root: &Path, paths: &[PathBuf], msg: &str) -> Result<Option<String
     if paths.is_empty() {
         return Ok(None);
     }
-    let ps: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    let ps: Vec<String> = paths
+        .iter()
+        .filter(|p| root.join(p).exists() || is_tracked(root, p))
+        .map(|p| p.display().to_string())
+        .collect();
+    if ps.is_empty() {
+        return Ok(None);
+    }
     ok_stdout(git(root, &with_paths(&["add", "-A", "--"], &ps))?, "git add")?;
     if git(root, &with_paths(&["diff", "--cached", "--quiet", "--"], &ps))?.status.success() {
         return Ok(None);
