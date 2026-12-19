@@ -20,7 +20,7 @@ owns: crates/se-core/src/runner.rs, crates/se-core/src/change.rs
 ## TSK-004 Questions routed by involvement per node
 see: STR-032, STR-011, STR-012
 after: TSK-002
-status: todo
+status: done
 owns: crates/se-core/src/question.rs, crates/se-core/src/lib.rs, crates/se-core/src/runner.rs, crates/se-cli/src/main.rs, docs/protocol.md
 
 ## TSK-005 Review packets and owner sign-off at planned gates
