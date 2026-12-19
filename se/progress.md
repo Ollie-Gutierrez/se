@@ -7,3 +7,4 @@
 - TSK-007 done: Questions and elicitation through the command line
 - TSK-008 done: Gate review records from the Project Plan
 - TSK-009 done: Give each requirement its own named test
+- TSK-009 done: Give each requirement its own named test

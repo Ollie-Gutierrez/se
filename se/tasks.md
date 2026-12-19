@@ -62,7 +62,7 @@ The golden test is named test_SYR_017_golden_outputs_covering_SYR_008_009_012_01
 ## TSK-010 Name the tests that verify the interfaces
 see: IF-001, IF-002, IF-003, IF-004, IF-005, IF-006
 after: TSK-009
-status: todo
+status: doing
 owns: crates/se-cli/tests/**, crates/se-core/tests/**
 
 IF-001 to IF-006 are built and tested, but no test name carries their IDs, so the evidence is missing. For each interface add a test, named test_IF_00n_..., that checks the interface's own criteria through the se binary or the library API as the criteria say: a fake executor driving a task to done through step and report (IF-001), se/gate under SE_RESULTS (IF-002), evidence adapters with a fixture and a broken record (IF-003), a launch template filling from an action and running a session (IF-004), the corpus map lookup (IF-005), and the command line reaching core behaviour through the library API (IF-006). Reuse the existing helpers; do not delete or weaken a test.

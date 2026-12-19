@@ -199,6 +199,69 @@ fn test_SYR_019_honest_task_done_with_commits() {
 }
 
 #[test]
+fn test_IF_001_fake_executor_round_trips_step_and_report_to_done() {
+    // IF-001: docs/protocol.md played by a fake executor. While `se step`
+    // answers spawn, the executor does the role's work and reports back with
+    // `se report`; the loop ends when the task is done.
+    let root = project("if001");
+    let mut phases = vec![];
+    loop {
+        let a = step(&root, "TSK-001");
+        assert_eq!(a["schema"], 1, "every message carries the schema: {a}");
+        match a["action"].as_str().unwrap() {
+            "done" => break,
+            "spawn" => {
+                assert!(a["run_id"].as_str().unwrap().starts_with("TSK-001/"), "run_id names the task: {a}");
+                match a["role"].as_str().unwrap() {
+                    "test-engineer" => write(&root, "tests/test_STR_001_add.sh", ADD_TEST),
+                    "implementer" => write(&root, "src/add.sh", ADD_IMPL),
+                    role => panic!("unexpected role '{role}'"),
+                }
+                let r = report(&root, &a);
+                for k in ["task", "phase", "ok", "messages", "failures", "reason"] {
+                    assert!(r.get(k).is_some(), "the report carries {k}: {r}");
+                }
+                assert_eq!(r["task"], "TSK-001", "{r}");
+                assert_eq!(r["ok"], true, "{r}");
+                phases.push(r["phase"].as_str().unwrap().to_owned());
+            }
+            other => panic!("unexpected action '{other}': {a}"),
+        }
+    }
+    assert_eq!(phases, ["implementer", "done"], "writer -> implementer -> done");
+    assert!(read(&root, "se/tasks.md").contains("status: done"));
+}
+
+#[test]
+fn test_IF_002_gate_modes_run_under_se_results() {
+    // IF-002: the project's own gate. fast, test and full run the script under
+    // SE_RESULTS, one directory per mode, and exit 0 only while the checks pass.
+    let root = project("if002");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    write(&root, "src/add.sh", ADD_IMPL);
+    for mode in ["fast", "test", "full"] {
+        let (code, out) = se(&root, &["gate", mode]);
+        assert_eq!(code, 0, "{mode}: {out}");
+        assert!(out.contains(&format!("gate {mode}: exit 0")), "{out}");
+        assert!(root.join(format!("se/.results/{mode}/FINGERPRINT")).is_file(), "{mode} is stamped");
+    }
+    let junit = read(&root, "se/.results/test/junit.xml");
+    assert!(junit.contains("test_STR_001_add"), "the script writes its results under SE_RESULTS: {junit}");
+
+    write(&root, "lint.conf", "lenient\n");
+    assert_eq!(se(&root, &["gate", "fast"]).0, 1, "fast runs the lint check");
+    assert_eq!(se(&root, &["gate", "test"]).0, 0, "the test mode does not lint");
+    write(&root, "lint.conf", "strict\n");
+    write(&root, "tests/test_STR_001_broken.sh", "exit 1\n");
+    let (code, out) = se(&root, &["gate", "test"]);
+    assert_eq!(code, 1, "a failing test fails the test mode: {out}");
+    assert!(read(&root, "se/.results/test/junit.xml").contains("<failure/>"));
+    assert_eq!(se(&root, &["gate", "full"]).0, 1, "full runs every check");
+    let (code, out) = se(&root, &["gate", "nope"]);
+    assert_eq!(code, 2, "an unknown mode is a usage error: {out}");
+}
+
+#[test]
 fn test_SYR_002_writer_cannot_touch_checks() {
     let root = project("writer-tamper");
     let a = step(&root, "TSK-001");
@@ -370,6 +433,45 @@ echo "finished $role"
         "{out}"
     );
     assert!(read(&root, "se/tasks.md").contains("status: done"));
+}
+
+#[test]
+fn test_IF_004_template_fills_from_an_action_and_runs_the_session() {
+    // IF-004: a second harness. The launch template's placeholders are filled
+    // from the spawn action (run_id, the model of the action's tier, the
+    // action's tools), and the sessions it launches take the task to done.
+    let root = project("if004");
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+echo "filled: run_id=$SE_RUN_ID model=$SE_MODEL tools=$SE_TOOLS"
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
+  implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+esac
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/model\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\nSE_RUN_ID = \"{run_id}\"\nSE_MODEL = \"{model}\"\nSE_TOOLS = \"{tools}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(&root, &["run", "--task", "TSK-001", "--harness-file", "fake.toml"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("-> done"), "{out}");
+    assert!(read(&root, "se/tasks.md").contains("status: done"));
+    for (run, role) in [("001-test-engineer", "test-engineer"), ("002-implementer", "implementer")] {
+        let final_text = read(&root, &format!("se/.runs/TSK-001/{run}/final.txt"));
+        assert!(
+            final_text.contains(&format!("run_id=TSK-001/{run}")),
+            "the template is filled from the action ({role} session): {final_text}"
+        );
+        assert!(final_text.contains("model=fake/model"), "the action's tier picks the model: {final_text}");
+        assert!(final_text.contains("se_gate"), "the action's tools reach the harness: {final_text}");
+    }
 }
 
 #[test]
