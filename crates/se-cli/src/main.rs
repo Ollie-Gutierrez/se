@@ -459,12 +459,23 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             let a = edit::apply(&p, Edit::Add { prefix: "NEED".into(), node: "root".into(), changes: c });
             match a {
                 Ok(a) => {
-                    outln!("{} written to {} from {}", a.id, a.file.display(), found.id);
+                    if j {
+                        outln!(
+                            "{}",
+                            json!({"schema": 1, "ok": true, "id": a.id.raw, "file": a.file, "question": found.id})
+                        );
+                    } else {
+                        outln!("{} written to {} from {}", a.id, a.file.display(), found.id);
+                    }
                     Ok(0)
                 }
                 Err(edit::Error::Rejected(fs)) => {
-                    outln!("rejected, nothing written:");
-                    print_findings(&fs);
+                    if j {
+                        outln!("{}", json!({"schema": 1, "ok": false, "findings": fs}));
+                    } else {
+                        outln!("rejected, nothing written:");
+                        print_findings(&fs);
+                    }
                     Ok(EXIT_FAILED)
                 }
                 Err(e) => Err(e.into()),
@@ -474,7 +485,12 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             let nid = Id::parse(&id).ok_or_else(|| usage(format!("'{id}' is not an item ID")))?;
             let need =
                 p.get(&nid).filter(|i| i.id.prefix == "NEED").ok_or_else(|| usage(format!("{id} is not a need")))?;
-            outln!("Playback {}: {}", need.id, need.get("statement").unwrap_or(&need.body));
+            let statement = need.get("statement").unwrap_or(&need.body).to_owned();
+            if j {
+                outln!("{}", json!({"schema": 1, "ok": true, "id": need.id.raw, "statement": statement}));
+            } else {
+                outln!("Playback {}: {}", need.id, statement);
+            }
             let c = Changes { set: vec![("played-back".into(), "yes".into())], ..Changes::default() };
             edit::apply(&p, Edit::Update { id: nid, changes: c })?;
             Ok(0)
