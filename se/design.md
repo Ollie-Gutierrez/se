@@ -12,7 +12,7 @@ from: SYR-017, FN-019, FN-023, FN-035, FN-037, FN-038, FN-039, FN-040, FN-042
 derivation: The owner and executors reach the core through one command surface.
 owns: crates/se-cli/**
 
-The se binary: every command with plain text and JSON output, the headless executor and the launch templates.
+The se binary: every command with plain text and JSON output, the headless executor, and the filling of launch templates from an action (the templates are EL-004 data).
 
 ## EL-003 maki adapter
 from: SYR-015, FN-042

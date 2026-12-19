@@ -64,8 +64,14 @@ lists) reviewed and approved by the owner.
 M6 integration steps, in the same order: change control and baselines on the
 core library seam first, then the executor protocol additions (ask, review
 packets, per-node involvement), then the maki adapter tools that expose them.
-M6 verifies them with the command tests (IF-006) and the fake-executor and
-second-harness tests (IF-001).
+M6 steps and their verifiers:
+
+1. Change control and baselines on IF-006: the command tests, with a new test
+   per command added (baseline, diff, change checks).
+2. Executor protocol additions on IF-001 (ask, review packets, per-node
+   involvement): the fake-executor round trip and test_SYR_015_second_harness_runs_task.
+3. Maki adapter tools exposing them on IF-001 and IF-004: the Lua specs and
+   the end to end run.
 
 Interface freeze points: IF-001 freezes when the M6 protocol additions pass the
 fake-executor and second-harness tests; IF-004 freezes after the end to end run

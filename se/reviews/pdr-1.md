@@ -1,6 +1,6 @@
 # PDR 1 (root)
 
-Assessor: zai/glm-5.3, read-only.
+Assessor: read-only.
 
 # Preliminary Design Review: integration and verification planning in se/
 

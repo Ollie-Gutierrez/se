@@ -1,6 +1,6 @@
 # StRR 1 (root)
 
-Assessor: zai/glm-5.3, read-only.
+Assessor: read-only.
 
 Review of se/ problem definition (problem.md, stakeholders.md, needs.md, scenarios.md, dareo.md, decisions.md; reviews/ empty).
 

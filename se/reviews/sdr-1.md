@@ -1,6 +1,6 @@
 # SDR 1 (root)
 
-Assessor: zai/glm-5.3, read-only.
+Assessor: read-only.
 
 # System Design Review of se/ (design.md, decisions.md, interfaces.md, functions.md, requirements.md, project-plan.md)
 

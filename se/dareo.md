@@ -97,3 +97,15 @@ The repository runner that executes se gate and all checks on every external cha
 kind: enabling-system
 
 cargo-mutants, already in the flake, providing the mutation mode of the gate (STR-006). Owner: STK-001.
+
+## RSK-008 Executor protocol drifts during M6
+severity: medium
+mitigation: IF-001 freezes only after the M6 additions pass the fake-executor and second-harness tests (Project Plan, Integration); STR-024 controls maturity changes; consumers EL-002 and EL-003 change in the same order as the provider.
+
+IF-001 is provisional and extended in M6 (ask, review packets, per-node involvement) while EL-002 and EL-003 build against it.
+
+## RSK-009 End to end run depends on the model provider
+severity: low
+mitigation: The end to end run is the sole verifier of IF-001's maki leg and IF-004, so it runs on the owner's machine when DEP-002 is available (SCN-004); the headless second-harness test needs no provider and covers the rest of IF-001.
+
+A provider outage or usage limit blocks the only integration evidence for the maki leg.

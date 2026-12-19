@@ -380,3 +380,52 @@ fn test_SYR_001_allowed_write_answers() {
     assert!(out.contains("protected"), "{out}");
     assert_eq!(se(&root, &["allowed", "--run", run, "../escape"]).0, 1);
 }
+
+#[test]
+fn test_SYR_016_same_project_runs_under_two_tier_mappings() {
+    let mut models = vec![];
+    for mapping in ["medium=alpha/one", "medium=beta/two"] {
+        let root = project("tiers");
+        write(&root, "fake-agent.sh", "exit 0\n");
+        write(&root, "fake.toml", "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n");
+        let ok =
+            Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+        assert!(ok.success());
+        se(&root, &["run", "--task", "TSK-001", "--harness-file", "fake.toml", "--tier", mapping]);
+        let log = read(&root, "se/costs.jsonl");
+        let entry: Value = serde_json::from_str(log.lines().next().expect("a session ran")).unwrap();
+        models.push(entry["model"].as_str().unwrap().to_owned());
+        assert!(
+            !read(&root, "se/tasks.md").contains(mapping.split('=').nth(1).unwrap()),
+            "mapping leaked into the project"
+        );
+    }
+    assert_eq!(models, ["alpha/one", "beta/two"]);
+}
+
+#[test]
+fn test_SYR_016_work_products_name_no_model() {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if e.file_name() != ".results" {
+                    walk(&p, out);
+                }
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    let names = ["zai/", "anthropic/", "openai/", "google/", "glm-", "claude-", "gpt-", "gemini-"];
+    let mut files = vec![];
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../se"), &mut files);
+    let hits: Vec<String> = files
+        .iter()
+        .filter_map(|f| {
+            let text = std::fs::read_to_string(f).ok()?.to_lowercase();
+            names.iter().find(|n| text.contains(**n)).map(|n| format!("{}: {n}", f.display()))
+        })
+        .collect();
+    assert!(hits.is_empty(), "model names in work products: {hits:#?}");
+}

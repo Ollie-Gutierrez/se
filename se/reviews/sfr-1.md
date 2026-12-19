@@ -1,6 +1,6 @@
 # SFR 1 (root)
 
-Assessor: zai/glm-5.3, read-only.
+Assessor: read-only.
 
 # System Functional Review of se/ (needs.md, requirements.md, functions.md)
 
