@@ -33,8 +33,28 @@ pub struct Template {
     #[serde(default)]
     pub env: BTreeMap<String, String>,
     #[serde(default)]
-    pub tiers: BTreeMap<String, String>,
+    pub tiers: BTreeMap<String, Models>,
 }
+
+/// One model, or an ordered list of models, for a tier.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Models {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Models {
+    fn to_vec(&self) -> Vec<String> {
+        match self {
+            Models::One(m) => vec![m.clone()],
+            Models::Many(v) => v.clone(),
+        }
+    }
+}
+
+/// Tier name to its models, in preference order.
+pub type Tiers = BTreeMap<String, Vec<String>>;
 
 fn text() -> String {
     "text".into()
@@ -58,15 +78,15 @@ pub const PROJECT_TIERS: &str = ".se/tiers.toml";
 #[serde(deny_unknown_fields)]
 struct TierFile {
     #[serde(default)]
-    tiers: BTreeMap<String, String>,
+    tiers: BTreeMap<String, Models>,
 }
 
 /// Tier-to-model mappings from configuration outside the project's work products:
 /// `tiers.toml` in `global` first, then the project's untracked `.se/tiers.toml`
 /// over it. A tracked project file is refused, since it would put model names
 /// into the project.
-pub fn load_tiers(root: &Path, global: Option<&Path>) -> Result<BTreeMap<String, String>, String> {
-    let mut out = BTreeMap::new();
+pub fn load_tiers(root: &Path, global: Option<&Path>) -> Result<Tiers, String> {
+    let mut out = Tiers::new();
     let project = root.join(PROJECT_TIERS);
     if crate::git::is_tracked(root, Path::new(PROJECT_TIERS)) {
         return Err(format!(
@@ -76,7 +96,7 @@ pub fn load_tiers(root: &Path, global: Option<&Path>) -> Result<BTreeMap<String,
     for file in global.map(|g| g.join("tiers.toml")).into_iter().chain([project]) {
         let Ok(src) = std::fs::read_to_string(&file) else { continue };
         let f: TierFile = toml::from_str(&src).map_err(|e| format!("{}: {e}", file.display()))?;
-        out.extend(f.tiers);
+        out.extend(f.tiers.into_iter().map(|(k, v)| (k, v.to_vec())));
     }
     Ok(out)
 }
@@ -118,7 +138,7 @@ pub struct Options {
     pub max_sessions: u32,
     pub timeout: Duration,
     /// Extra tier mappings from the command line.
-    pub tiers: BTreeMap<String, String>,
+    pub tiers: Tiers,
 }
 
 fn fill(s: &str, vars: &BTreeMap<&str, String>) -> String {
@@ -139,16 +159,13 @@ fn harness_tools(t: &Template, root: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// An independent session must run on a model that no author session of its task used.
-/// Models come from the tier mapping, so se alone decides them; a clash or a missing
-/// mapping is a configuration error and is refused before the session starts.
-fn check_independent(root: &Path, action: &Value, model_of: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
-    if action["distinct_from"].is_null() {
-        return Ok(());
-    }
-    let task = action["task"].as_str().unwrap_or_default();
-    let tier = action["tier"].as_str().unwrap_or("medium");
-    let model = model_of(tier).ok_or_else(|| format!("tier '{tier}' has no model mapping; a reviewer needs one"))?;
+fn candidates(t: &Template, opts: &Options, tier: &str) -> Vec<String> {
+    opts.tiers.get(tier).cloned().or_else(|| t.tiers.get(tier).map(Models::to_vec)).unwrap_or_default()
+}
+
+/// Models used so far by the author sessions (every role but the assessor) of a task.
+fn author_models(root: &Path, task: &str) -> Result<Vec<String>, String> {
+    let mut used = vec![];
     for e in std::fs::read_dir(root.join(RUNS_DIR).join(task)).into_iter().flatten().flatten() {
         let Some(a) = std::fs::read_to_string(e.path().join("action.json"))
             .ok()
@@ -159,19 +176,34 @@ fn check_independent(root: &Path, action: &Value, model_of: &dyn Fn(&str) -> Opt
         if a["role"] == "assessor" {
             continue;
         }
-        let author_tier = a["tier"].as_str().unwrap_or("medium");
-        match model_of(author_tier) {
-            None => return Err(format!("tier '{author_tier}' has no model mapping; a reviewer needs one")),
-            Some(m) if m == model => {
+        match std::fs::read_to_string(e.path().join("model")).map(|m| m.trim().to_owned()) {
+            Ok(m) if !m.is_empty() => used.push(m),
+            _ => {
                 return Err(format!(
-                    "{task}: the reviewer's model is the same as the {} session's; map tiers '{tier}' and '{author_tier}' to different models",
+                    "{task}: a {} session ran with no model mapping, so a reviewer's independence cannot be shown; map its tier",
                     a["role"].as_str().unwrap_or("author")
                 ));
             }
-            Some(_) => {}
         }
     }
-    Ok(())
+    Ok(used)
+}
+
+/// The model for a session. A reviewer takes the first model of its tier that no author
+/// session of the task used; with none left, or no mapping, the session is refused.
+fn choose_model(root: &Path, action: &Value, cands: &[String]) -> Result<Option<String>, String> {
+    if action["distinct_from"].is_null() {
+        return Ok(cands.first().cloned());
+    }
+    let task = action["task"].as_str().unwrap_or_default();
+    let tier = action["tier"].as_str().unwrap_or("strong");
+    if cands.is_empty() {
+        return Err(format!("tier '{tier}' has no model mapping; a reviewer needs one"));
+    }
+    let used = author_models(root, task)?;
+    cands.iter().find(|m| !used.contains(m)).cloned().map(Some).ok_or_else(|| {
+        format!("{task}: every model in tier '{tier}' was used by an author session; add another model to the tier")
+    })
 }
 
 pub struct Session {
@@ -207,11 +239,11 @@ pub fn run_session(
         );
     }
     let tier = action["tier"].as_str().unwrap_or("medium");
-    let model = opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned();
+    let model = choose_model(root, action, &candidates(t, opts, tier))?;
+    std::fs::write(dir.join("model"), model.as_deref().unwrap_or_default()).map_err(|e| e.to_string())?;
     if model.is_none() {
         let _ = writeln!(log, "note: tier '{tier}' has no model mapping; the harness default model is used");
     }
-    check_independent(root, action, &|tier| opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned())?;
     let vars: BTreeMap<&str, String> = BTreeMap::from([
         ("run_id", run_id.to_owned()),
         ("prompt", read("prompt_path")?),
@@ -282,14 +314,16 @@ pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Re
             );
             return Ok(action);
         }
-        let model_of = |tier: &str| opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned();
         if action["escalated"] == true {
+            let task = action["task"].as_str().unwrap_or_default();
             let tier = action["tier"].as_str().unwrap_or("strong");
             let reviewer = action["reviewer_tier"].as_str().unwrap_or("strong");
-            if model_of(tier).is_some() && model_of(tier) == model_of(reviewer) {
-                let task = action["task"].as_str().unwrap_or_default();
+            let (mine, theirs) = (candidates(t, opts, tier), candidates(t, opts, reviewer));
+            let mut used = author_models(root, task).unwrap_or_default();
+            used.extend(mine.first().cloned());
+            if !mine.is_empty() && !theirs.is_empty() && theirs.iter().all(|m| used.contains(m)) {
                 let reason = format!(
-                    "escalating to tier '{tier}' would put the implementer on the reviewer's model; map tiers '{tier}' and '{reviewer}' to different models"
+                    "escalating to tier '{tier}' would leave the reviewer no model of its own; add a model to tier '{reviewer}' or map the tiers apart"
                 );
                 runner::block(root, task, &reason)?;
                 let _ = writeln!(log, "blocked: {reason}");

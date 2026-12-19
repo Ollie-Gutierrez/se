@@ -144,7 +144,7 @@ enum Command {
         /// Launch template file instead of a built-in
         #[arg(long)]
         harness_file: Option<PathBuf>,
-        /// Map a tier to a model for this run, e.g. strong=provider/model; overrides the config files
+        /// Map a tier to a model for this run, e.g. strong=provider/model; comma-separate models to list several; overrides the config files
         #[arg(long = "tier", value_name = "TIER=MODEL")]
         tiers: Vec<String>,
         #[arg(long, default_value_t = 20)]
@@ -277,7 +277,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
                 .map_err(usage)?;
             for t in &tiers {
                 let (a, b) = t.split_once('=').ok_or_else(|| usage(format!("--tier '{t}' must be TIER=MODEL")))?;
-                mapped.insert(a.to_owned(), b.to_owned());
+                mapped.insert(a.to_owned(), b.split(',').map(str::to_owned).collect());
             }
             let tiers = mapped;
             let opts = se_core::harness::Options {

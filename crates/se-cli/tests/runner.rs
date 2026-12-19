@@ -445,7 +445,7 @@ fn test_SYR_016_same_project_runs_under_two_tier_mappings() {
 fn test_STR_007_reviewer_on_the_implementers_model_is_refused() {
     let (root, code, out) = key_task("same-model", &["medium=m/a", "strong=m/a"]);
     assert_ne!(code, 0, "{out}");
-    assert!(out.contains("is the same as the implementer session"), "{out}");
+    assert!(out.contains("was used by an author session"), "{out}");
     assert!(!read(&root, "se/tasks.md").contains("TSK-002 Subtract\nsee: STR-002\nstatus: done"));
 }
 
@@ -525,8 +525,48 @@ esac
         &["run", "--task", "TSK-002", "--harness-file", "fake.toml", "--tier", "medium=m/a", "--tier", "strong=m/b"],
     );
     assert_ne!(code, 0, "{out}");
-    assert!(out.contains("would put the implementer on the reviewer's model"), "{out}");
+    assert!(out.contains("would leave the reviewer no model of its own"), "{out}");
     assert!(!read(&root, "se/tasks.md").contains("status: done\nowns: src/sub.sh"));
+}
+
+#[test]
+fn test_STR_007_escalation_proceeds_when_the_reviewer_tier_has_another_model() {
+    let root = project("escalate-list");
+    write(&root, "mutate.ok", "");
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+tried="$(dirname "$SE_ACTION")/../.tried"
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
+  implementer) if [ -e "$tried" ]; then printf 'echo $(($1 - $2))\n' > src/sub.sh; else touch "$tried"; printf 'echo 0\n' > src/sub.sh; fi ;;
+  assessor) echo "VERDICT: pass" ;;
+esac
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(
+        &root,
+        &[
+            "run",
+            "--task",
+            "TSK-002",
+            "--harness-file",
+            "fake.toml",
+            "--tier",
+            "medium=m/a",
+            "--tier",
+            "strong=m/b,m/c",
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
 }
 
 #[test]
@@ -536,6 +576,18 @@ fn test_STR_007_reviewer_on_a_different_model_passes() {
     assert_eq!(session_model(&root, "implementer"), "m/a");
     let ledger = read(&root, "se/reviews/ledger.jsonl");
     assert!(!ledger.contains("m/a") && !ledger.contains("m/b"), "model names stay out of work products");
+}
+
+#[test]
+fn test_STR_007_reviewer_takes_the_next_model_in_its_tier() {
+    let (root, code, out) = key_task("tier-list", &["medium=m/a", "strong=m/a,m/b"]);
+    assert_eq!(code, 0, "{out}");
+    let dir = root.join("se/.runs/TSK-002");
+    let model_of = |role: &str| {
+        let d = std::fs::read_dir(&dir).unwrap().flatten().find(|e| e.file_name().to_string_lossy().ends_with(role));
+        std::fs::read_to_string(d.unwrap().path().join("model")).unwrap()
+    };
+    assert_eq!((model_of("implementer").as_str(), model_of("assessor").as_str()), ("m/a", "m/b"));
 }
 
 #[test]

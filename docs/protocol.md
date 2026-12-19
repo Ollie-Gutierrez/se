@@ -27,7 +27,7 @@ loop:
 | `prompt_path` | System prompt for the role (file, relative to the project root) |
 | `brief_path` | The first user message: the compiled brief |
 | `brief_tokens` | Rough size of the brief |
-| `tier` | `fast`, `medium` or `strong`. `se run` maps tiers to models from, in increasing priority: the harness template's `[tiers]`, the global `$XDG_CONFIG_HOME/se/tiers.toml`, the project's untracked `.se/tiers.toml`, and `--tier TIER=MODEL`. The tier files hold a `[tiers]` table (`strong = "provider/model"`); se refuses a tracked `.se/tiers.toml`. |
+| `tier` | `fast`, `medium` or `strong`. `se run` maps tiers to models from, in increasing priority: the harness template's `[tiers]`, the global `$XDG_CONFIG_HOME/se/tiers.toml`, the project's untracked `.se/tiers.toml`, and `--tier TIER=MODEL`. The tier files hold a `[tiers]` table; a tier takes one model (`strong = "provider/model"`) or an ordered list (`strong = ["a/one", "b/two"]`, or `--tier strong=a/one,b/two`). A session uses the first model of its tier; a reviewer uses the first model that no author session of the task used. se refuses a tracked `.se/tiers.toml`. |
 | `escalated`, `reviewer_tier` | Whether an implementer session runs on the escalation tier, and the tier of the reviewer. `se run` blocks the task instead of escalating onto the reviewer's model. |
 | `distinct_from` | Role whose model this session must not use, or null. `se run` maps tiers to models itself and refuses a session whose model equals an author's, or whose tier has no mapping. Other executors must enforce the same rule. Keep the reviewer's tier on a different model from every tier an author can run on, including the escalation tier. |
 | `thinking` | Thinking level |
