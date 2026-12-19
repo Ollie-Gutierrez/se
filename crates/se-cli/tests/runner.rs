@@ -591,19 +591,30 @@ fn test_STR_007_reviewer_takes_the_next_model_in_its_tier() {
 }
 
 fn limited_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+    limited_task_with(
+        name,
+        tiers,
+        r#"printf '{"type":"result","is_error":true,"num_turns":0,"result":"rate limited"}\n'; exit 1"#,
+        None,
+    )
+}
+
+fn limited_task_with(name: &str, tiers: &[&str], bad: &str, timeout: Option<&str>) -> (PathBuf, i32, String) {
     let root = project(name);
     write(&root, "mutate.ok", "");
     write(
         &root,
         "fake-agent.sh",
-        r#"case "$1" in */limited) printf '{"type":"result","is_error":true,"num_turns":0,"result":"rate limited"}\n'; exit 1 ;; esac
+        &format!(
+            r#"case "$1" in */limited) {bad} ;; esac
 role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
   implementer) printf 'echo $(($1 - $2))\n' > src/sub.sh ;;
 esac
-printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n'
-"#,
+printf '{{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}}\n'
+"#
+        ),
     );
     write(
         &root,
@@ -613,11 +624,23 @@ printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
     let mut args = vec!["run", "--task", "TSK-002", "--harness-file", "fake.toml"];
+    if let Some(t) = timeout {
+        args.extend(["--timeout", t]);
+    }
     for t in tiers {
         args.extend(["--tier", t]);
     }
     let (code, out) = se(&root, &args);
     (root, code, out)
+}
+
+#[test]
+fn test_STR_034_provider_stall_falls_to_the_next_model() {
+    let bad = r#"printf '{"type":"system","subtype":"api_retry","error":"Server error (502)"}\n'; sleep 30; exit 1"#;
+    let (root, code, out) = limited_task_with("stalled", &["medium=m/limited,m/ok", "strong=s/a"], bad, Some("2"));
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("'m/limited' is unavailable"), "{out}");
+    assert!(read(&root, "se/tasks.md").contains("status: done"));
 }
 
 #[test]
@@ -667,6 +690,40 @@ esac
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("assessor session"), "{out}");
     assert!(read(&root, "se/reviews/ledger.jsonl").contains("TSK-001"));
+}
+
+#[test]
+fn test_STR_007_scope_all_reviews_a_task_whose_implementer_edited_tests() {
+    let root = project("review-tests");
+    let semp = read(&root, "se/project-plan.md");
+    write(&root, "se/project-plan.md", &format!("{semp}\n## Review scope\n\nall\n"));
+    let req = read(&root, "se/requirements.md").replacen("verify: T", "verify: T\nexisting: yes", 1);
+    write(&root, "se/requirements.md", &req);
+    let tasks = read(&root, "se/tasks.md").replacen("owns: src/add.sh", "owns: src/add.sh, tests/**", 1);
+    write(&root, "se/tasks.md", &tasks);
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+case $role in
+  implementer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh; printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+  assessor) echo "VERDICT: pass" ;;
+esac
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(
+        &root,
+        &["run", "--task", "TSK-001", "--harness-file", "fake.toml", "--tier", "medium=m/a", "--tier", "strong=m/b"],
+    );
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("assessor session"), "{out}");
 }
 
 #[test]
