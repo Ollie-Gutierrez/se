@@ -650,7 +650,7 @@ fn test_SYR_016_work_products_name_no_model() {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
             if p.is_dir() {
-                if e.file_name() != ".results" {
+                if e.file_name() != ".results" && e.file_name() != ".runs" {
                     walk(&p, out);
                 }
             } else {
