@@ -14,7 +14,7 @@
 |---|---|---|---|
 | test-engineer | medium | high | 6 |
 | implementer | medium | high | 8 |
-| assessor | strong | high | 1 |
+| assessor | strong | high | 4 |
 
 ## Environments
 
