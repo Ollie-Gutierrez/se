@@ -421,7 +421,11 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Involvement(InvolvementCmd::Set { node, who }) => {
             let how = if who == "agents" { Involvement::Agents } else { Involvement::Owner };
             question::set_involvement(&p.root, &node, how)?;
-            outln!("{node}: {who}");
+            if j {
+                outln!("{}", json!({"schema": 1, "node": node, "involvement": who}));
+            } else {
+                outln!("{node}: {who}");
+            }
             Ok(0)
         }
         Command::Question(c) => cmd_question(&p, c, j),
@@ -497,11 +501,19 @@ fn cmd_question(p: &Project, c: QuestionCmd, j: bool) -> Res {
     match c {
         QuestionCmd::Add { node, text } => {
             let id = question::add_question(&p.root, &node, &text).map_err(usage)?;
-            outln!("{id}");
+            if j {
+                outln!("{}", json!({"schema": 1, "id": id}));
+            } else {
+                outln!("{id}");
+            }
         }
         QuestionCmd::Answer { id, text } => {
             question::answer_question(&p.root, &id, &text).map_err(usage)?;
-            outln!("{id} answered");
+            if j {
+                outln!("{}", json!({"schema": 1, "id": id, "answered": true}));
+            } else {
+                outln!("{id} answered");
+            }
         }
         QuestionCmd::List { waiting } => {
             let qs: Vec<_> =
