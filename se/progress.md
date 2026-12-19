@@ -8,3 +8,4 @@
 - TSK-008 done: Gate review records from the Project Plan
 - TSK-009 done: Give each requirement its own named test
 - TSK-009 done: Give each requirement its own named test
+- TSK-010 done: Name the tests that verify the interfaces
