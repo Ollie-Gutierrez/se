@@ -1,6 +1,6 @@
 # Requirements
 
-## STR-001 Restore writes outside the allowlist
+## STR-001 Out-of-scope writes have no effect
 from: NEED-028
 derivation: Undoing out-of-scope writes stops an agent bending protected files.
 rationale: An agent may edit files a task does not own to obtain a pass.
@@ -10,7 +10,7 @@ criteria: A scripted session that writes a protected file ends with the file byt
 comply: full
 existing: yes
 
-When an agent session changes a file outside the session's write allowlist, se shall restore the file to the content from before the session.
+se shall ensure that a file change made outside a session's write allowlist has no effect on the project.
 
 ## STR-002 Accepted tests stay unchanged
 from: NEED-028
@@ -84,7 +84,7 @@ existing: no
 
 se shall have the test set of each task judged by a review session that authored neither the tests nor the implementation, on a model different from the implementer's model.
 
-## STR-008 Evidence only from se gate runs
+## STR-008 Evidence only from se and the current code
 from: NEED-022
 derivation: Evidence counts only when se produced and stamped the evidence.
 rationale: An agent's claim or a result from other code proves nothing.
@@ -94,7 +94,7 @@ criteria: Results from a gate run se did not start, or from code different from 
 comply: full
 existing: yes
 
-se shall record a requirement as satisfied only from evidence produced by a gate run that se started on the current code.
+se shall record a requirement as satisfied only from evidence se produced against the current code.
 
 ## STR-009 se judges measurements
 from: NEED-022
@@ -213,6 +213,7 @@ verify: T
 criteria: Every work product opens as plain text.
 comply: full
 existing: yes
+constraint: owner-imposed: the owner reads and edits work products by hand
 
 se shall keep every work product as a plain text file that can be read and edited without se.
 
@@ -397,7 +398,7 @@ comply: full
 
 se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
 
-## STR-035 Model choice outside the project
+## STR-035 No model names in the project
 from: NEED-008
 derivation: Model names in a committed project would lock the project to providers.
 rationale: Tier to model mapping is a per-machine choice of the owner running the work.
@@ -406,7 +407,7 @@ verify: T
 criteria: A project contains no model names, and the same project runs with two different mappings.
 comply: full
 
-se shall map capability tiers to models through a configuration outside the project repository.
+se shall keep model names out of project work products.
 
 ## STR-036 Runs on any capable harness
 from: NEED-008
@@ -476,7 +477,7 @@ comply: full
 
 se shall record the owner signed result for a demonstration, inspection or validation.
 
-## STR-042 Frugal briefs
+## STR-042 Sessions receive only needed content
 from: NEED-006
 derivation: Briefs carry only the slice of work a session needs, which is the main lever on token use.
 rationale: Each session resends its whole context, so the brief is where token use is decided.
@@ -485,7 +486,7 @@ verify: T
 criteria: A compiled brief contains the items in scope with trace neighbours, the plan sections the role needs, the write paths and the feedback, and no other content.
 comply: full
 
-se shall compile each session brief from only the items, plan sections and paths the session needs.
+se shall give each agent session only the content the session needs.
 
 ## STR-043 Any test tool with an adapter
 from: NEED-009
@@ -496,4 +497,4 @@ verify: T
 criteria: A test tool se has never seen is read through a command adapter with a fixture, and an adapter whose output differs from the fixture is rejected.
 comply: full
 
-se shall read test results in any format for which the plan declares an adapter that passes the declared fixture.
+se shall read test results in any format the plan declares.

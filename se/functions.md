@@ -31,14 +31,14 @@ out: pass or fail with reasons
 ## FN-005 Run project gate
 from: STR-008
 derivation: The gate is the only source of trusted results.
-description: Run the project gate script in the mode asked for and capture output and exit code.
+description: Run the project gate script in the mode asked for, capture output and exit code, and stamp the results with the code fingerprint.
 in: mode
 out: results, exit code, output
 
 ## FN-006 Collect evidence
-from: STR-036
+from: STR-008, STR-036, STR-043
 derivation: Evidence must arrive in one canonical form whatever the test tool.
-description: Run the declared adapters over result files and validate the records they produce.
+description: Run the declared adapters over result files, validate the records, and turn external formats into canonical records.
 in: result files, adapter declarations
 out: canonical evidence records
 
@@ -48,6 +48,7 @@ derivation: Evidence counts only against the code it was produced on.
 description: Fingerprint the code tree before and after a gate run and stamp the results.
 in: code tree, results
 out: stamped results
+retired: Merged into FN-005: stamping is part of running the gate.
 
 ## FN-008 Judge satisfaction
 from: STR-009, STR-017
@@ -62,6 +63,7 @@ derivation: Items are the plain text work products every other function reads an
 description: Read item files, split headings, attributes and bodies, and render them back in canonical form.
 in: item files
 out: items with spans
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-010 Check item structure
 from: STR-012, STR-015, STR-021
@@ -69,6 +71,7 @@ derivation: Structure checks are what make the records complete and traceable.
 description: Validate IDs, attributes, links, directions and required fields across the whole project.
 in: items
 out: findings with fixes
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-011 Lint statements
 from: STR-013, STR-014
@@ -76,6 +79,7 @@ derivation: Writing rules and solution terms keep statements precise and problem
 description: Match statement and criteria text against the enabled writing rules and solution term lists.
 in: items, word lists, solution terms
 out: findings with fixes
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-012 Evaluate predicates
 from: STR-009
@@ -83,6 +87,7 @@ derivation: se judges measurements instead of trusting test thresholds.
 description: Parse check predicates and evaluate them over recorded measurements with unit conversion.
 in: predicates, measurement records
 out: pass or fail with reasons
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-013 Run project gate
 from: STR-008
@@ -90,6 +95,7 @@ derivation: The gate is the only source of trusted results.
 description: Run the project gate script in the mode asked for and capture output and exit code.
 in: mode
 out: results, exit code, output
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-014 Collect evidence
 from: STR-036
@@ -105,6 +111,7 @@ derivation: Evidence counts only against the code it was produced on.
 description: Fingerprint the code tree before and after a gate run and stamp the results.
 in: code tree, results
 out: stamped results
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-016 Judge satisfaction
 from: STR-009, STR-017
@@ -112,6 +119,7 @@ derivation: Satisfaction is decided by se from fresh evidence.
 description: Build the verification matrix from evidence and predicates and give each requirement a status.
 in: items, evidence records
 out: status per requirement
+retired: Duplicate of the same function recorded when a rejected script was retried.
 
 ## FN-017 Record signed evidence
 from: STR-041
@@ -134,10 +142,10 @@ description: Compile the review brief, run the assessor session and record the v
 in: task, items, code
 out: verdict, ledger entry
 
-## FN-020 Ask questions
+## FN-020 Ask and route questions
 from: STR-032
 derivation: Questions are the only route to the owner.
-description: Record questions with their items and blocking state, and close them with answers.
+description: Record questions with their items and blocking state, route each by the involvement setting of its system, and close them with answers.
 in: question, items
 out: question records
 
@@ -147,6 +155,7 @@ derivation: Involvement is set per system of interest.
 description: Apply the involvement setting of a system to its questions and gates.
 in: question, involvement settings
 out: routed question
+retired: Merged into FN-020: routing is part of handling a question.
 
 ## FN-022 Assemble review packets
 from: STR-027
@@ -154,6 +163,7 @@ derivation: The owner judges from a digest, not from the whole record.
 description: Compile the digest, human questions, actions and computed results for a gate.
 in: gate, findings, questions
 out: review packet
+retired: Merged into FN-035: the packet is part of running a review.
 
 ## FN-023 Report status
 from: STR-017
@@ -162,10 +172,10 @@ description: Summarise counts, gaps, task states and check results per node.
 in: project state
 out: status report
 
-## FN-024 Trace links
+## FN-024 Query the trace graph
 from: STR-016, STR-021
 derivation: Traceability is the backbone of the record.
-description: Walk parent and child links and report the trace matrix and gaps.
+description: Walk parent and child links to answer trace, gap and impact questions.
 in: items
 out: trace matrix, gaps
 
@@ -175,6 +185,7 @@ derivation: A change needs its full reach before work proceeds.
 description: Collect derived items, citing records and code and test locations naming the changed items.
 in: changed items
 out: impact listing
+retired: Merged into FN-024: impact is a query over the trace graph.
 
 ## FN-026 Control changes
 from: STR-020, STR-023
@@ -242,7 +253,7 @@ out: process shape
 ## FN-035 Run reviews
 from: STR-027, STR-028
 derivation: Reviews at planned gates catch problems before work builds on them.
-description: Run the review protocol at a gate: computed checks, assessor session, owner sign-off.
+description: Run the review protocol at a gate: computed checks, assessor session, packet for the owner, sign-off.
 in: gate, plan
 out: review record, verdict
 
@@ -252,6 +263,7 @@ derivation: Neutrality comes from adapters, not from favoured tools.
 description: Turn external result formats into canonical records through declared adapters with fixtures.
 in: result file, adapter
 out: evidence records
+retired: Merged into FN-006: collecting evidence and adapting external results are one function.
 
 ## FN-037 Map tiers
 from: STR-035
@@ -273,3 +285,10 @@ derivation: Outside work earns the same trust as inside work.
 description: Run all checks and review over a change made outside se, with change records cited.
 in: external change, repository
 out: check results
+
+## FN-040 Compile briefs
+from: STR-007, STR-042
+derivation: Each session receives only the content the session needs.
+description: Assemble the prompt for a role from the items in scope, plan sections, paths and feedback.
+in: task, role, items
+out: brief, write allowlist
