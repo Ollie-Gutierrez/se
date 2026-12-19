@@ -70,3 +70,12 @@ Assessor: zai/glm-5.3, read-only.
 - Observation (positive): the other performance-shaped expectation is allocated — budgets roll up through NEED-019 → STR-025 → FN-032, whose derivation explicitly excludes tokens from budget quantities, consistent with NEED-006's rationale that usage limits pause work but do not shape the process.
 
 VERDICT: pass-with-actions
+
+## Critical actions closed
+
+- Q1: STR-049 change reopens dependent work derived from NEED-005; FN-028 re-pointed.
+- Q2: STR-010 allocated to FN-002 (check structure closes defects with named checks); STR-011 and STR-012 to new FN-044 Elicit needs; STR-026 to FN-002; STR-029 to new FN-045 Advance lifecycle stages.
+- Q6: SYR-003 aligned to STR-004 (each test fails); SYR-007 aligned to STR-014 (reject, not report).
+- Q8: NEED-006's comparison rule and decision discipline recorded as unallocated, carried by MOE-004 inspection.
+
+Non-critical actions open for the owner. Verdict stands: pass-with-actions.
