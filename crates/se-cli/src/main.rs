@@ -156,6 +156,9 @@ enum Command {
         #[arg(long, default_value_t = 1800)]
         timeout: u64,
     },
+    /// Review records at Project Plan gates
+    #[command(subcommand)]
+    Review(ReviewCmd),
     /// The compiled brief a role would get for a task
     Brief {
         task: String,
@@ -213,6 +216,12 @@ enum BaselineCmd {
     Report { from: String, to: String },
 }
 
+#[derive(Subcommand)]
+enum ReviewCmd {
+    /// Fail unless the gate has a review record (and owner sign-off where planned)
+    Check { gate: String },
+}
+
 type Res = Result<u8, Box<dyn std::error::Error>>;
 
 fn usage(msg: impl Into<String>) -> Box<dyn std::error::Error> {
@@ -252,9 +261,21 @@ fn locate(root: Option<PathBuf>) -> Result<PathBuf, Box<dyn std::error::Error>> 
 }
 
 fn run(cmd: Command, root: &Path, j: bool) -> Res {
+    if let Command::Review(ReviewCmd::Check { gate }) = &cmd {
+        return Ok(match se_core::review::check(root, gate) {
+            Ok(()) => {
+                outln!("{}", if j { json!({"schema": 1, "ok": true}).to_string() } else { format!("{gate}: ok") });
+                0
+            }
+            Err(msg) => {
+                outln!("{}", if j { json!({"schema": 1, "ok": false, "reason": msg}).to_string() } else { msg });
+                EXIT_FAILED
+            }
+        });
+    }
     let p = Project::load(root)?;
     match cmd {
-        Command::Ref { .. } => unreachable!("handled before loading a project"),
+        Command::Ref { .. } | Command::Review(_) => unreachable!("handled before loading a project"),
         Command::Check { strict } => cmd_check(&p, strict, j),
         Command::Status => cmd_status(&p, j),
         Command::Next { fresh } => cmd_next(&p, fresh, j),

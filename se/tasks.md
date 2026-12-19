@@ -26,7 +26,7 @@ owns: crates/se-core/src/question.rs, crates/se-core/src/lib.rs, crates/se-core/
 ## TSK-005 Review packets and owner sign-off at planned gates
 see: STR-027, STR-028
 after: TSK-004
-status: todo
+status: done
 owns: crates/se-core/src/review.rs, crates/se-core/src/lib.rs, crates/se-core/src/plan.rs, crates/se-core/src/runner.rs, crates/se-cli/src/main.rs, docs/protocol.md
 
 ## TSK-006 Adapter tools for questions and review packets

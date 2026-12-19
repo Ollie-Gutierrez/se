@@ -15,6 +15,7 @@ pub mod predicate;
 pub mod project;
 pub mod question;
 pub mod reference;
+pub mod review;
 pub mod runner;
 pub mod schema;
 pub mod status;

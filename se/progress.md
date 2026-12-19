@@ -2,3 +2,4 @@
 - TSK-002 done: Baselines and volatility between them
 - TSK-003 done: Locked tests change only with an approved record
 - TSK-004 done: Questions routed by involvement per node
+- TSK-005 done: Review packets and owner sign-off at planned gates
