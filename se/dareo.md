@@ -83,3 +83,13 @@ severity: low
 mitigation: Sessions run as harness processes in parallel; the core only schedules. Worktrees per overlapping task are git plumbing on the integration path.
 
 All deterministic work happens in one process, so a long gate run blocks the scheduler until the gate finishes.
+
+## DEP-006 Continuous integration
+kind: enabling-system
+
+The repository runner that executes se gate and all checks on every external change (STR-038, STR-040). Owner: STK-001.
+
+## DEP-007 Mutation tool
+kind: enabling-system
+
+cargo-mutants, already in the flake, providing the mutation mode of the gate (STR-006). Owner: STK-001.
