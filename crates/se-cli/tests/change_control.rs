@@ -81,7 +81,10 @@ fn test_STR_049_change_reopens_dependent_tasks() {
     let s = std::fs::read_to_string(&p).unwrap();
     std::fs::write(&p, format!("{s}\n## CHG-001 Reword export\nfrom: SYR-001\n")).unwrap();
     edit_requirement(&root);
-    let _ = se(&root, &["check"]);
+    let (_, before) = se(&root, &["check"]);
+    let tasks_before = std::fs::read_to_string(root.join("se/tasks.md")).unwrap();
+    assert!(tasks_before.contains("status: done"), "check must not edit tasks: {before}");
+    let _ = se(&root, &["reopen"]);
     let tasks = std::fs::read_to_string(root.join("se/tasks.md")).unwrap();
     let block = tasks.split("## TSK-002").next().unwrap();
     assert!(block.contains("status: todo"), "{tasks}");

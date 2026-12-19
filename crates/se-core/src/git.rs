@@ -129,14 +129,15 @@ pub fn files_at(root: &Path, rev: &str, dir: &str) -> Vec<PathBuf> {
     )
 }
 
-/// Latest baseline tag (`se/*`), only when git's top level is `root`.
+/// Newest baseline tag (`se/*`) by tag date, ties by name; only when git's top level is `root`.
 pub fn latest_baseline(root: &Path) -> Option<String> {
     let top = ok_stdout(git(root, &["rev-parse", "--show-toplevel"]).ok()?, "git rev-parse").ok()?;
     if std::fs::canonicalize(top).ok()? != std::fs::canonicalize(root).ok()? {
         return None;
     }
-    let tags = ok_stdout(git(root, &["tag", "--list", "se/*"]).ok()?, "git tag").ok()?;
-    tags.lines().map(str::trim).filter(|t| !t.is_empty()).max().map(str::to_owned)
+    let args = ["for-each-ref", "--sort=-refname", "--sort=-creatordate", "--format=%(refname:short)", "--count=1"];
+    let newest = ok_stdout(git(root, &[&args[..], &["refs/tags/se/"]].concat()).ok()?, "git for-each-ref").ok()?;
+    (!newest.is_empty()).then_some(newest)
 }
 
 /// Whether git tracks `path` (relative to `root`).

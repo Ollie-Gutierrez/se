@@ -78,6 +78,13 @@ fake-executor and second-harness tests; IF-004 freezes after the end to end run
 passes; IF-007 freezes at the owner's M7 approval. STR-024 controls changes
 from each freeze.
 
+## Review scope
+
+all
+
+Every task that wrote tests gets an independent review (STR-007), not only
+tasks with key requirements.
+
 ## Involvement
 
 Root node: standard. The owner answers elicitation, signs gates, decides customer

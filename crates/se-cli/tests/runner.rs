@@ -638,6 +638,38 @@ fn test_STR_034_all_models_limited_stops_without_blocking_the_task() {
 }
 
 #[test]
+fn test_STR_007_plan_scope_all_reviews_a_task_without_key_items() {
+    let root = project("review-all");
+    let semp = read(&root, "se/project-plan.md");
+    write(&root, "se/project-plan.md", &format!("{semp}\n## Review scope\n\nall\n"));
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
+  implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+  assessor) echo "VERDICT: pass" ;;
+esac
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let (code, out) = se(
+        &root,
+        &["run", "--task", "TSK-001", "--harness-file", "fake.toml", "--tier", "medium=m/a", "--tier", "strong=m/b"],
+    );
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("assessor session"), "{out}");
+    assert!(read(&root, "se/reviews/ledger.jsonl").contains("TSK-001"));
+}
+
+#[test]
 fn test_STR_007_reviewer_without_a_model_mapping_is_refused() {
     let (_, code, out) = key_task("unmapped", &[]);
     assert_ne!(code, 0, "{out}");

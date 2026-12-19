@@ -82,6 +82,8 @@ pub struct Config {
     pub test_paths: Vec<String>,
     pub toolchain_files: Vec<String>,
     pub roles: BTreeMap<Role, RoleCfg>,
+    /// `## Review scope` is `all`: every task that wrote tests gets an independent review, not only key items.
+    pub review_all: bool,
 }
 
 fn globs_in(semp: &Plan, section: &str) -> Option<Vec<String>> {
@@ -123,6 +125,9 @@ impl Config {
                 .unwrap_or_else(|| vec!["tests/**".into()]),
             toolchain_files: globs_in(semp, "Toolchain files").unwrap_or_default(),
             roles,
+            review_all: semp.section("Review scope").is_some_and(|b| {
+                b.lines().any(|l| l.trim().trim_start_matches(['-', '*']).trim().eq_ignore_ascii_case("all"))
+            }),
         }
     }
 
@@ -675,7 +680,9 @@ fn verify_implementer(
     }
     if fail.is_empty() {
         st.feedback.clear();
-        st.phase = if items.iter().any(is_key) { Phase::Review } else { Phase::Done };
+        let review_all = Plan::load(root).map(|pl| Config::from_plan(&pl).review_all).unwrap_or(false);
+        let review = items.iter().any(is_key) || (review_all && !st.locked.is_empty());
+        st.phase = if review { Phase::Review } else { Phase::Done };
         if st.phase == Phase::Review && ledger_has(root, &review_key(root, t, items)?) {
             msgs.push("unchanged since a passed review; review skipped".into());
             st.phase = Phase::Done;

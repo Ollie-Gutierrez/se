@@ -159,6 +159,8 @@ enum Command {
     /// Review records at Project Plan gates
     #[command(subcommand)]
     Review(ReviewCmd),
+    /// Set to todo each task that delivers a baselined item changed since the baseline
+    Reopen,
     /// The compiled brief a role would get for a task
     Brief {
         task: String,
@@ -357,6 +359,17 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
         Command::Item(c) => cmd_item(&p, c, j),
         Command::Baseline(BaselineCmd::Report { from, to }) => cmd_baseline(&p, &from, &to, j),
+        Command::Reopen => {
+            let ids = se_core::change::reopen(&p)?;
+            if j {
+                outln!("{}", json!({"schema": 1, "reopened": ids.iter().map(|i| i.raw.clone()).collect::<Vec<_>>()}));
+            } else {
+                for i in &ids {
+                    outln!("reopened {i}");
+                }
+            }
+            Ok(0)
+        }
         Command::Gate { mode } => cmd_gate(&p, &mode, j),
         Command::Evidence { check } => cmd_evidence(&p, check, j),
         Command::Sign { id, result, method, notes, by } => cmd_sign(&p, &id, &result, &method, notes, by, j),
@@ -514,7 +527,6 @@ fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
     let mut fs = check::check(p, strict);
     fs.extend(se_core::change::check(p));
     fs.extend(se_core::baseline::check(p));
-    se_core::change::reopen(p)?;
     let count = |s| fs.iter().filter(|f| f.severity == s).count();
     let (e, g, w) = (count(Severity::Error), count(Severity::Gap), count(Severity::Warning));
     let ok = e == 0 && (!strict || g == 0);

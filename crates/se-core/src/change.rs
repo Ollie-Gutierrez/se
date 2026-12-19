@@ -2,21 +2,16 @@
 //! baseline tag (`se/*`) need a new or changed CHG or DEF citing them.
 
 use crate::check::{Finding, Severity};
+use crate::git;
 use crate::item::{File, Id, Item, render_item};
 use crate::project::Project;
 use crate::schema::{self, Domain};
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
-
-fn git_out(root: &Path, args: &[&str]) -> Option<String> {
-    let o = Command::new("git").args(args).current_dir(root).output().ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-}
 
 /// Rendered text of each item in the baseline version of `file`.
 fn baseline_items(root: &Path, tag: &str, file: &Path) -> Option<HashMap<Id, String>> {
-    let src = git_out(root, &["show", &format!("{tag}:{}", file.display())])?;
+    let src = git::show(root, tag, file)?;
     let (f, _) = File::parse(file.to_path_buf(), &src);
     Some(f.items().map(|i| (i.id.clone(), render_item(i))).collect())
 }
@@ -28,16 +23,10 @@ fn is_record(i: &Item) -> bool {
 /// Baselined items whose content differs from the baseline, with whether a
 /// new or changed record cites them.
 fn changed(p: &Project) -> Vec<(&Item, bool)> {
-    // Only a repository rooted at the project holds its baselines.
-    let top = git_out(&p.root, &["rev-parse", "--show-toplevel"]).and_then(|t| std::fs::canonicalize(t.trim()).ok());
-    if top.is_none() || top != std::fs::canonicalize(&p.root).ok() {
-        return Vec::new();
-    }
-    let Some(tags) = git_out(&p.root, &["tag", "--list", "se/*"]) else { return Vec::new() };
-    let Some(tag) = tags.lines().map(str::trim).filter(|t| !t.is_empty()).max() else { return Vec::new() };
+    let Some(tag) = git::latest_baseline(&p.root) else { return Vec::new() };
     let mut base: HashMap<&Path, Option<HashMap<Id, String>>> = HashMap::new();
     for f in &p.files {
-        base.insert(&f.path, baseline_items(&p.root, tag, &f.path));
+        base.insert(&f.path, baseline_items(&p.root, &tag, &f.path));
     }
     let was = |i: &Item| base.get(i.file.as_path()).and_then(|m| m.as_ref()).and_then(|m| m.get(&i.id));
     let records: Vec<&Item> =

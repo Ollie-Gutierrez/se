@@ -19,3 +19,21 @@ systemic: no
 enforced: crates/se-cli/tests/evidence.rs
 
 Satisfaction rolls up through the trace chain: a parent without its own verification method takes the worst status of its derived requirements, so verification closes upward. Check: test_SYR_010_status_rolls_up.
+
+## CHG-001 Reopening moves out of the check
+from: STR-049
+approved: yes: the owner asked for se check to stay read-only
+
+Check: test_STR_049_change_reopens_dependent_tasks. Reopening dependent tasks is the explicit command `se reopen`, no longer a side effect of `se check`. Authorises the edit to crates/se-cli/tests/change_control.rs.
+
+## CHG-002 EL-002 stops claiming the launch templates
+from: EL-002
+approved: yes: the owner accepted the PDR 1 non-critical action
+
+EL-002 fills launch templates from an action; the templates are EL-004 data (IF-004).
+
+## CHG-003 STR-007 existing flag
+from: STR-007
+approved: yes: the owner asked that the claim match the build
+
+STR-007 is existing only where the Project Plan sets the review scope to all; the runner reviews every task that wrote tests under that setting.
