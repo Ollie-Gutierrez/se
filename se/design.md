@@ -37,3 +37,53 @@ verify: I
 criteria: No model or provider client appears in crates/se-core.
 
 se-core shall make no model calls.
+
+## DR-002 Git behind one module
+from: SYR-001, DEC-004
+derivation: Snapshots, restore, baselines and fingerprints all rely on git.
+rationale: One seam to test and to swap.
+class: constraint
+verify: I
+criteria: No module other than the se-core git module runs git.
+
+se-core shall reach version control only through the git module.
+
+## DR-003 Every command speaks JSON
+from: SYR-017
+derivation: Executors and continuous integration read the same commands the owner does.
+rationale: One output contract for humans and machines.
+class: constraint
+verify: T
+criteria: Every command emits schema-versioned JSON with the json flag.
+
+Every se command shall emit schema-versioned JSON.
+
+## DR-004 Allowlist computed by the core
+from: SYR-001
+derivation: The adapter enforces what the core computes.
+rationale: Enforcement duplicated in Lua would drift from the checks.
+class: constraint
+verify: T
+criteria: The adapter asks the core whether a path is writable and changes no rule itself.
+
+se shall compute every write allowlist in the core.
+
+## DR-005 Knowledge holds no corpus content
+from: DEC-003
+derivation: The corpus is local and per-project; knowledge is public.
+rationale: No company or corpus text may ship in se.
+class: constraint
+verify: I
+criteria: No file under knowledge quotes or derives wording from the local corpus.
+
+Knowledge files shall stay free of corpus content.
+
+## DR-006 Leaf criteria overridden for the core
+from: DEC-004
+derivation: The core element holds more requirements than the default leaf limit.
+rationale: The requirement set is cohesive, one codebase and one brief; splitting adds ceremony without isolation.
+class: constraint
+verify: I
+criteria: The Project Plan records the override and its reason, and the element splits when the brief passes 20000 tokens.
+
+The core element shall stay one leaf under an overridden leaf criterion.
