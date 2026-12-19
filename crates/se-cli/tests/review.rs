@@ -23,6 +23,10 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
 
 const PLAN: &str = "# SEMP\n\n## Gates\n\n| Gate | Owner sign-off |\n|---|---|\n| SRR | no |\n| PDR | yes |\n";
 
+fn write(r: &Path, name: &str, body: &str) {
+    std::fs::write(r.join("se/reviews").join(name), body).unwrap();
+}
+
 #[test]
 fn test_STR_027_gate_without_review_record_fails() {
     let r = root("027a", PLAN);
@@ -34,7 +38,7 @@ fn test_STR_027_gate_without_review_record_fails() {
 #[test]
 fn test_STR_027_gate_with_review_record_passes() {
     let r = root("027b", PLAN);
-    std::fs::write(r.join("se/reviews/SRR.md"), "# Review SRR\n\nreviewer: independent\nresult: pass\n").unwrap();
+    write(&r, "srr-1.md", "# Review SRR 1\n");
     let (code, out) = se(&r, &["review", "check", "SRR"]);
     assert_eq!(code, 0, "{out}");
 }
@@ -50,20 +54,32 @@ fn test_STR_027_unplanned_gate_name_rejected() {
 #[test]
 fn test_STR_028_owner_gate_without_signoff_fails() {
     let r = root("028a", PLAN);
-    std::fs::write(r.join("se/reviews/PDR.md"), "# Review PDR\n\nreviewer: independent\nresult: pass\n").unwrap();
+    write(&r, "pdr-1.md", "# Review PDR 1\n");
     let (code, out) = se(&r, &["review", "check", "PDR"]);
     assert_ne!(code, 0, "{out}");
-    assert!(out.contains("PDR") && out.to_lowercase().contains("sign-off"), "{out}");
+    assert!(out.contains("PDR") && out.to_lowercase().contains("sign"), "{out}");
 }
 
 #[test]
 fn test_STR_028_owner_gate_with_signoff_passes() {
     let r = root("028b", PLAN);
-    std::fs::write(
-        r.join("se/reviews/PDR.md"),
-        "# Review PDR\n\nreviewer: independent\nresult: pass\nsign-off: owner\n",
-    )
-    .unwrap();
+    write(&r, "pdr-1.md", "# Review PDR 1\n\nPDR 1 signed by STK-001\n");
     let (code, out) = se(&r, &["review", "check", "PDR"]);
+    assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn test_STR_028_newest_record_must_be_signed() {
+    let r = root("028c", PLAN);
+    write(&r, "pdr-1.md", "PDR 1 signed by STK-001\n");
+    write(&r, "pdr-2.md", "# Review PDR 2\n");
+    let (code, out) = se(&r, &["review", "check", "PDR"]);
+    assert_ne!(code, 0, "{out}");
+}
+
+#[test]
+fn test_STR_028_repository_pdr_gate() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (code, out) = se(&repo, &["review", "check", "PDR"]);
     assert_eq!(code, 0, "{out}");
 }
