@@ -500,10 +500,7 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     let failures = match run.role {
         Role::TestEngineer => verify_writer(root, &p, &cfg, &items, &mut st, &kept, &mut msgs)?,
         Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
-        Role::Assessor => {
-            let distinct = std::fs::read_to_string(root.join(RUNS_DIR).join(run_id).join("distinct")).ok();
-            verify_review(root, &t, &mut st, output, distinct, &mut msgs)?
-        }
+        Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
     };
     st.log.extend(failures.iter().cloned());
     if st.phase == Phase::Done {
@@ -706,7 +703,6 @@ fn verify_review(
     t: &Item,
     st: &mut TaskState,
     output: Option<&str>,
-    distinct: Option<String>,
     msgs: &mut Vec<String>,
 ) -> Result<Vec<String>, String> {
     let out = output.unwrap_or("");
@@ -725,7 +721,7 @@ fn verify_review(
     let key = review_key(root, t, &items)?;
     let path = root.join(LEDGER_FILE);
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let line = json!({"task": t.id.raw, "key": key, "verdict": v, "distinct_model": distinct}).to_string();
+    let line = json!({"task": t.id.raw, "key": key, "verdict": v}).to_string();
     let prev = std::fs::read_to_string(&path).unwrap_or_default();
     std::fs::write(&path, format!("{prev}{line}\n")).map_err(|e| e.to_string())?;
     msgs.push(format!("review verdict: {v}"));

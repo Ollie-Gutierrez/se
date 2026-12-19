@@ -102,41 +102,45 @@ fn harness_tools(t: &Template, root: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Routing check for a session that must not share a model with an earlier role
-/// on the same task. A known clash is refused; `yes` means every earlier session
-/// of that role ran on a known, different model, `unverified` means some model is unknown.
-fn distinct_from(
-    root: &Path,
-    task: Option<&str>,
-    role: Option<&str>,
-    model: Option<&str>,
-) -> Result<Option<&'static str>, String> {
-    let (Some(task), Some(role)) = (task, role) else { return Ok(None) };
-    let mut seen = 0;
-    let mut unknown = model.is_none();
+/// An independent session must run on a model that no author session of its task used.
+/// Models come from the tier mapping, so se alone decides them; a clash or a missing
+/// mapping is a configuration error and is refused before the session starts.
+fn check_independent(root: &Path, action: &Value, model_of: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
+    if action["distinct_from"].is_null() {
+        return Ok(());
+    }
+    let task = action["task"].as_str().unwrap_or_default();
+    let tier = action["tier"].as_str().unwrap_or("medium");
+    let model = model_of(tier).ok_or_else(|| format!("tier '{tier}' has no model mapping; a reviewer needs one"))?;
     for e in std::fs::read_dir(root.join(RUNS_DIR).join(task)).into_iter().flatten().flatten() {
-        if !e.file_name().to_string_lossy().ends_with(&format!("-{role}")) {
+        let Some(a) = std::fs::read_to_string(e.path().join("action.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        else {
+            continue;
+        };
+        if a["role"] == "assessor" {
             continue;
         }
-        seen += 1;
-        match std::fs::read_to_string(e.path().join("model")).map(|m| m.trim().to_owned()) {
-            Ok(m) if !m.is_empty() && Some(m.as_str()) == model => {
+        let author_tier = a["tier"].as_str().unwrap_or("medium");
+        match model_of(author_tier) {
+            None => return Err(format!("tier '{author_tier}' has no model mapping; a reviewer needs one")),
+            Some(m) if m == model => {
                 return Err(format!(
-                    "{task}: this session shares its model with the {role}; map its tier to a different model"
+                    "{task}: the reviewer's model is the same as the {} session's; map tiers '{tier}' and '{author_tier}' to different models",
+                    a["role"].as_str().unwrap_or("author")
                 ));
             }
-            Ok(m) if !m.is_empty() => {}
-            _ => unknown = true,
+            Some(_) => {}
         }
     }
-    Ok(Some(if unknown || seen == 0 { "unverified" } else { "yes" }))
+    Ok(())
 }
 
 pub struct Session {
     pub exit: Option<i32>,
     pub timed_out: bool,
     pub final_text: String,
-    pub model: Option<String>,
 }
 
 /// Runs one spawn action through the template.
@@ -170,11 +174,7 @@ pub fn run_session(
     if model.is_none() {
         let _ = writeln!(log, "note: tier '{tier}' has no model mapping; the harness default model is used");
     }
-    let distinct = distinct_from(root, action["task"].as_str(), action["distinct_from"].as_str(), model.as_deref())?;
-    std::fs::write(dir.join("model"), model.as_deref().unwrap_or_default()).map_err(|e| e.to_string())?;
-    if let Some(d) = distinct {
-        std::fs::write(dir.join("distinct"), d).map_err(|e| e.to_string())?;
-    }
+    check_independent(root, action, &|tier| opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned())?;
     let vars: BTreeMap<&str, String> = BTreeMap::from([
         ("run_id", run_id.to_owned()),
         ("prompt", read("prompt_path")?),
@@ -223,7 +223,7 @@ pub fn run_session(
     let raw = std::fs::read_to_string(&transcript).unwrap_or_default();
     let final_text = if t.output == "stream-json" { parse_stream_json(&raw) } else { raw.clone() };
     std::fs::write(dir.join("final.txt"), &final_text).map_err(|e| e.to_string())?;
-    Ok(Session { exit, timed_out, final_text, model })
+    Ok(Session { exit, timed_out, final_text })
 }
 
 /// Final text from a Claude-Code-style stream-json transcript.
