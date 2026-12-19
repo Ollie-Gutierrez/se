@@ -2,7 +2,7 @@
 
 ## TSK-001 Change control on baselined items
 see: STR-019, STR-049
-status: todo
+status: done
 owns: crates/se-core/src/change.rs, crates/se-core/src/lib.rs, crates/se-core/src/check.rs, crates/se-core/src/runner.rs, crates/se-cli/src/main.rs
 
 ## TSK-002 Baselines and volatility between them

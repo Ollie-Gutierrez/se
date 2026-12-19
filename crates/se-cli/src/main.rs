@@ -473,7 +473,9 @@ fn print_findings(fs: &[Finding]) {
 }
 
 fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
-    let fs = check::check(p, strict);
+    let mut fs = check::check(p, strict);
+    fs.extend(se_core::change::check(p));
+    se_core::change::reopen(p)?;
     let count = |s| fs.iter().filter(|f| f.severity == s).count();
     let (e, g, w) = (count(Severity::Error), count(Severity::Gap), count(Severity::Warning));
     let ok = e == 0 && (!strict || g == 0);
