@@ -590,6 +590,53 @@ fn test_STR_007_reviewer_takes_the_next_model_in_its_tier() {
     assert_eq!((model_of("implementer").as_str(), model_of("assessor").as_str()), ("m/a", "m/b"));
 }
 
+fn limited_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+    let root = project(name);
+    write(&root, "mutate.ok", "");
+    write(
+        &root,
+        "fake-agent.sh",
+        r#"case "$1" in */limited) printf '{"type":"result","is_error":true,"num_turns":0,"result":"rate limited"}\n'; exit 1 ;; esac
+role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
+  implementer) printf 'echo $(($1 - $2))\n' > src/sub.sh ;;
+esac
+printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n'
+"#,
+    );
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let mut args = vec!["run", "--task", "TSK-002", "--harness-file", "fake.toml"];
+    for t in tiers {
+        args.extend(["--tier", t]);
+    }
+    let (code, out) = se(&root, &args);
+    (root, code, out)
+}
+
+#[test]
+fn test_STR_034_rate_limited_model_falls_to_the_next_in_the_tier() {
+    let (root, code, out) = limited_task("limited-next", &["medium=m/limited,m/ok", "strong=s/a"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("'m/limited' is unavailable"), "{out}");
+    assert!(read(&root, "se/tasks.md").contains("status: done"));
+}
+
+#[test]
+fn test_STR_034_all_models_limited_stops_without_blocking_the_task() {
+    let (root, code, out) = limited_task("limited-all", &["medium=m/limited", "strong=s/a"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("every model in tier 'medium' is unavailable"), "{out}");
+    let tasks = read(&root, "se/tasks.md");
+    assert!(!tasks.contains("status: blocked"), "{tasks}");
+}
+
 #[test]
 fn test_STR_007_reviewer_without_a_model_mapping_is_refused() {
     let (_, code, out) = key_task("unmapped", &[]);

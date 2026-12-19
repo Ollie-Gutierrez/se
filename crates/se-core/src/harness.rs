@@ -210,6 +210,8 @@ pub struct Session {
     pub exit: Option<i32>,
     pub timed_out: bool,
     pub final_text: String,
+    /// The harness could not start the session (rate or usage limit): no turn ran.
+    pub unavailable: bool,
 }
 
 /// Runs one spawn action through the template.
@@ -218,6 +220,7 @@ pub fn run_session(
     t: &Template,
     action: &Value,
     opts: &Options,
+    skip: &[String],
     log: &mut dyn Write,
 ) -> Result<Session, String> {
     let run_id = action["run_id"].as_str().ok_or("spawn without run_id")?;
@@ -239,7 +242,12 @@ pub fn run_session(
         );
     }
     let tier = action["tier"].as_str().unwrap_or("medium");
-    let model = choose_model(root, action, &candidates(t, opts, tier))?;
+    let all = candidates(t, opts, tier);
+    let cands: Vec<String> = all.iter().filter(|m| !skip.contains(m)).cloned().collect();
+    if cands.is_empty() && !all.is_empty() {
+        return Err(format!("every model in tier '{tier}' is unavailable right now; run again later to resume"));
+    }
+    let model = choose_model(root, action, &cands)?;
     std::fs::write(dir.join("model"), model.as_deref().unwrap_or_default()).map_err(|e| e.to_string())?;
     if model.is_none() {
         let _ = writeln!(log, "note: tier '{tier}' has no model mapping; the harness default model is used");
@@ -292,7 +300,17 @@ pub fn run_session(
     let raw = std::fs::read_to_string(&transcript).unwrap_or_default();
     let final_text = if t.output == "stream-json" { parse_stream_json(&raw) } else { raw.clone() };
     std::fs::write(dir.join("final.txt"), &final_text).map_err(|e| e.to_string())?;
-    Ok(Session { exit, timed_out, final_text })
+    let unavailable = t.output == "stream-json" && refused_to_start(&raw);
+    Ok(Session { exit, timed_out, final_text, unavailable })
+}
+
+/// A stream-json transcript whose result is an error with no turn run: the provider refused
+/// the session (rate or usage limit), which says nothing about the work.
+fn refused_to_start(raw: &str) -> bool {
+    raw.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .rfind(|v| v["type"] == "result")
+        .is_some_and(|r| r["is_error"] == true && r["num_turns"] == 0)
 }
 
 /// Final text from a Claude-Code-style stream-json transcript.
@@ -303,6 +321,7 @@ pub fn parse_stream_json(raw: &str) -> String {
 
 /// The step/report loop. Returns the last action (`done`, `blocked` or `wait`).
 pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Result<Value, String> {
+    let mut skip: Vec<String> = vec![];
     for _ in 0..opts.max_sessions {
         let action = runner::step(root, opts.task.as_ref(), false)?;
         if action["action"] != "spawn" {
@@ -332,7 +351,19 @@ pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Re
         }
         let run_id = action["run_id"].as_str().unwrap_or_default().to_owned();
         let _ = writeln!(log, "{run_id}: {} session (tier {})", action["role"].as_str().unwrap_or("?"), action["tier"]);
-        let s = run_session(root, t, &action, opts, log)?;
+        let s = loop {
+            let s = run_session(root, t, &action, opts, &skip, log)?;
+            if !s.unavailable {
+                break s;
+            }
+            let dir = root.join(RUNS_DIR).join(&run_id);
+            let model = std::fs::read_to_string(dir.join("model")).unwrap_or_default().trim().to_owned();
+            let _ = writeln!(
+                log,
+                "{run_id}: model '{model}' is unavailable (rate limited); trying the next model in the tier"
+            );
+            skip.push(model);
+        };
         if s.timed_out {
             let _ = writeln!(log, "{run_id}: session timed out after {} s", opts.timeout.as_secs());
         }
