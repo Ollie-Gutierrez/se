@@ -78,6 +78,18 @@ fake-executor and second-harness tests; IF-004 freezes after the end to end run
 passes; IF-007 freezes at the owner's M7 approval. STR-024 controls changes
 from each freeze.
 
+## Gates
+
+| Gate | Owner sign-off |
+|---|---|
+| StRR | yes |
+| SFR | yes |
+| SDR | yes |
+| PDR | yes |
+
+A gate's review record is `se/reviews/<gate in lower case>-<n>.md`; an owner
+sign-off is a line `<GATE> <n> signed by STK-001`.
+
 ## Review scope
 
 all
