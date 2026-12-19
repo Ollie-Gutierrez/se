@@ -15,5 +15,6 @@ cause: se vcrm judges each item with verify in isolation, so a stakeholder requi
 origin-stage: requirements
 severity: medium
 systemic: no
+enforced: crates/se-cli/tests/evidence.rs
 
-Verification status should close upward through the trace chain once derived requirements are satisfied.
+Satisfaction rolls up through the trace chain: a parent without its own verification method takes the worst status of its derived requirements, so verification closes upward. Check: test_SYR_010_status_rolls_up.

@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     #[allow(non_snake_case)]
-fn test_SYR_020_junit_verdicts_by_id() {
+    fn test_SYR_020_junit_verdicts_by_id() {
         let rs = junit(XML, "r.xml").unwrap();
         let got: Vec<(&str, Option<Verdict>)> = rs.iter().map(|r| (r.item.as_str(), r.result)).collect();
         assert_eq!(

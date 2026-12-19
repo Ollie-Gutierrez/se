@@ -182,3 +182,66 @@ fn test_SYR_021_unstamped_gate() {
     assert!(out.contains("not stamped"), "{out}");
     assert!(!root.join("se/.results/full/FINGERPRINT").exists());
 }
+
+#[test]
+fn test_SYR_010_status_rolls_up() {
+    let root = std::env::temp_dir().join(format!("se-rollup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for d in ["se", "src"] {
+        std::fs::create_dir_all(root.join(d)).unwrap();
+    }
+    let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
+    w("se/semp.md", "# SEMP\n");
+    w("se/stakeholders.md", "# Stakeholders\n\n## STK-001 Owner\ninterest: high\ninfluence: high\n");
+    w(
+        "se/needs.md",
+        "# Needs\n\n## NEED-001 Sum\nsource: STK-001\nrationale: r\npriority: must\nvalidate: v\ngroup: function\n\nThe stakeholders need the system to add.\n",
+    );
+    w(
+        "se/requirements.md",
+        "# Requirements\n\n## STR-001 Add\nfrom: NEED-001\nderivation: d\nrationale: r\nclass: functional\ncomply: full\n\nThe system shall add.\n\n## SYR-001 Add two integers\nfrom: STR-001\nderivation: d\nrationale: r\nclass: functional\nverify: T\ncriteria: Adding 2 and 3 prints 5.\n\nThe calculator shall print the sum of two integers.\n",
+    );
+    w(
+        "se/gate",
+        "#!/bin/sh\ncase $1 in fast) ;; test|full) printf '<testsuite><testcase name=\"test_SYR_001_adds\"/></testsuite>' > \"$SE_RESULTS/j.xml\" ;; *) exit 3 ;; esac\n",
+    );
+    w("src/lib.rs", "");
+    w(".gitignore", "se/.results/\nse/.runs/\n");
+    sh(
+        &root,
+        "chmod +x se/gate && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm init",
+    );
+    let (code, out) = se(&root, &["gate", "full"]);
+    assert_eq!(code, 0, "{out}");
+    let (_, out) = se(&root, &["vcrm"]);
+    assert!(out.contains("SYR-001 satisfied"), "{out}");
+    assert!(out.contains("STR-001 satisfied") && out.contains("through children"), "{out}");
+    assert!(out.contains("NEED-001 satisfied"), "status closes upward to the need: {out}");
+    // A failing child must fail the parent.
+    std::fs::write(root.join("se/gate"), "#!/bin/sh\ncase $1 in fast) ;; test|full) printf '<testsuite><testcase name=\"test_SYR_001_adds\"><failure/></testcase></testsuite>' > \"$SE_RESULTS/j.xml\" ;; *) exit 3 ;; esac\n").unwrap();
+    sh(&root, "git add -A && git commit -qm red");
+    se(&root, &["gate", "full"]);
+    let (_, out) = se(&root, &["vcrm"]);
+    assert!(out.contains("STR-001 failed"), "a failed child fails the parent: {out}");
+}
+
+#[test]
+fn test_SYR_018_sign_requires_a_signer() {
+    let root = std::env::temp_dir().join(format!("se-sign-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("se")).unwrap();
+    std::fs::write(root.join("se/semp.md"), "# SEMP\n").unwrap();
+    std::fs::write(
+        root.join("se/stakeholders.md"),
+        "# Stakeholders\n\n## STK-001 Owner\ninterest: high\ninfluence: high\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("se/needs.md"),
+        "# Needs\n\n## NEED-001 Sum\nsource: STK-001\nrationale: r\npriority: must\nvalidate: v\ngroup: function\n\nThe stakeholders need the system to add.\n",
+    )
+    .unwrap();
+    let (code, out) = se(&root, &["sign", "NEED-001", "--result", "pass"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("no signer"), "{out}");
+}

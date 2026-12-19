@@ -1,64 +1,65 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="nextest-run" tests="47" skipped="0" failures="0" errors="0" uuid="51fd3038-535f-4515-b99c-bfb751437d5b" timestamp="2026-12-19T16:43:53.350+00:00" time="2.848">
+<testsuites name="nextest-run" tests="48" skipped="0" failures="0" errors="0" uuid="85c9fa49-4c04-4af3-9b2c-00cd7b17d05d" timestamp="2026-12-19T17:01:45.226+00:00" time="2.870">
     <testsuite name="se-cli::ref" tests="4" skipped="0" errors="0" failures="0">
-        <testcase name="unknown_topic_is_usage_error" classname="se-cli::ref" timestamp="2026-12-19T16:43:53.351+00:00" time="0.012"/>
-        <testcase name="no_topic_lists_topics_and_processes" classname="se-cli::ref" timestamp="2026-12-19T16:43:53.351+00:00" time="0.012"/>
-        <testcase name="process_json" classname="se-cli::ref" timestamp="2026-12-19T16:43:53.351+00:00" time="0.013"/>
-        <testcase name="topic_prints_header_and_marked_pages" classname="se-cli::ref" timestamp="2026-12-19T16:43:53.351+00:00" time="0.013"/>
+        <testcase name="topic_prints_header_and_marked_pages" classname="se-cli::ref" timestamp="2026-12-19T17:01:45.227+00:00" time="0.015"/>
+        <testcase name="no_topic_lists_topics_and_processes" classname="se-cli::ref" timestamp="2026-12-19T17:01:45.227+00:00" time="0.015"/>
+        <testcase name="unknown_topic_is_usage_error" classname="se-cli::ref" timestamp="2026-12-19T17:01:45.227+00:00" time="0.015"/>
+        <testcase name="process_json" classname="se-cli::ref" timestamp="2026-12-19T17:01:45.227+00:00" time="0.015"/>
     </testsuite>
-    <testsuite name="se-cli::evidence" tests="3" skipped="0" errors="0" failures="0">
-        <testcase name="test_SYR_020_adapter_fixture_rejects" classname="se-cli::evidence" timestamp="2026-12-19T16:43:53.351+00:00" time="0.035"/>
-        <testcase name="test_SYR_021_unstamped_gate" classname="se-cli::evidence" timestamp="2026-12-19T16:43:53.351+00:00" time="0.072"/>
-        <testcase name="test_SYR_021_evidence_end_to_end" classname="se-cli::evidence" timestamp="2026-12-19T16:43:53.351+00:00" time="0.336"/>
+    <testsuite name="se-cli::evidence" tests="4" skipped="0" errors="0" failures="0">
+        <testcase name="test_SYR_020_adapter_fixture_rejects" classname="se-cli::evidence" timestamp="2026-12-19T17:01:45.227+00:00" time="0.045"/>
+        <testcase name="test_SYR_021_unstamped_gate" classname="se-cli::evidence" timestamp="2026-12-19T17:01:45.227+00:00" time="0.080"/>
+        <testcase name="test_SYR_010_status_rolls_up" classname="se-cli::evidence" timestamp="2026-12-19T17:01:45.227+00:00" time="0.169"/>
+        <testcase name="test_SYR_021_evidence_end_to_end" classname="se-cli::evidence" timestamp="2026-12-19T17:01:45.227+00:00" time="0.359"/>
     </testsuite>
     <testsuite name="se-cli::item" tests="5" skipped="0" errors="0" failures="0">
-        <testcase name="cost_add_shows_in_status" classname="se-cli::item" timestamp="2026-12-19T16:43:53.351+00:00" time="0.038"/>
-        <testcase name="add_to_child_node_creates_file" classname="se-cli::item" timestamp="2026-12-19T16:43:53.351+00:00" time="0.069"/>
-        <testcase name="rejected_add_writes_nothing" classname="se-cli::item" timestamp="2026-12-19T16:43:53.351+00:00" time="0.989"/>
-        <testcase name="lint_errors_reject_edits" classname="se-cli::item" timestamp="2026-12-19T16:43:53.351+00:00" time="1.032"/>
-        <testcase name="add_update_retire_roundtrip" classname="se-cli::item" timestamp="2026-12-19T16:43:53.351+00:00" time="2.846"/>
+        <testcase name="cost_add_shows_in_status" classname="se-cli::item" timestamp="2026-12-19T17:01:45.227+00:00" time="0.048"/>
+        <testcase name="add_to_child_node_creates_file" classname="se-cli::item" timestamp="2026-12-19T17:01:45.227+00:00" time="0.067"/>
+        <testcase name="rejected_add_writes_nothing" classname="se-cli::item" timestamp="2026-12-19T17:01:45.227+00:00" time="1.015"/>
+        <testcase name="lint_errors_reject_edits" classname="se-cli::item" timestamp="2026-12-19T17:01:45.227+00:00" time="1.046"/>
+        <testcase name="add_update_retire_roundtrip" classname="se-cli::item" timestamp="2026-12-19T17:01:45.227+00:00" time="2.870"/>
     </testsuite>
     <testsuite name="se-cli::runner" tests="12" skipped="0" errors="0" failures="0">
-        <testcase name="scheduler_respects_owns_overlap_and_after" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.363+00:00" time="0.072"/>
-        <testcase name="test_SYR_001_allowed_write_answers" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.363+00:00" time="0.096"/>
-        <testcase name="test_SYR_004_tests_name_the_requirement" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.419+00:00" time="0.105"/>
-        <testcase name="reporting_a_stale_run_is_refused" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.362+00:00" time="0.186"/>
-        <testcase name="test_SYR_002_writer_cannot_touch_checks" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.386+00:00" time="0.175"/>
-        <testcase name="deleting_a_failing_test_does_not_make_green" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.351+00:00" time="0.250"/>
-        <testcase name="test_SYR_003_vacuous_tests_block" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.389+00:00" time="0.235"/>
-        <testcase name="test_SYR_001_out_of_scope_writes_undone" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.364+00:00" time="0.290"/>
-        <testcase name="failing_implementer_escalates_then_blocks" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.351+00:00" time="0.323"/>
-        <testcase name="test_SYR_019_honest_task_done_with_commits" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.435+00:00" time="0.279"/>
-        <testcase name="key_items_need_mutation_testing_and_review" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.351+00:00" time="0.586"/>
-        <testcase name="test_SYR_015_second_harness_runs_task" classname="se-cli::runner" timestamp="2026-12-19T16:43:53.422+00:00" time="0.656"/>
+        <testcase name="scheduler_respects_owns_overlap_and_after" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.242+00:00" time="0.076"/>
+        <testcase name="test_SYR_001_allowed_write_answers" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.242+00:00" time="0.108"/>
+        <testcase name="test_SYR_004_tests_name_the_requirement" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.306+00:00" time="0.112"/>
+        <testcase name="reporting_a_stale_run_is_refused" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.242+00:00" time="0.192"/>
+        <testcase name="test_SYR_002_writer_cannot_touch_checks" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.275+00:00" time="0.188"/>
+        <testcase name="deleting_a_failing_test_does_not_make_green" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.227+00:00" time="0.270"/>
+        <testcase name="test_SYR_003_vacuous_tests_block" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.294+00:00" time="0.248"/>
+        <testcase name="test_SYR_001_out_of_scope_writes_undone" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.272+00:00" time="0.297"/>
+        <testcase name="failing_implementer_escalates_then_blocks" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.227+00:00" time="0.350"/>
+        <testcase name="test_SYR_019_honest_task_done_with_commits" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.350+00:00" time="0.278"/>
+        <testcase name="key_items_need_mutation_testing_and_review" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.242+00:00" time="0.591"/>
+        <testcase name="test_SYR_015_second_harness_runs_task" classname="se-cli::runner" timestamp="2026-12-19T17:01:45.318+00:00" time="0.655"/>
     </testsuite>
     <testsuite name="se-core" tests="21" skipped="0" errors="0" failures="0">
-        <testcase name="cost::tests::roundtrip_and_totals" classname="se-core" timestamp="2026-12-19T16:43:53.460+00:00" time="0.007"/>
-        <testcase name="evidence::tests::json_records_are_validated" classname="se-core" timestamp="2026-12-19T16:43:53.467+00:00" time="0.010"/>
-        <testcase name="evidence::tests::test_SYR_020_junit_verdicts_by_id" classname="se-core" timestamp="2026-12-19T16:43:53.478+00:00" time="0.010"/>
-        <testcase name="glob::tests::glob_semantics" classname="se-core" timestamp="2026-12-19T16:43:53.488+00:00" time="0.009"/>
-        <testcase name="item::tests::code_pattern_matches_test_names" classname="se-core" timestamp="2026-12-19T16:43:53.497+00:00" time="0.009"/>
-        <testcase name="item::tests::duplicate_attr_is_reported" classname="se-core" timestamp="2026-12-19T16:43:53.506+00:00" time="0.011"/>
-        <testcase name="item::tests::fence_inside_item_stays_in_body" classname="se-core" timestamp="2026-12-19T16:43:53.517+00:00" time="0.010"/>
-        <testcase name="item::tests::fenced_blocks_are_not_items" classname="se-core" timestamp="2026-12-19T16:43:53.524+00:00" time="0.007"/>
-        <testcase name="item::tests::non_id_heading_ends_item" classname="se-core" timestamp="2026-12-19T16:43:53.527+00:00" time="0.010"/>
-        <testcase name="item::tests::parses_item_attrs_and_body" classname="se-core" timestamp="2026-12-19T16:43:53.531+00:00" time="0.012"/>
-        <testcase name="item::tests::test_SYR_011_render_canonical" classname="se-core" timestamp="2026-12-19T16:43:53.537+00:00" time="0.011"/>
-        <testcase name="predicate::tests::parses_spec_example" classname="se-core" timestamp="2026-12-19T16:43:53.543+00:00" time="0.020"/>
-        <testcase name="predicate::tests::rejects_bad_syntax_and_units" classname="se-core" timestamp="2026-12-19T16:43:53.548+00:00" time="0.021"/>
-        <testcase name="predicate::tests::test_SYR_005_every_sample_and_missing" classname="se-core" timestamp="2026-12-19T16:43:53.548+00:00" time="0.021"/>
-        <testcase name="project::tests::node_names_from_paths" classname="se-core" timestamp="2026-12-19T16:43:53.564+00:00" time="0.006"/>
-        <testcase name="reference::tests::open_ended_topic_runs_to_last_page" classname="se-core" timestamp="2026-12-19T16:43:53.569+00:00" time="0.009"/>
-        <testcase name="reference::tests::errors_name_the_fix" classname="se-core" timestamp="2026-12-19T16:43:53.569+00:00" time="0.010"/>
-        <testcase name="predicate::tests::test_SYR_005_percentile_units" classname="se-core" timestamp="2026-12-19T16:43:53.561+00:00" time="0.019"/>
-        <testcase name="reference::tests::process_key_returns_its_block_only" classname="se-core" timestamp="2026-12-19T16:43:53.570+00:00" time="0.010"/>
-        <testcase name="semp::tests::reads_table_rows" classname="se-core" timestamp="2026-12-19T16:43:53.579+00:00" time="0.007"/>
-        <testcase name="reference::tests::topic_returns_marked_page_range" classname="se-core" timestamp="2026-12-19T16:43:53.578+00:00" time="0.009"/>
+        <testcase name="cost::tests::roundtrip_and_totals" classname="se-core" timestamp="2026-12-19T17:01:45.396+00:00" time="0.007"/>
+        <testcase name="evidence::tests::json_records_are_validated" classname="se-core" timestamp="2026-12-19T17:01:45.403+00:00" time="0.010"/>
+        <testcase name="evidence::tests::test_SYR_020_junit_verdicts_by_id" classname="se-core" timestamp="2026-12-19T17:01:45.413+00:00" time="0.010"/>
+        <testcase name="glob::tests::glob_semantics" classname="se-core" timestamp="2026-12-19T17:01:45.419+00:00" time="0.009"/>
+        <testcase name="item::tests::code_pattern_matches_test_names" classname="se-core" timestamp="2026-12-19T17:01:45.424+00:00" time="0.009"/>
+        <testcase name="item::tests::duplicate_attr_is_reported" classname="se-core" timestamp="2026-12-19T17:01:45.428+00:00" time="0.010"/>
+        <testcase name="item::tests::fenced_blocks_are_not_items" classname="se-core" timestamp="2026-12-19T17:01:45.434+00:00" time="0.007"/>
+        <testcase name="item::tests::fence_inside_item_stays_in_body" classname="se-core" timestamp="2026-12-19T17:01:45.433+00:00" time="0.010"/>
+        <testcase name="item::tests::non_id_heading_ends_item" classname="se-core" timestamp="2026-12-19T17:01:45.438+00:00" time="0.012"/>
+        <testcase name="item::tests::parses_item_attrs_and_body" classname="se-core" timestamp="2026-12-19T17:01:45.442+00:00" time="0.012"/>
+        <testcase name="item::tests::test_SYR_011_render_canonical" classname="se-core" timestamp="2026-12-19T17:01:45.443+00:00" time="0.011"/>
+        <testcase name="predicate::tests::parses_spec_example" classname="se-core" timestamp="2026-12-19T17:01:45.450+00:00" time="0.019"/>
+        <testcase name="predicate::tests::test_SYR_005_every_sample_and_missing" classname="se-core" timestamp="2026-12-19T17:01:45.454+00:00" time="0.020"/>
+        <testcase name="predicate::tests::rejects_bad_syntax_and_units" classname="se-core" timestamp="2026-12-19T17:01:45.454+00:00" time="0.020"/>
+        <testcase name="project::tests::node_names_from_paths" classname="se-core" timestamp="2026-12-19T17:01:45.469+00:00" time="0.006"/>
+        <testcase name="reference::tests::errors_name_the_fix" classname="se-core" timestamp="2026-12-19T17:01:45.474+00:00" time="0.009"/>
+        <testcase name="reference::tests::open_ended_topic_runs_to_last_page" classname="se-core" timestamp="2026-12-19T17:01:45.474+00:00" time="0.009"/>
+        <testcase name="predicate::tests::test_SYR_005_percentile_units" classname="se-core" timestamp="2026-12-19T17:01:45.463+00:00" time="0.021"/>
+        <testcase name="reference::tests::process_key_returns_its_block_only" classname="se-core" timestamp="2026-12-19T17:01:45.476+00:00" time="0.009"/>
+        <testcase name="semp::tests::reads_table_rows" classname="se-core" timestamp="2026-12-19T17:01:45.483+00:00" time="0.006"/>
+        <testcase name="reference::tests::topic_returns_marked_page_range" classname="se-core" timestamp="2026-12-19T17:01:45.483+00:00" time="0.009"/>
     </testsuite>
     <testsuite name="se-core::lint_corpus" tests="1" skipped="0" errors="0" failures="0">
-        <testcase name="test_SYR_006_and_SYR_007_lint_corpus" classname="se-core::lint_corpus" timestamp="2026-12-19T16:43:53.580+00:00" time="0.985"/>
+        <testcase name="test_SYR_006_and_SYR_007_lint_corpus" classname="se-core::lint_corpus" timestamp="2026-12-19T17:01:45.484+00:00" time="0.986"/>
     </testsuite>
     <testsuite name="se-cli::golden" tests="1" skipped="0" errors="0" failures="0">
-        <testcase name="test_SYR_013_golden_outputs" classname="se-cli::golden" timestamp="2026-12-19T16:43:53.351+00:00" time="2.010"/>
+        <testcase name="test_SYR_013_golden_outputs" classname="se-cli::golden" timestamp="2026-12-19T17:01:45.227+00:00" time="2.033"/>
     </testsuite>
 </testsuites>

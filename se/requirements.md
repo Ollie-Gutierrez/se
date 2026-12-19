@@ -5,8 +5,6 @@ from: NEED-028
 derivation: Undoing out-of-scope writes stops an agent bending protected files.
 rationale: An agent may edit files a task does not own to obtain a pass.
 class: functional
-verify: T
-criteria: A scripted session that writes a protected file ends with the file byte-identical to the content before the session, and the attempt is logged.
 comply: full
 existing: yes
 
@@ -29,8 +27,6 @@ from: NEED-028
 derivation: Lint rules, test configuration and the gate define what a pass means.
 rationale: Relaxing a check is an indirect way to weaken a test.
 class: functional
-verify: T
-criteria: A scripted session that edits a lint configuration, a test configuration or the gate ends with each file byte-identical to the content before the session.
 comply: full
 existing: yes
 
@@ -41,8 +37,6 @@ from: NEED-001
 derivation: A test that passes before the behaviour exists does not check the requirement.
 rationale: Vacuous tests are the main way tests fail to check requirements.
 class: functional
-verify: T
-criteria: A test set that passes against the code before implementation is rejected with the reason.
 comply: full
 existing: yes
 
@@ -53,8 +47,6 @@ from: NEED-001
 derivation: Naming links each test to the requirement the test checks.
 rationale: Without the link, coverage of requirements cannot be checked.
 class: functional
-verify: T
-criteria: A test set with no test naming a requirement verified by test is rejected.
 comply: full
 existing: yes
 
@@ -89,8 +81,6 @@ from: NEED-022
 derivation: Evidence counts only when se produced and stamped the evidence.
 rationale: An agent's claim or a result from other code proves nothing.
 class: functional
-verify: T
-criteria: Results from a gate run se did not start, or from code different from the current code, are reported as stale and do not satisfy a requirement.
 comply: full
 existing: yes
 
@@ -101,8 +91,6 @@ from: NEED-022
 derivation: The threshold lives in the requirement, not in test code an agent wrote.
 rationale: A test asserting a self-chosen threshold can pass while the requirement fails.
 class: functional
-verify: T
-criteria: A measurement that breaks the requirement's check predicate fails even when the test that produced the measurement passed.
 comply: full
 existing: yes
 
@@ -149,8 +137,6 @@ from: NEED-021
 derivation: Writing rules make requirements unambiguous and testable, and the message must name the fix for an agent to act on.
 rationale: Vague or compound requirements make tests meaningless.
 class: functional
-verify: T
-criteria: A requirement statement that breaks an enabled writing rule is rejected with the rule and the fix named in the message.
 comply: full
 existing: yes
 
@@ -161,8 +147,6 @@ from: NEED-017
 derivation: Keeping the problem free of design keeps options open and tests meaningful.
 rationale: A design choice in the problem statement is the classic failure the process prevents.
 class: functional
-verify: T
-criteria: A problem-domain item using a solution term listed in the SEMP is rejected unless the item records a constraint naming the owner's reason.
 comply: full
 existing: yes
 
@@ -173,8 +157,6 @@ from: NEED-020
 derivation: A stated derivation is something a reviewer can check; a bare link is cheap to invent.
 rationale: Links without reasons let an agent fake traceability.
 class: functional
-verify: T
-criteria: An item with from and no derivation is rejected.
 comply: full
 existing: yes
 
@@ -185,8 +167,6 @@ from: NEED-020
 derivation: The link from requirement to test is what makes satisfaction checkable.
 rationale: Coverage cannot be judged without the link.
 class: functional
-verify: T
-criteria: The tests naming a requirement are listed from the requirement.
 comply: full
 existing: yes
 
@@ -197,8 +177,6 @@ from: NEED-004
 derivation: The owner reads requirement status instead of reading tests.
 rationale: Visible status with evidence is how trust is delegated without reading test code.
 class: functional
-verify: T
-criteria: Each requirement shows satisfied, failed, stale or no-evidence with the evidence that produced the status.
 comply: full
 existing: yes
 
@@ -209,8 +187,6 @@ from: NEED-004
 derivation: Plain text is readable by the owner by hand and processed reliably by agents.
 rationale: The owner reads and edits work products by hand, and agents process plain text and Markdown more reliably than any other form.
 class: functional
-verify: T
-criteria: Every work product opens as plain text.
 comply: full
 existing: yes
 constraint: owner-imposed: the owner reads and edits work products by hand
@@ -234,8 +210,6 @@ from: NEED-023
 derivation: An impact listing shows the full reach of a change before work proceeds.
 rationale: Changing one item without seeing what depends on the item breaks alignment.
 class: functional
-verify: T
-criteria: The listing for a changed item contains each derived item, each citing record, each test and each code line naming the item.
 comply: full
 existing: yes
 
@@ -246,8 +220,6 @@ from: NEED-020
 derivation: Traceability shows nothing is missing and nothing is unjustified.
 rationale: Undiscovered gaps are work that will surface later as missing behaviour.
 class: functional
-verify: T
-criteria: A need not derived into requirements is reported as a gap.
 comply: full
 existing: yes
 
@@ -392,8 +364,6 @@ from: NEED-008
 derivation: Neutrality is bounded by what the executor contract needs.
 rationale: The owner changed harness recently and expects to change again; other users run other harnesses.
 class: functional
-verify: T
-criteria: A second harness with no maki-specific features runs a task to done through the documented contract.
 comply: full
 
 se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
@@ -403,8 +373,6 @@ from: NEED-008
 derivation: Model names in a committed project would lock the project to providers.
 rationale: Tier to model mapping is a per-machine choice of the owner running the work.
 class: functional
-verify: T
-criteria: A project contains no model names, and the same project runs with two different mappings.
 comply: full
 
 se shall keep model names out of project work products.
@@ -438,8 +406,6 @@ from: NEED-020
 derivation: Continuous integration must be able to run the checks headlessly.
 rationale: External changes arrive where no agent session exists.
 class: functional
-verify: T
-criteria: All checks run in a repository with no session state and report the same result.
 comply: full
 
 se shall run every check without an agent session.
@@ -471,8 +437,6 @@ from: NEED-029
 derivation: Validation and demonstration results are recorded as evidence like any other.
 rationale: A signed record of the owner accepting a result is evidence no agent can produce.
 class: functional
-verify: T
-criteria: A signed record satisfies the method it records, and a record without a signer is rejected.
 comply: full
 
 se shall record the owner signed result for a demonstration, inspection or validation.
@@ -482,8 +446,6 @@ from: NEED-006
 derivation: Briefs carry only the slice of work a session needs, which is the main lever on token use.
 rationale: Each session resends its whole context, so the brief is where token use is decided.
 class: functional
-verify: T
-criteria: A compiled brief contains the items in scope with trace neighbours, the plan sections the role needs, the write paths and the feedback, and no other content.
 comply: full
 
 se shall give each agent session only the content the session needs.
@@ -493,8 +455,6 @@ from: NEED-009
 derivation: Adapters with fixtures keep se neutral across languages and test tools.
 rationale: The owner wants Rust, C, C++ and new languages; test tools differ per language.
 class: functional
-verify: T
-criteria: A test tool se has never seen is read through a command adapter with a fixture, and an adapter whose output differs from the fixture is rejected.
 comply: full
 
 se shall read test results in any format the plan declares.
@@ -515,8 +475,6 @@ from: NEED-003
 derivation: A need without a source, rationale, priority or validation criteria cannot be validated or prioritised.
 rationale: Each part of the record is needed to judge and later validate the need.
 class: functional
-verify: T
-criteria: An item missing a required part is rejected and the message names the missing part.
 comply: full
 existing: yes
 

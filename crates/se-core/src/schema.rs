@@ -70,7 +70,10 @@ pub const KINDS: &[Kind] = &[
         "requirements.md",
         Problem,
         &["NEED"],
-        &["from|source", "rationale", "class", "verify", "criteria", "comply"],
+        // Stakeholder requirements are validated, not directly verified:
+        // verification lives on the derived leaf requirements and closes
+        // upward (DEC-002 in se/decisions.md).
+        &["from|source", "rationale", "class", "comply"],
         &["FN", "SYR"],
     ),
     k(

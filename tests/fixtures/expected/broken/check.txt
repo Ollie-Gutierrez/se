@@ -3,8 +3,6 @@ se/needs.md:3: error[need-shall] NEED-001: needs have no "shall"; phrase it as "
 se/needs.md:4: error[need-source] NEED-001: `source:` must name the STK the need came from
 se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `rationale:`: say why it is needed
 se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `class:`: one of functional, performance, interface, constraint, quality
-se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `verify:`: IDATS method(s): I, D, A, T or S
-se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `criteria:`: state the acceptance criteria that verification must show
 se/requirements.md:3: error[missing-attr] STR-001 (stakeholder requirement) needs `comply:`: full, partial or none, with rationale
 se/requirements.md:4: error[broken-link] STR-001: `from:` names NEED-404, which does not exist; fix the ID or add the item
 se/requirements.md:4: error[missing-derivation] STR-001 has `from:` but no `derivation:`: say in one or two sentences how it follows from its parents
@@ -21,4 +19,4 @@ se/tasks.md:3: error[after-cycle] task order has a cycle: TSK-001 -> TSK-002 -> 
 se/tasks.md:5: error[bad-value] TSK-001: `status: started` is not valid; use one of todo, doing, done, blocked
 se/tasks.md:11: error[bad-link] TSK-002: `after:` must name tasks, not NEED-001
 se/requirements.md:23: warning[retired-parent] SYR-002: parent STR-002 is retired; re-derive or retire this item
-21 error(s), 0 gap(s), 1 warning(s)
+19 error(s), 0 gap(s), 1 warning(s)

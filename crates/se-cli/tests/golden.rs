@@ -25,7 +25,7 @@ fn fixtures() -> PathBuf {
 }
 
 #[test]
-fn test_SYR_013_golden_outputs() {
+fn test_SYR_017_golden_outputs_covering_SYR_008_009_012_013_014() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let mut failures = Vec::new();
     for (project, case, args) in CASES {

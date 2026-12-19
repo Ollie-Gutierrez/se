@@ -30,14 +30,14 @@ impl Status {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct MethodRow {
     pub method: String,
     pub status: Status,
     pub detail: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Row {
     pub id: String,
     pub title: String,
@@ -71,19 +71,137 @@ pub fn build(p: &Project, records: &[Record], fingerprint: Option<&str>, environ
     }
     orphans.sort();
     orphans.dedup();
-    let mut items: Vec<&Item> = p.items().filter(|i| !i.is_retired() && i.get("verify").is_some()).collect();
+    // Matrix membership: leaf requirements carry verification; their ancestors
+    // are verified through them, so they appear with a rolled-up status.
+    let kids = children_map(p);
+    let _leaf: Vec<&Item> = Vec::new();
+    let in_matrix = |i: &Item| {
+        let mut seen = vec![i.id.clone()];
+        let mut frontier = vec![i.id.clone()];
+        while let Some(n) = frontier.pop() {
+            for c in kids.get(&n).into_iter().flatten() {
+                if p.get(c).is_some_and(|ci| !ci.is_retired() && ci.get("verify").is_some()) {
+                    return true;
+                }
+                if seen.contains(c) {
+                    continue;
+                }
+                seen.push(c.clone());
+                frontier.push(c.clone());
+            }
+        }
+        false
+    };
+    let mut items: Vec<&Item> =
+        p.items().filter(|i| !i.is_retired() && (i.get("verify").is_some() || in_matrix(i))).collect();
     items.sort_by(|a, b| a.id.cmp(&b.id));
-    let rows = items
-        .into_iter()
-        .map(|i| {
-            let recs = by_item.get(&i.id).map(Vec::as_slice).unwrap_or_default();
-            row(i, recs, fingerprint, environments)
-        })
-        .collect();
+    items.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut memo = HashMap::new();
+    let rows = items.into_iter().map(|i| row(i, &by_item, fingerprint, environments, &kids, p, &mut memo)).collect();
     Vcrm { fingerprint: fingerprint.map(str::to_owned), rows, orphans }
 }
 
-fn row(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
+/// Worst status wins, so a parent is satisfied only when every derived
+/// requirement is satisfied, and any failure or staleness surfaces.
+fn worst(a: Status, b: Status) -> Status {
+    if a <= b { a } else { b }
+}
+
+fn children_map(p: &Project) -> HashMap<Id, Vec<Id>> {
+    let mut m: HashMap<Id, Vec<Id>> = HashMap::new();
+    for i in p.items() {
+        for parent in i.ids("from") {
+            m.entry(parent).or_default().push(i.id.clone());
+        }
+    }
+    for v in m.values_mut() {
+        v.sort();
+        v.dedup();
+    }
+    m
+}
+
+fn row(
+    i: &Item,
+    by_item: &HashMap<Id, Vec<&Record>>,
+    fp: Option<&str>,
+    envs: &[String],
+    kids: &HashMap<Id, Vec<Id>>,
+    p: &Project,
+    memo: &mut HashMap<Id, Row>,
+) -> Row {
+    if let Some(r) = memo.get(&i.id) {
+        return clone_row(r);
+    }
+    let out = if i.get("verify").is_some() {
+        let recs = by_item.get(&i.id).map(Vec::as_slice).unwrap_or_default();
+        row_leaf(i, recs, fp, envs)
+    } else {
+        // Verified through children (DEC-002): verification lives on the leaf
+        // requirements and closes upward through the trace chain.
+        let mut status = Status::Satisfied;
+        let mut detail = Vec::new();
+        let mut children: Vec<&Item> = kids
+            .get(&i.id)
+            .into_iter()
+            .flatten()
+            .filter_map(|c| p.get(c))
+            .filter(|c| !c.is_retired() && (c.get("verify").is_some() || has_verifying_descendant(c, kids, p)))
+            .collect();
+        children.sort_by(|a, b| a.id.cmp(&b.id));
+        for c in &children {
+            let cr = row(c, by_item, fp, envs, kids, p, memo);
+            status = worst(status, cr.status);
+            detail.push(format!("{} {}", c.id, cr.status.label()));
+        }
+        if children.is_empty() {
+            detail.push("no derived requirements carry verification yet".into());
+            status = Status::NoEvidence;
+        }
+        Row {
+            id: i.id.raw.clone(),
+            title: i.title.clone(),
+            status,
+            criteria: i.get("criteria").map(str::to_owned),
+            check: None,
+            methods: vec![MethodRow { method: "through children".into(), status, detail }],
+        }
+    };
+    memo.insert(i.id.clone(), out.clone());
+    out
+}
+
+fn clone_row(r: &Row) -> Row {
+    Row {
+        id: r.id.clone(),
+        title: r.title.clone(),
+        status: r.status,
+        criteria: r.criteria.clone(),
+        check: r.check.clone(),
+        methods: r.methods.clone(),
+    }
+}
+
+/// Whether any descendant of `i` carries verification.
+fn has_verifying_descendant(i: &Item, kids: &HashMap<Id, Vec<Id>>, p: &Project) -> bool {
+    let mut seen = vec![i.id.clone()];
+    let mut frontier = vec![i.id.clone()];
+    while let Some(n) = frontier.pop() {
+        for c in kids.get(&n).into_iter().flatten() {
+            match p.get(c) {
+                Some(ci) if !ci.is_retired() && ci.get("verify").is_some() => return true,
+                Some(ci) if !ci.is_retired() && !seen.contains(c) => {
+                    seen.push(c.clone());
+                    frontier.push(c.clone());
+                }
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+fn row_leaf(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
     let check_src = i.get("check").map(str::to_owned);
     let pred = check_src.as_deref().map(Predicate::parse);
     let methods = i
