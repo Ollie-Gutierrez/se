@@ -37,3 +37,9 @@ from: STR-007
 approved: yes: the owner asked that the claim match the build
 
 STR-007 is existing only where the Project Plan sets the review scope to all; the runner reviews every task that wrote tests under that setting.
+
+## CHG-004 Remove the in-memory question types
+from: STR-032
+approved: yes: the owner asked to resolve the duplicate implementation the TSK-007 review found
+
+Check: crates/se-cli/tests/elicitation.rs. The in-memory Router and Elicitation types and their tests in crates/se-core/tests/question.rs are removed; the stored questions and the command line carry the behaviour.

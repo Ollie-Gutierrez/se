@@ -159,6 +159,14 @@ fn harness_tools(t: &Template, root: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Path of the running se. When a gate rebuilds se itself the file is replaced and the
+/// kernel reports the old path with a ` (deleted)` suffix, which would not start.
+fn se_bin() -> String {
+    std::env::current_exe()
+        .map(|p| p.display().to_string().trim_end_matches(" (deleted)").to_owned())
+        .unwrap_or_else(|_| "se".into())
+}
+
 fn candidates(t: &Template, opts: &Options, tier: &str) -> Vec<String> {
     opts.tiers.get(tier).cloned().or_else(|| t.tiers.get(tier).map(Models::to_vec)).unwrap_or_default()
 }
@@ -262,7 +270,7 @@ pub fn run_session(
         ("model", model.clone().unwrap_or_default()),
         ("action_file", action_file.display().to_string()),
         ("root", root.display().to_string()),
-        ("se_bin", std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "se".into())),
+        ("se_bin", se_bin()),
     ]);
     let mut argv: Vec<String> = t.wrap.iter().chain(&t.command).map(|a| fill(a, &vars)).collect();
     if model.is_some() {
