@@ -27,3 +27,13 @@ derivation: Prompts, word lists and templates are data the core and executors re
 owns: knowledge/**
 
 Role prompts, lint word lists, harness launch templates. Written in se's own words from public standards; no corpus content.
+
+## DR-001 Core never calls a model
+from: SYR-008, DEC-004
+derivation: All decision logic must be testable without a model.
+rationale: Determinism is the basis of every check.
+class: constraint
+verify: I
+criteria: No model or provider client appears in crates/se-core.
+
+se-core shall make no model calls.
