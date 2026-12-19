@@ -6,8 +6,9 @@ cause: se item add allocates the next ID without checking for an existing item w
 origin-stage: requirements
 severity: medium
 systemic: yes
+enforced: crates/se-core/src/check.rs
 
-Eight duplicate functions and five duplicate requirements were recorded before the audit caught them. The check that closes this defect (near-duplicate title detection in se item add and se check) is not built yet.
+Eight duplicate functions and five duplicate requirements were recorded before the audit caught them. se check and se item add now reject a live item whose title matches another live item of the same type; check: test_DEF_001_duplicate_titles_rejected.
 
 ## DEF-002 Satisfaction does not roll up to parents
 from: STR-017

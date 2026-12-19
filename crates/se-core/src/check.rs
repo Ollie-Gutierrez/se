@@ -371,6 +371,36 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
     }
 
+    // Duplicate titles: the failure mode behind DEF-001 (retried scripts
+    // recording the same item twice). Retired items may share a title.
+    let mut titles: HashMap<(&str, String), &Id> = HashMap::new();
+    let mut dupes: Vec<(&Item, &Id)> = Vec::new();
+    for i in p.items() {
+        if i.is_retired() || i.title.trim().is_empty() {
+            continue;
+        }
+        let key = (i.id.prefix.as_str(), i.title.trim().to_lowercase());
+        match titles.get(&key) {
+            Some(first) => dupes.push((i, first)),
+            None => {
+                titles.insert(key, &i.id);
+            }
+        }
+    }
+    for (i, first) in dupes {
+        add(
+            Severity::Error,
+            "duplicate-title",
+            Some(i),
+            &i.file,
+            i.line,
+            format!(
+                "{} has the same title as {}; give the item a distinct title, items are never interchangeable",
+                i.id, first
+            ),
+        );
+    }
+
     for cycle in after_cycles(p) {
         let i = index[&cycle[0]];
         let names: Vec<String> = cycle.iter().map(|c| c.raw.clone()).collect();
@@ -435,4 +465,71 @@ fn dfs(
     }
     done.insert(n.clone());
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project(files: &[(&str, &str)]) -> Project {
+        let dir = std::env::temp_dir().join(format!("se-dup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("se")).unwrap();
+        for (name, src) in files {
+            std::fs::write(dir.join(format!("se/{name}")), src).unwrap();
+        }
+        Project::load(&dir).unwrap()
+    }
+
+    #[test]
+    #[allow(non_snake_case)]
+    fn test_DEF_001_duplicate_titles_rejected() {
+        let p = project(&[(
+            "requirements.md",
+            "# R
+
+## STR-001 Add numbers
+derivation: d
+rationale: r
+class: functional
+comply: full
+
+The system shall add.
+
+## STR-002 Add numbers
+derivation: d
+rationale: r
+class: functional
+comply: full
+
+The system shall also add.
+",
+        )]);
+        let fs = check(&p, false);
+        assert!(fs.iter().any(|f| f.code == "duplicate-title" && f.item.as_deref() == Some("STR-002")), "{fs:?}");
+
+        let p = project(&[(
+            "requirements.md",
+            "# R
+
+## STR-001 Add numbers
+derivation: d
+rationale: r
+class: functional
+comply: full
+
+The system shall add.
+
+## STR-002 Add strings
+derivation: d
+rationale: r
+class: functional
+comply: full
+
+The system shall join.
+",
+        )]);
+        assert!(!check(&p, false).iter().any(|f| f.code == "duplicate-title"));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("se-dup-{}", std::process::id())));
+    }
 }

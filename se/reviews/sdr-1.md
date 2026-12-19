@@ -80,3 +80,13 @@ VERDICT: pass-with-actions
 - Q8: critical design features designated: DR-001 (core never calls a model), DR-004 (allowlists in the core), IF-001 (executor protocol), IF-002 (project gate contract); architecture residual risks RSK-006 and RSK-007 recorded with mitigations.
 
 Non-critical actions open for the owner. Verdict stands: pass-with-actions.
+
+## Owner decisions on non-critical actions
+
+1. Changes cited in the review file are accepted until se diff --check makes the discipline mechanical.
+2. The corpus is descoped: DEC-005 records that no further corpus machinery is built, and reference material enters through the stakeholder conversation as context.
+3. DEF-001 closed: se check and se item add now reject duplicate titles, with test_DEF_001_duplicate_titles_rejected as the check.
+
+## Sign-off
+
+SDR 1 signed by STK-001 (the owner). Baseline: tag se/root/sdr-1.

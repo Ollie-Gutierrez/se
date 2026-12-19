@@ -23,3 +23,8 @@ derivation: The element structure of se decided by trade between three candidate
 approved: yes: owner chose directly on the criteria after review
 
 Candidates considered for how se holds and runs a project's systems of interest: A, one core process with child nodes as directories and state files the core owns; B, one engine instance per node communicating through interfaces; C, table-driven node state machines interpreted from the Project Plan. Criteria: build cost, token cost, testability, recursion fidelity, parallelism and panes, and structural protection against agent misuse. B isolates child state structurally but spends a protocol, tokens and build effort on isolation se already enforces by refusing all agent writes under se/. C buys little beyond the tailoring table, which is data already. Panes and per-node parallelism need nothing from the core: every session is a harness process and the action names its node, so an executor maps sessions to panes itself. Decision: A. Node attribution stays first-class in the action protocol, and parallel work across nodes is git worktree plumbing.
+
+## DEC-005 No further corpus machinery
+source: STK-001
+
+se ref stays as the read-only topic lookup that exists. No more corpus features are planned: in the rare case a project has reference material, the owner points at the files during the stakeholder conversation and the material is context of that conversation, not machinery. DEC-003 already makes reading a corpus as a requirements source a per-project tailoring choice.
