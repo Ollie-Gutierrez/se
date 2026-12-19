@@ -14,7 +14,7 @@ owns: crates/se-core/src/baseline.rs, crates/se-core/src/lib.rs, crates/se-core/
 ## TSK-003 Locked tests change only with an approved record
 see: STR-002
 after: TSK-001
-status: todo
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-core/src/change.rs
 
 ## TSK-004 Questions routed by involvement per node

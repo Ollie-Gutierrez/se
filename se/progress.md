@@ -1,2 +1,3 @@
 - TSK-001 done: Change control on baselined items
 - TSK-002 done: Baselines and volatility between them
+- TSK-003 done: Locked tests change only with an approved record

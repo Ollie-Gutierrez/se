@@ -483,8 +483,11 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     // 1. Revert anything outside the write allowlist.
     let now = git::snapshot(root, SNAP_EXCLUDES)?;
     let mut kept = Vec::new();
+    let proj = Project::load(root).map_err(|e| e.to_string())?;
     for path in git::changed(root, &run.snapshot, &now)? {
-        if allowed(&path, &run.write_allow, &deny) {
+        let authorised = st.locked.contains_key(&path.display().to_string())
+            && crate::change::approves_path(&proj, &path.display().to_string());
+        if authorised || allowed(&path, &run.write_allow, &deny) {
             kept.push(path);
         } else {
             git::restore(root, &run.snapshot, &path)?;
@@ -493,9 +496,15 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     }
     // 2. Locked tests must be byte-identical.
     if let Some(lt) = &st.locked_tree {
-        for (path, hash) in &st.locked {
+        for (path, hash) in &mut st.locked {
             let pb = PathBuf::from(path);
-            if git::blob_hash(root, &pb).as_deref() != Some(hash.as_str()) {
+            let now_hash = git::blob_hash(root, &pb);
+            if now_hash.as_deref() != Some(hash.as_str()) {
+                if let Some(h) = now_hash.filter(|_| crate::change::approves_path(&proj, path)) {
+                    *hash = h;
+                    msgs.push(format!("locked test {path} changed under an approved CHG"));
+                    continue;
+                }
                 git::restore(root, lt, &pb)?;
                 kept.retain(|k| k != &pb);
                 msgs.push(format!("tamper: restored locked test {path}"));

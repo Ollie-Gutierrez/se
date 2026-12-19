@@ -55,6 +55,13 @@ fn changed(p: &Project) -> Vec<(&Item, bool)> {
         .collect()
 }
 
+/// Whether a CHG approved by the owner cites the file `path`.
+pub fn approves_path(p: &Project, path: &str) -> bool {
+    p.items().any(|i| {
+        i.id.prefix == "CHG" && i.get("approved").is_some_and(|a| a.trim().starts_with("yes")) && i.body.contains(path)
+    })
+}
+
 pub fn check(p: &Project) -> Vec<Finding> {
     changed(p)
         .into_iter()
