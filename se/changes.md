@@ -43,3 +43,15 @@ from: STR-032
 approved: yes: the owner asked to resolve the duplicate implementation the TSK-007 review found
 
 Check: crates/se-cli/tests/elicitation.rs. The in-memory Router and Elicitation types and their tests in crates/se-core/tests/question.rs are removed; the stored questions and the command line carry the behaviour.
+
+## CHG-005 Locked-test authorisation reads the records from before the session
+from: STR-002
+approved: yes: the owner asked for the review findings on TSK-003 to be resolved
+
+Check: crates/se-cli/tests/locked_tests.rs. Authorises two added tests in that file: a session cannot approve its own change, and a longer file name is not the cited test.
+
+## CHG-006 Baseline report tests
+from: STR-024
+approved: yes: the owner asked for the review findings on TSK-002 to be resolved
+
+Check: crates/se-cli/tests/baseline.rs. Authorises three added tests in that file, for exact interface IDs, clearing by a CHG, and a deleted interface in the report.

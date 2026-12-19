@@ -488,10 +488,9 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     // 1. Revert anything outside the write allowlist.
     let now = git::snapshot(root, SNAP_EXCLUDES)?;
     let mut kept = Vec::new();
-    let proj = Project::load(root).map_err(|e| e.to_string())?;
     for path in git::changed(root, &run.snapshot, &now)? {
         let authorised = st.locked.contains_key(&path.display().to_string())
-            && crate::change::approves_path(&proj, &path.display().to_string());
+            && crate::change::approves_path_at(root, &run.snapshot, &path.display().to_string());
         if authorised || allowed(&path, &run.write_allow, &deny) {
             kept.push(path);
         } else {
@@ -505,7 +504,7 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
             let pb = PathBuf::from(path);
             let now_hash = git::blob_hash(root, &pb);
             if now_hash.as_deref() != Some(hash.as_str()) {
-                if let Some(h) = now_hash.filter(|_| crate::change::approves_path(&proj, path)) {
+                if let Some(h) = now_hash.filter(|_| crate::change::approves_path_at(root, &run.snapshot, path)) {
                     *hash = h;
                     msgs.push(format!("locked test {path} changed under an approved CHG"));
                     continue;

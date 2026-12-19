@@ -151,3 +151,24 @@ fn test_STR_002_approved_chg_citing_another_test_does_not_authorise() {
     let chg = format!("## CHG-001 Reword add test\nfrom: STR-001\napproved: yes: owner approved\n\nChange {TPATH}.\n");
     assert_eq!(attempt(&root, Some(&chg)), TEST_EDITED);
 }
+
+#[test]
+fn test_STR_002_session_cannot_approve_its_own_change() {
+    let root = locked("selfapprove");
+    let a = json(&root, &["step", "--task", "TSK-001"]);
+    write(&root, TPATH, TEST_EDITED);
+    write(&root, "src/add.sh", IMPL);
+    let chg = format!(
+        "# Changes\n\n## CHG-001 Reword add test\nfrom: STR-001\napproved: yes: the agent says so\n\nChange {TPATH}.\n"
+    );
+    write(&root, "se/changes.md", &chg);
+    json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(read(&root, TPATH), TEST);
+}
+
+#[test]
+fn test_STR_002_a_longer_name_is_not_the_cited_test() {
+    let root = locked("longername");
+    let chg = format!("## CHG-001 Reword other\nfrom: STR-001\napproved: yes: owner approved\n\nChange {TPATH}.bak.\n");
+    assert_eq!(attempt(&root, Some(&chg)), TEST);
+}

@@ -129,3 +129,34 @@ fn test_STR_024_maturity_change_without_chg_fails_check() {
     assert_ne!(code, 0, "{out}");
     assert!(out.contains("IF-001") && out.contains("maturity"), "{out}");
 }
+
+#[test]
+fn test_STR_024_a_longer_interface_id_does_not_clear_the_error() {
+    let root = project("longid");
+    let s = std::fs::read_to_string(root.join("se/interfaces.md")).unwrap();
+    std::fs::write(root.join("se/interfaces.md"), s.replace("provisional", "frozen")).unwrap();
+    append(&root, "se/changes.md", "## CHG-001 Unrelated\nfrom: SYR-001\n\nIF-0010 is untouched.\n");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("IF-001"), "{out}");
+}
+
+#[test]
+fn test_STR_024_a_chg_clears_the_maturity_error() {
+    let root = project("chgclears");
+    let s = std::fs::read_to_string(root.join("se/interfaces.md")).unwrap();
+    std::fs::write(root.join("se/interfaces.md"), s.replace("provisional", "frozen")).unwrap();
+    append(&root, "se/changes.md", "## CHG-001 Freeze the port\nfrom: IF-001\n");
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn test_STR_024_report_names_a_deleted_interface() {
+    let root = project("deleted");
+    std::fs::write(root.join("se/interfaces.md"), "# Interfaces\n").unwrap();
+    tag_two(&root);
+    let (code, out) = se(&root, &["baseline", "report", "se/root/one", "se/root/two"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("IF-001 maturity: provisional -> none"), "{out}");
+}

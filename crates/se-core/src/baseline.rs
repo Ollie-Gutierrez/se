@@ -69,7 +69,7 @@ pub fn report(root: &Path, a: &str, b: &str) -> Result<Report, String> {
     let added = y.iter().filter(|(k, s)| req(s) && !x.contains_key(*k)).count();
     let removed = x.iter().filter(|(k, s)| req(s) && !y.contains_key(*k)).count();
     let changed = y.iter().filter(|(k, s)| req(s) && x.get(*k).is_some_and(|o| o.text != s.text)).count();
-    let maturity = y
+    let mut maturity: Vec<MaturityChange> = y
         .iter()
         .filter(|(_, s)| s.prefix == "IF")
         .filter_map(|(k, s)| {
@@ -77,6 +77,11 @@ pub fn report(root: &Path, a: &str, b: &str) -> Result<Report, String> {
             (before != s.maturity).then(|| MaturityChange { id: k.clone(), from: before, to: s.maturity.clone() })
         })
         .collect();
+    maturity.extend(x.iter().filter(|(k, s)| s.prefix == "IF" && !y.contains_key(*k)).map(|(k, s)| MaturityChange {
+        id: k.clone(),
+        from: s.maturity.clone(),
+        to: None,
+    }));
     Ok(Report { added, changed, removed, maturity })
 }
 
@@ -90,8 +95,11 @@ pub fn check(p: &Project) -> Vec<Finding> {
         now.iter().any(|(k, s)| {
             matches!(s.prefix.as_str(), "CHG" | "DEF")
                 && base.get(k).is_none_or(|o| o.text != s.text)
-                && p.items()
-                    .any(|i| i.id.raw == *k && (i.ids("from").iter().any(|f| f.raw == id) || i.body.contains(id)))
+                && p.items().any(|i| {
+                    i.id.raw == *k
+                        && (i.ids("from").iter().any(|f| f.raw == id)
+                            || crate::item::Id::find_all(&i.body).iter().any(|f| f.raw == id))
+                })
         })
     };
     now.iter()

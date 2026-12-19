@@ -8,7 +8,7 @@ tests() {
   rc=0
   cargo nextest run --profile ci --status-level fail --final-status-level fail || rc=1
   cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || rc=1
-  (cd adapters/maki && lua spec/core_spec.lua >/dev/null) || rc=1
+  (cd adapters/maki && for f in spec/*_spec.lua; do lua "$f" >/dev/null || exit 1; done) || rc=1
   return $rc
 }
 case ${1:-full} in

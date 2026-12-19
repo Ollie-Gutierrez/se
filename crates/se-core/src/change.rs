@@ -44,11 +44,25 @@ fn changed(p: &Project) -> Vec<(&Item, bool)> {
         .collect()
 }
 
-/// Whether a CHG approved by the owner cites the file `path`.
-pub fn approves_path(p: &Project, path: &str) -> bool {
-    p.items().any(|i| {
-        i.id.prefix == "CHG" && i.get("approved").is_some_and(|a| a.trim().starts_with("yes")) && i.body.contains(path)
-    })
+/// Whether `body` names `path` as a whole token, not as part of a longer name.
+fn names_path(body: &str, path: &str) -> bool {
+    body.split(|c: char| c.is_whitespace() || "`,;:()'\"".contains(c)).any(|t| t.trim_end_matches('.') == path)
+}
+
+/// Whether a CHG approved by the owner cites the file `path`, as the `se/` records stood at
+/// `rev`. Reading the records from a snapshot taken before a session keeps an agent from
+/// approving its own change.
+pub fn approves_path_at(root: &Path, rev: &str, path: &str) -> bool {
+    git::files_at(root, rev, "se")
+        .into_iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "md"))
+        .filter_map(|f| git::show(root, rev, &f).map(|src| File::parse(f, &src).0))
+        .flat_map(|f| f.items().cloned().collect::<Vec<_>>())
+        .any(|i| {
+            i.id.prefix == "CHG"
+                && i.get("approved").is_some_and(|a| a.trim().starts_with("yes"))
+                && names_path(&i.body, path)
+        })
 }
 
 pub fn check(p: &Project) -> Vec<Finding> {
