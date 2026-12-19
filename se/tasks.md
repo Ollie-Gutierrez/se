@@ -70,7 +70,7 @@ IF-001 to IF-006 are built and tested, but no test name carries their IDs, so th
 ## TSK-011 Name the tests for the JSON and allowlist constraints
 see: DR-003, DR-004
 after: TSK-010
-status: todo
+status: done
 owns: crates/se-cli/tests/**, crates/se-core/tests/**
 
 DR-003 says every command emits schema-versioned JSON with the json flag, and DR-004 says the adapter asks the core whether a path is writable and changes no rule itself. Add test_DR_003_... that runs each se command with the json flag on a fixture project and checks the output parses and carries a schema field (list the commands from the binary's help so a new command cannot be missed), and test_DR_004_... that checks the allowed command answers for a path in and out of a write allowlist and that adapters/maki/lua holds no allowlist rule of its own. Do not weaken a test.

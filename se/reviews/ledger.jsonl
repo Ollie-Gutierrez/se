@@ -2,3 +2,5 @@
 {"key":"TSK-008:d39a55d17fbbae10d5795242b91e0061bf35a980:87e291bb2953a518","task":"TSK-008","verdict":"pass-with-actions"}
 {"key":"TSK-009:3c97be3b110fd08081b04da499a67f96f6ea7631:cdcd79d252cb5361","task":"TSK-009","verdict":"pass-with-actions"}
 {"key":"TSK-010:3c97be3b110fd08081b04da499a67f96f6ea7631:266c883029aca0a2","task":"TSK-010","verdict":"pass-with-actions"}
+{"key":"TSK-011:a07190d6e270f504363724dfec81c42ed71ae2ab:81a6f4a43a5fa25b","task":"TSK-011","verdict":"fail"}
+{"key":"TSK-011:f36a19200b4327dfb77e9b4f083e532a99a1bbe4:81a6f4a43a5fa25b","task":"TSK-011","verdict":"pass-with-actions"}

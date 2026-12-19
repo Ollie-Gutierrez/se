@@ -9,3 +9,4 @@
 - TSK-009 done: Give each requirement its own named test
 - TSK-009 done: Give each requirement its own named test
 - TSK-010 done: Name the tests that verify the interfaces
+- TSK-011 done: Name the tests for the JSON and allowlist constraints
