@@ -3,7 +3,7 @@
 //! exit code with `tests/fixtures/projects/<name>/expected/<case>.txt`.
 //! Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const CASES: &[(&str, &str, &[&str])] = &[
@@ -22,6 +22,35 @@ const CASES: &[(&str, &str, &[&str])] = &[
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects")
+}
+
+fn se(root: &Path, args: &[&str]) -> (i32, String) {
+    let out =
+        Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
+    (
+        out.status.code().unwrap(),
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
+    )
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let src = fixtures().join("basic");
+    let dst = std::env::temp_dir().join(format!("se-golden-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dst);
+    copy(&src, &dst);
+    dst
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            copy(&p, &to.join(e.file_name()));
+        } else {
+            std::fs::copy(&p, to.join(e.file_name())).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -54,4 +83,70 @@ fn test_SYR_017_golden_outputs_covering_SYR_008_009_012_013_014() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// The golden case names above credit only the IDs written with a prefix, so
+// each requirement the outputs cover also gets its own test, named
+// `test_SYR_0nn_...`, that asserts its criteria directly.
+
+/// SYR-009: the tests naming a requirement are listed from the requirement.
+#[test]
+fn test_SYR_009_link_tests_to_requirements() {
+    let (code, out) = se(&fixtures().join("basic"), &["impact", "SYR-001"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("tests/export.rs:2 [SYR-001] fn test_SYR_001_export_time()"),
+        "the test naming SYR-001 is listed: {out}"
+    );
+    assert!(!out.contains("test_SYR_0010_unrelated"), "a longer ID does not name the requirement: {out}");
+}
+
+/// SYR-012: the listing for a changed item holds each derived item, each
+/// citing record, and each test and code line naming the item.
+#[test]
+fn test_SYR_012_list_impact() {
+    let (code, out) = se(&fixtures().join("basic"), &["impact", "STR-001"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("derived: FN-001, SYR-001, EL-001"), "each derived item: {out}");
+    assert!(out.contains("records: DEF-001, TSK-001, TSK-002"), "each citing record: {out}");
+    assert!(
+        out.contains("tests/export.rs:2 [SYR-001] fn test_SYR_001_export_time()"),
+        "each test and code line naming the item: {out}"
+    );
+}
+
+/// SYR-013: a need not derived into requirements is reported as a gap.
+#[test]
+fn test_SYR_013_trace_and_report_gaps() {
+    let (code, out) = se(&fixtures().join("basic"), &["check", "--strict"]);
+    assert_eq!(code, 1, "the gap fails the strict check: {out}");
+    assert!(
+        out.contains("gap[underived] NEED-002 is not derived into any STR yet"),
+        "the underived need is reported as a gap: {out}"
+    );
+}
+
+/// SYR-014: a need missing a part is rejected and the message names the part.
+#[test]
+fn test_SYR_014_record_complete_needs() {
+    let root = scratch("need");
+    let before = std::fs::read_to_string(root.join("se/needs.md")).unwrap();
+    let (code, out) = se(
+        &root,
+        &[
+            "item",
+            "add",
+            "NEED",
+            "--title",
+            "Print the project",
+            "--body",
+            "The stakeholders need the system to print the project.",
+        ],
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("rejected, nothing written"), "{out}");
+    for part in ["source", "rationale", "priority", "validate"] {
+        assert!(out.contains(&format!("needs `{part}:`")), "the message names `{part}`: {out}");
+    }
+    assert_eq!(std::fs::read_to_string(root.join("se/needs.md")).unwrap(), before);
 }

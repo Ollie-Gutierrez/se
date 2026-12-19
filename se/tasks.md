@@ -54,7 +54,7 @@ owns: crates/se-core/src/review.rs, crates/se-core/src/plan.rs, crates/se-cli/sr
 ## TSK-009 Give each requirement its own named test
 see: SYR-009, SYR-012, SYR-013, SYR-014
 after: TSK-008
-status: todo
+status: done
 owns: crates/se-cli/tests/golden.rs, tests/fixtures/**
 
 The golden test is named test_SYR_017_golden_outputs_covering_SYR_008_009_012_013_014, and the evidence matcher reads only IDs written with their prefix, so SYR-009, SYR-012, SYR-013 and SYR-014 get no evidence although the behaviour exists. Give each of the four its own test, named test_SYR_0nn_..., that runs the se binary on the fixture projects and checks that requirement's criteria (the listing of tests for a requirement, the impact listing, the gap report, the rejection of a need missing a part with the part named). Keep every existing golden check and output; do not weaken a test or edit a golden output to make it pass.
