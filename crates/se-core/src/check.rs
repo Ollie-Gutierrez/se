@@ -105,6 +105,9 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     }
 
     for i in p.items() {
+        if i.id.prefix == "QST" {
+            continue;
+        }
         let Some(kind) = schema::kind(&i.id.prefix) else {
             add(
                 Severity::Error,
@@ -283,6 +286,31 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     ),
                     _ => {}
                 }
+            }
+            for q in i.ids("question") {
+                let answered = index.get(&q).is_some_and(|x| x.get("answer").is_some_and(|a| !a.trim().is_empty()));
+                if !answered {
+                    add(
+                        Severity::Error,
+                        "need-unanswered",
+                        Some(i),
+                        &i.file,
+                        line_of("question"),
+                        format!("{}: cites {q}, which has no answer; answer the question first", i.id),
+                    );
+                }
+            }
+            if i.get("status").is_some_and(|s| s.trim() == "validated")
+                && i.get("played-back").is_none_or(|v| v.trim() != "yes")
+            {
+                add(
+                    Severity::Error,
+                    "need-not-played-back",
+                    Some(i),
+                    &i.file,
+                    line_of("status"),
+                    format!("{}: validated before playback; run `se need playback {}` first", i.id, i.id),
+                );
             }
             if SHALL.is_match(&i.body) || SHALL.is_match(&i.title) {
                 add(

@@ -5,6 +5,7 @@ use se_core::graph;
 use se_core::item::{File, Id};
 use se_core::plan::Plan;
 use se_core::project::{self, Project};
+use se_core::question::{self, Involvement};
 use se_core::reference::{Corpus, Ref};
 use se_core::status;
 use se_core::{evidence, gate, lint, runner, vcrm};
@@ -82,6 +83,18 @@ enum Command {
     /// Compare baselines
     #[command(subcommand)]
     Baseline(BaselineCmd),
+    /// Who answers the questions of a system of interest
+    #[command(subcommand)]
+    Involvement(InvolvementCmd),
+    /// Questions raised in nodes; those routed to the owner wait
+    #[command(subcommand)]
+    Question(QuestionCmd),
+    /// Record needs from answered questions
+    #[command(subcommand)]
+    Elicit(ElicitCmd),
+    /// Play back recorded needs to the owner
+    #[command(subcommand)]
+    Need(NeedCmd),
     /// Run se/gate MODE and stamp its results with the code fingerprint
     Gate {
         #[arg(default_value = "full")]
@@ -192,6 +205,7 @@ enum ItemCmd {
         #[command(flatten)]
         changes: ChangeArgs,
     },
+    #[command(alias = "set")]
     Update {
         id: String,
         #[command(flatten)]
@@ -210,6 +224,51 @@ enum ItemCmd {
     },
     /// Show an item with its key designation
     Show { id: String },
+}
+
+#[derive(Subcommand)]
+enum InvolvementCmd {
+    /// Route the questions of NODE to the owner or to agents
+    Set {
+        node: String,
+        #[arg(value_parser = ["owner", "agents"])]
+        who: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum QuestionCmd {
+    Add {
+        #[arg(long)]
+        node: String,
+        text: String,
+    },
+    List {
+        /// Only questions waiting on the owner
+        #[arg(long)]
+        waiting: bool,
+    },
+    Answer {
+        id: String,
+        text: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum ElicitCmd {
+    /// Record a need citing an answered question
+    Need {
+        #[arg(long)]
+        question: String,
+        #[arg(long)]
+        text: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum NeedCmd {
+    /// Mark a need played back to the owner
+    Playback { id: String },
 }
 
 #[derive(Subcommand)]
@@ -359,6 +418,63 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
         Command::Item(c) => cmd_item(&p, c, j),
         Command::Baseline(BaselineCmd::Report { from, to }) => cmd_baseline(&p, &from, &to, j),
+        Command::Involvement(InvolvementCmd::Set { node, who }) => {
+            let how = if who == "agents" { Involvement::Agents } else { Involvement::Owner };
+            question::set_involvement(&p.root, &node, how)?;
+            outln!("{node}: {who}");
+            Ok(0)
+        }
+        Command::Question(c) => cmd_question(&p, c, j),
+        Command::Elicit(ElicitCmd::Need { question: q, text }) => {
+            let want = Id::parse(&q).ok_or_else(|| usage(format!("'{q}' is not a question ID")))?;
+            let found = question::questions(&p.root).into_iter().find(|x| Id::parse(&x.id).as_ref() == Some(&want));
+            let found = found.ok_or_else(|| usage(format!("{q} does not exist")))?;
+            if found.answer.is_none() {
+                return Err(usage(format!("{} has no answer; ask the owner first", found.id)));
+            }
+            let stk = p
+                .items()
+                .find(|i| i.id.prefix == "STK")
+                .ok_or_else(|| usage("no stakeholder (STK) to name as the source"))?;
+            let set = [
+                ("source", stk.id.raw.as_str()),
+                ("rationale", "Stated by the owner in answer to a question."),
+                ("priority", "TBD"),
+                ("validate", "TBD"),
+                ("group", "function"),
+                ("question", found.id.as_str()),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect();
+            let mut set: Vec<(String, String)> = set;
+            set.push(("statement".into(), text));
+            let title = format!("Need from {}", found.id);
+            let body = format!("The stakeholders need the system to meet the owner's answer to {}.", found.id);
+            let c = Changes { title: Some(title), set, unset: vec![], body: Some(body) };
+            let a = edit::apply(&p, Edit::Add { prefix: "NEED".into(), node: "root".into(), changes: c });
+            match a {
+                Ok(a) => {
+                    outln!("{} written to {} from {}", a.id, a.file.display(), found.id);
+                    Ok(0)
+                }
+                Err(edit::Error::Rejected(fs)) => {
+                    outln!("rejected, nothing written:");
+                    print_findings(&fs);
+                    Ok(EXIT_FAILED)
+                }
+                Err(e) => Err(e.into()),
+            }
+        }
+        Command::Need(NeedCmd::Playback { id }) => {
+            let nid = Id::parse(&id).ok_or_else(|| usage(format!("'{id}' is not an item ID")))?;
+            let need =
+                p.get(&nid).filter(|i| i.id.prefix == "NEED").ok_or_else(|| usage(format!("{id} is not a need")))?;
+            outln!("Playback {}: {}", need.id, need.get("statement").unwrap_or(&need.body));
+            let c = Changes { set: vec![("played-back".into(), "yes".into())], ..Changes::default() };
+            edit::apply(&p, Edit::Update { id: nid, changes: c })?;
+            Ok(0)
+        }
         Command::Reopen => {
             let ids = se_core::change::reopen(&p)?;
             if j {
@@ -375,6 +491,43 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Sign { id, result, method, notes, by } => cmd_sign(&p, &id, &result, &method, notes, by, j),
         Command::Vcrm { strict } => cmd_vcrm(&p, strict, j),
     }
+}
+
+fn cmd_question(p: &Project, c: QuestionCmd, j: bool) -> Res {
+    match c {
+        QuestionCmd::Add { node, text } => {
+            let id = question::add_question(&p.root, &node, &text).map_err(usage)?;
+            outln!("{id}");
+        }
+        QuestionCmd::Answer { id, text } => {
+            question::answer_question(&p.root, &id, &text).map_err(usage)?;
+            outln!("{id} answered");
+        }
+        QuestionCmd::List { waiting } => {
+            let qs: Vec<_> =
+                question::questions(&p.root).into_iter().filter(|q| !waiting || q.waiting(&p.root)).collect();
+            if j {
+                let v: Vec<_> = qs
+                    .iter()
+                    .map(|q| {
+                        json!({"id": q.id, "node": q.node, "text": q.text, "answer": q.answer, "waiting": q.waiting(&p.root)})
+                    })
+                    .collect();
+                outln!("{}", json!({"schema": 1, "questions": v}));
+            } else {
+                for q in &qs {
+                    outln!(
+                        "{} [{}] {}{}",
+                        q.id,
+                        q.node,
+                        q.text,
+                        q.answer.as_ref().map_or(String::new(), |a| format!(" -> {a}"))
+                    );
+                }
+            }
+        }
+    }
+    Ok(0)
 }
 
 fn cmd_gate(p: &Project, mode: &str, j: bool) -> Res {
