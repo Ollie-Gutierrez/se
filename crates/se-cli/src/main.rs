@@ -144,7 +144,7 @@ enum Command {
         /// Launch template file instead of a built-in
         #[arg(long)]
         harness_file: Option<PathBuf>,
-        /// Map a tier to a model for this run, e.g. strong=provider/model
+        /// Map a tier to a model for this run, e.g. strong=provider/model; overrides the config files
         #[arg(long = "tier", value_name = "TIER=MODEL")]
         tiers: Vec<String>,
         #[arg(long, default_value_t = 20)]
@@ -273,14 +273,13 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Run { task, harness, harness_file, tiers, max_sessions, timeout } => {
             let template = se_core::harness::Template::load(&harness, harness_file.as_deref()).map_err(usage)?;
             let task = task.map(|t| parse_ids(&p, &[t]).map(|mut v| v.remove(0))).transpose()?;
-            let tiers = tiers
-                .iter()
-                .map(|t| {
-                    t.split_once('=')
-                        .map(|(a, b)| (a.to_owned(), b.to_owned()))
-                        .ok_or_else(|| usage(format!("--tier '{t}' must be TIER=MODEL")))
-                })
-                .collect::<Result<_, _>>()?;
+            let mut mapped = se_core::harness::load_tiers(&p.root, se_core::harness::global_config_dir().as_deref())
+                .map_err(usage)?;
+            for t in &tiers {
+                let (a, b) = t.split_once('=').ok_or_else(|| usage(format!("--tier '{t}' must be TIER=MODEL")))?;
+                mapped.insert(a.to_owned(), b.to_owned());
+            }
+            let tiers = mapped;
             let opts = se_core::harness::Options {
                 task,
                 max_sessions,

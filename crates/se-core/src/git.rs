@@ -109,6 +109,12 @@ pub fn user_name(root: &Path) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Whether git tracks `path` (relative to `root`).
+pub fn is_tracked(root: &Path, path: &Path) -> bool {
+    let rel = path.to_string_lossy();
+    git(root, &["ls-files", "--error-unmatch", "--", &rel]).is_ok_and(|o| o.status.success())
+}
+
 /// Tracked and untracked-but-not-ignored files, relative to `root`. None outside a git repo.
 pub fn ls_files(root: &Path) -> Option<Vec<PathBuf>> {
     let out = git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).ok()?;

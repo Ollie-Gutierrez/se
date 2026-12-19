@@ -40,6 +40,47 @@ fn text() -> String {
     "text".into()
 }
 
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+}
+
+/// The user's global se configuration directory.
+pub fn global_config_dir() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("se"))
+}
+
+/// Project-local tier mapping, kept out of version control.
+pub const PROJECT_TIERS: &str = ".se/tiers.toml";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TierFile {
+    #[serde(default)]
+    tiers: BTreeMap<String, String>,
+}
+
+/// Tier-to-model mappings from configuration outside the project's work products:
+/// `tiers.toml` in `global` first, then the project's untracked `.se/tiers.toml`
+/// over it. A tracked project file is refused, since it would put model names
+/// into the project.
+pub fn load_tiers(root: &Path, global: Option<&Path>) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    let project = root.join(PROJECT_TIERS);
+    if crate::git::is_tracked(root, Path::new(PROJECT_TIERS)) {
+        return Err(format!(
+            "{PROJECT_TIERS} is tracked by git; untrack it or move the mapping to the global tiers.toml so model names stay out of the project"
+        ));
+    }
+    for file in global.map(|g| g.join("tiers.toml")).into_iter().chain([project]) {
+        let Ok(src) = std::fs::read_to_string(&file) else { continue };
+        let f: TierFile = toml::from_str(&src).map_err(|e| format!("{}: {e}", file.display()))?;
+        out.extend(f.tiers);
+    }
+    Ok(out)
+}
+
 const BUILTIN: &[(&str, &str)] = &[("maki", include_str!("../../../knowledge/harnesses/maki.toml"))];
 
 impl Template {
@@ -54,20 +95,16 @@ impl Template {
                 .ok_or_else(|| format!("no built-in harness '{name}'; pass --harness-file"))?,
         };
         let mut value: toml::Table = toml::from_str(&base).map_err(|e| format!("harness template: {e}"))?;
-        if file.is_none() {
-            let dir = std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-            if let Some(over) = dir.map(|d| d.join("se/harnesses").join(format!("{name}.toml")))
-                && let Ok(src) = std::fs::read_to_string(&over)
-            {
-                let o: toml::Table = toml::from_str(&src).map_err(|e| format!("{}: {e}", over.display()))?;
-                for (k, v) in o {
-                    match (value.get_mut(&k), v) {
-                        (Some(toml::Value::Table(t)), toml::Value::Table(n)) => t.extend(n),
-                        (_, v) => {
-                            value.insert(k, v);
-                        }
+        if file.is_none()
+            && let Some(over) = global_config_dir().map(|d| d.join("harnesses").join(format!("{name}.toml")))
+            && let Ok(src) = std::fs::read_to_string(&over)
+        {
+            let o: toml::Table = toml::from_str(&src).map_err(|e| format!("{}: {e}", over.display()))?;
+            for (k, v) in o {
+                match (value.get_mut(&k), v) {
+                    (Some(toml::Value::Table(t)), toml::Value::Table(n)) => t.extend(n),
+                    (_, v) => {
+                        value.insert(k, v);
                     }
                 }
             }

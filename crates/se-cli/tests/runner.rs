@@ -113,8 +113,17 @@ fn project(name: &str) -> PathBuf {
 }
 
 fn se(root: &Path, args: &[&str]) -> (i32, String) {
-    let out =
-        Command::new(env!("CARGO_BIN_EXE_se")).args(args).current_dir(root).env_remove("SE_ROOT").output().unwrap();
+    se_in(root, &root.join("no-global-config"), args)
+}
+
+fn se_in(root: &Path, config: &Path, args: &[&str]) -> (i32, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_se"))
+        .args(args)
+        .current_dir(root)
+        .env_remove("SE_ROOT")
+        .env("XDG_CONFIG_HOME", config)
+        .output()
+        .unwrap();
     (
         out.status.code().unwrap(),
         format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
@@ -388,7 +397,7 @@ case $role in
 esac
 "#;
 
-fn key_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+fn key_setup(name: &str) -> PathBuf {
     let root = project(name);
     write(&root, "mutate.ok", "");
     write(&root, "fake-agent.sh", KEY_AGENT);
@@ -399,6 +408,11 @@ fn key_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
+    root
+}
+
+fn key_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+    let root = key_setup(name);
     let mut args = vec!["run", "--task", "TSK-002", "--harness-file", "fake.toml"];
     for t in tiers {
         args.extend(["--tier", t]);
@@ -433,6 +447,55 @@ fn test_STR_007_reviewer_on_the_implementers_model_is_refused() {
     assert_ne!(code, 0, "{out}");
     assert!(out.contains("is the same as the implementer session"), "{out}");
     assert!(!read(&root, "se/tasks.md").contains("TSK-002 Subtract\nsee: STR-002\nstatus: done"));
+}
+
+fn run_key_task(root: &Path, config: &Path) -> (i32, String) {
+    se_in(root, config, &["run", "--task", "TSK-002", "--harness-file", "fake.toml"])
+}
+
+#[test]
+fn test_SYR_016_tiers_come_from_global_and_project_config() {
+    let root = key_setup("tier-config");
+    let global = root.join("cfg");
+    write(&global, "se/tiers.toml", "[tiers]\nmedium = \"g/medium\"\nstrong = \"g/strong\"\n");
+    write(&root, ".se/tiers.toml", "[tiers]\nstrong = \"p/strong\"\n");
+    let (code, out) = run_key_task(&root, &global);
+    assert_eq!(code, 0, "{out}");
+    let actions: Vec<String> = std::fs::read_dir(root.join("se/.runs/TSK-002"))
+        .unwrap()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("action.json")).ok())
+        .collect();
+    assert!(actions.iter().any(|a| a.contains("\"role\":\"assessor\"")), "{actions:?}");
+    assert!(!read(&root, "se/tasks.md").contains("p/strong"));
+}
+
+#[test]
+fn test_SYR_016_tracked_project_tier_file_is_refused() {
+    let root = key_setup("tier-tracked");
+    write(&root, ".se/tiers.toml", "[tiers]\nmedium = \"a/a\"\nstrong = \"b/b\"\n");
+    let ok = Command::new("sh")
+        .arg("-c")
+        .arg("git add -f .se/tiers.toml && git commit -qm tiers")
+        .current_dir(&root)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let (code, out) = run_key_task(&root, &root.join("cfg"));
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("is tracked by git"), "{out}");
+}
+
+#[test]
+fn test_SYR_016_project_tier_file_overrides_global_and_flag_overrides_both() {
+    let root = key_setup("tier-precedence");
+    let global = root.join("cfg");
+    write(&global, "se/tiers.toml", "[tiers]\nmedium = \"same/model\"\nstrong = \"same/model\"\n");
+    let (code, out) = run_key_task(&root, &global);
+    assert_ne!(code, 0, "global alone clashes: {out}");
+    write(&root, ".se/tiers.toml", "[tiers]\nstrong = \"other/model\"\n");
+    let (code, out) = run_key_task(&root, &global);
+    assert_eq!(code, 0, "the project file wins over global: {out}");
 }
 
 #[test]
