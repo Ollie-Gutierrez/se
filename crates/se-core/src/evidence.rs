@@ -8,9 +8,9 @@
 
 use crate::glob;
 use crate::item::Id;
+use crate::plan::Plan;
 use crate::predicate;
 use crate::schema;
-use crate::semp::Semp;
 use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -142,8 +142,8 @@ pub struct AdapterDef {
 }
 
 /// Adapters from the SEMP `## Evidence adapters` table, or the built-in defaults.
-pub fn adapters(semp: &Semp) -> Result<Vec<AdapterDef>, String> {
-    let Some(rows) = semp.table("Evidence adapters") else {
+pub fn adapters(plan: &Plan) -> Result<Vec<AdapterDef>, String> {
+    let Some(rows) = plan.table("Evidence adapters") else {
         return Ok(vec![
             AdapterDef {
                 name: "junit".into(),
@@ -320,9 +320,9 @@ pub struct Collected {
     pub problems: Vec<String>,
 }
 
-pub fn collect(root: &Path, semp: &Semp) -> Collected {
+pub fn collect(root: &Path, plan: &Plan) -> Collected {
     let mut c = Collected::default();
-    let defs = match adapters(semp) {
+    let defs = match adapters(plan) {
         Ok(d) => d,
         Err(e) => {
             c.problems.push(e);
@@ -361,8 +361,8 @@ pub fn collect(root: &Path, semp: &Semp) -> Collected {
 
 /// Runs each adapter's fixture: the first file in the fixture directory other
 /// than `expected.jsonl` is the input; output must equal `expected.jsonl`.
-pub fn check_fixtures(root: &Path, semp: &Semp) -> Vec<String> {
-    let defs = match adapters(semp) {
+pub fn check_fixtures(root: &Path, plan: &Plan) -> Vec<String> {
+    let defs = match adapters(plan) {
         Ok(d) => d,
         Err(e) => return vec![e],
     };

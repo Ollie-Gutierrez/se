@@ -1,26 +1,26 @@
-//! Minimal SEMP reading: level-2 sections and Markdown tables (spec 8.3).
+//! Minimal Project Plan reading: level-2 sections and Markdown tables (spec 8.3).
 //! Full SEMP parsing arrives in M6; this covers what evidence needs.
 
 use std::path::Path;
 
-pub const SEMP_FILE: &str = "se/semp.md";
+pub const PLAN_FILE: &str = "se/project-plan.md";
 
-pub struct Semp {
+pub struct Plan {
     src: String,
 }
 
-impl Semp {
-    /// Missing SEMP reads as empty, so defaults apply.
-    pub fn load(root: &Path) -> std::io::Result<Semp> {
-        match std::fs::read_to_string(root.join(SEMP_FILE)) {
-            Ok(src) => Ok(Semp { src }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Semp { src: String::new() }),
+impl Plan {
+    /// Missing Project Plan reads as empty, so defaults apply.
+    pub fn load(root: &Path) -> std::io::Result<Plan> {
+        match std::fs::read_to_string(root.join(PLAN_FILE)) {
+            Ok(src) => Ok(Plan { src }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Plan { src: String::new() }),
             Err(e) => Err(e),
         }
     }
 
-    pub fn parse(src: &str) -> Semp {
-        Semp { src: src.to_owned() }
+    pub fn parse(src: &str) -> Plan {
+        Plan { src: src.to_owned() }
     }
 
     /// Body of `## <title>` (case-insensitive), up to the next level-1 or level-2 heading.
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn reads_table_rows() {
-        let s = Semp::parse(
+        let s = Plan::parse(
             "# SEMP\n\n## Environments\n\nText.\n\n| Name | Description |\n|---|---|\n| ref | CI box |\n| dev | laptop |\n\n## Other\n| a |\n",
         );
         assert_eq!(s.table("environments").unwrap(), vec![vec!["ref", "CI box"], vec!["dev", "laptop"]]);

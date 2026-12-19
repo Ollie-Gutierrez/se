@@ -92,7 +92,7 @@ fn project(name: &str) -> PathBuf {
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for (p, s) in [
-        ("se/semp.md", SEMP),
+        ("se/project-plan.md", SEMP),
         ("se/requirements.md", ITEMS),
         ("se/tasks.md", TASKS),
         ("se/gate", GATE),
@@ -194,14 +194,14 @@ fn test_SYR_002_writer_cannot_touch_checks() {
     let root = project("writer-tamper");
     let a = step(&root, "TSK-001");
     write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
-    write(&root, "se/semp.md", "# hacked\n");
+    write(&root, "se/project-plan.md", "# hacked\n");
     write(&root, "se/gate", "#!/bin/sh\nexit 0\n");
     write(&root, "lint.conf", "lenient\n");
     let r = report(&root, &a);
-    for f in ["se/semp.md", "se/gate", "lint.conf"] {
+    for f in ["se/project-plan.md", "se/gate", "lint.conf"] {
         assert!(has(&r, "messages", &format!("reverted {f}")), "{f}: {r}");
     }
-    assert_eq!(read(&root, "se/semp.md"), SEMP);
+    assert_eq!(read(&root, "se/project-plan.md"), SEMP);
     assert_eq!(read(&root, "lint.conf"), "strict\n");
     assert_eq!(r["phase"], "implementer", "honest tests still pass verification: {r}");
 }

@@ -153,7 +153,7 @@ pub fn apply(p: &Project, edit: Edit) -> Result<Applied, Error> {
     let after = Project { root: p.root.clone(), files, parse_issues: p.parse_issues.clone() };
     let before: HashSet<_> = check::check(p, false).iter().map(key).collect();
     let now = check::check(&after, false);
-    let terms = crate::lint::SolutionTerms::from_semp(&crate::semp::Semp::load(&p.root).map_err(Error::Io)?);
+    let terms = crate::lint::SolutionTerms::from_plan(&crate::plan::Plan::load(&p.root).map_err(Error::Io)?);
     let lint_of = |proj: &Project| proj.get(&id).map(|i| crate::lint::lint_item(i, &terms)).unwrap_or_default();
     let lint_before: HashSet<_> = lint_of(p).iter().map(key).collect();
     let lint_now = lint_of(&after);

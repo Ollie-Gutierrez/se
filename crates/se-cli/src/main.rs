@@ -4,9 +4,9 @@ use se_core::cost;
 use se_core::edit::{self, Changes, Edit};
 use se_core::graph;
 use se_core::item::{File, Id};
+use se_core::plan::Plan;
 use se_core::project::{self, Project};
 use se_core::reference::{Corpus, Ref};
-use se_core::semp::Semp;
 use se_core::status;
 use se_core::{evidence, gate, lint, runner, vcrm};
 use serde_json::json;
@@ -394,7 +394,7 @@ fn cmd_gate(p: &Project, mode: &str, j: bool) -> Res {
 }
 
 fn cmd_evidence(p: &Project, fixtures: bool, j: bool) -> Res {
-    let semp = Semp::load(&p.root)?;
+    let semp = Plan::load(&p.root)?;
     if fixtures {
         let problems = evidence::check_fixtures(&p.root, &semp);
         if j {
@@ -468,7 +468,7 @@ fn cmd_sign(
 }
 
 fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
-    let semp = Semp::load(&p.root)?;
+    let semp = Plan::load(&p.root)?;
     let c = evidence::collect(&p.root, &semp);
     let envs: Vec<String> =
         semp.table("Environments").unwrap_or_default().into_iter().filter_map(|r| r.into_iter().next()).collect();
@@ -552,7 +552,7 @@ fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
 
 fn cmd_lint(p: &Project, raw: &[String], j: bool) -> Res {
     let ids = parse_ids(p, raw)?;
-    let terms = lint::SolutionTerms::from_semp(&Semp::load(&p.root)?);
+    let terms = lint::SolutionTerms::from_semp(&Plan::load(&p.root)?);
     let fs = lint::lint(p.items().filter(|i| ids.is_empty() || ids.contains(&i.id)), &terms);
     let errors = fs.iter().filter(|f| f.severity == Severity::Error).count();
     let warnings = fs.len() - errors;

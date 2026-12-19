@@ -6,8 +6,8 @@
 
 use crate::check::{Finding, Severity};
 use crate::item::Item;
+use crate::plan::Plan;
 use crate::predicate::UNITS;
-use crate::semp::Semp;
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -102,7 +102,7 @@ impl SolutionTerms {
     }
 
     /// Parses `## Solution terms`: a `from: EL, IF, DR` line, then terms separated by commas or list bullets.
-    pub fn from_semp(semp: &Semp) -> SolutionTerms {
+    pub fn from_plan(semp: &Plan) -> SolutionTerms {
         let Some(body) = semp.section("Solution terms") else {
             return SolutionTerms::default();
         };

@@ -140,6 +140,6 @@ pub fn allowed_values(key: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Files under `se/` that hold no items.
-pub const NON_ITEM_FILES: &[&str] = &["semp.md", "progress.md", "glossary.md"];
+pub const NON_ITEM_FILES: &[&str] = &["project-plan.md", "progress.md", "glossary.md"];
 /// Directories under `se/` that hold no items (nodes are walked separately).
 pub const NON_ITEM_DIRS: &[&str] = &["views", "reviews", ".results", ".runs", ".spikes", "nodes"];

@@ -10,8 +10,8 @@ use crate::git;
 use crate::glob;
 use crate::item::{Id, Item};
 use crate::lint::statement;
+use crate::plan::Plan;
 use crate::project::Project;
-use crate::semp::Semp;
 use crate::vcrm::{self, Status};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,7 @@ pub struct Config {
     pub roles: BTreeMap<Role, RoleCfg>,
 }
 
-fn globs_in(semp: &Semp, section: &str) -> Option<Vec<String>> {
+fn globs_in(semp: &Plan, section: &str) -> Option<Vec<String>> {
     let body = semp.section(section)?;
     let v: Vec<String> = body
         .lines()
@@ -98,7 +98,7 @@ fn globs_in(semp: &Semp, section: &str) -> Option<Vec<String>> {
 
 impl Config {
     /// From the SEMP `## Test paths`, `## Toolchain files` and `## Roles` sections, with defaults.
-    pub fn from_semp(semp: &Semp) -> Config {
+    pub fn from_semp(semp: &Plan) -> Config {
         let mut roles = BTreeMap::from([
             (Role::TestEngineer, RoleCfg { tier: "medium".into(), thinking: "high".into(), iterations: 6 }),
             (Role::Implementer, RoleCfg { tier: "medium".into(), thinking: "high".into(), iterations: 8 }),
@@ -397,7 +397,7 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
     }
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let t = p.get(&id).expect("task still present");
-    let semp = Semp::load(root).map_err(|e| e.to_string())?;
+    let semp = Plan::load(root).map_err(|e| e.to_string())?;
     let cfg = Config::from_semp(&semp);
     let deny = cfg.deny();
     let task_owns = owns(t);
@@ -464,7 +464,7 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
         .clone()
         .filter(|r| r.id == run_id)
         .ok_or_else(|| format!("{run_id} is not the current run of {task}"))?;
-    let semp = Semp::load(root).map_err(|e| e.to_string())?;
+    let semp = Plan::load(root).map_err(|e| e.to_string())?;
     let cfg = Config::from_semp(&semp);
     let deny = cfg.deny();
     let mut msgs = Vec::new();
@@ -523,7 +523,7 @@ fn gate_failure(r: &gate::GateRun, mode: &str) -> Option<String> {
 }
 
 fn rows_for(root: &Path, p: &Project, fp: Option<&str>) -> Vec<vcrm::Row> {
-    let semp = Semp::load(root).unwrap_or_else(|_| Semp::parse(""));
+    let semp = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
     let envs: Vec<String> =
         semp.table("Environments").unwrap_or_default().into_iter().filter_map(|r| r.into_iter().next()).collect();
     let c = evidence::collect(root, &semp);
@@ -760,7 +760,7 @@ fn finish(root: &Path, t: &Item, st: &TaskState, msgs: &mut Vec<String>) -> Resu
 pub fn brief(root: &Path, id: &Id, role: Role) -> Result<String, String> {
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let t = p.get(id).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{id} is not a task"))?;
-    let cfg = Config::from_semp(&Semp::load(root).map_err(|e| e.to_string())?);
+    let cfg = Config::from_semp(&Plan::load(root).map_err(|e| e.to_string())?);
     let st = load_state(root, &t.id.raw).unwrap_or_else(|| TaskState::new(&t.id.raw, Phase::Writer));
     let allow: Vec<String> = match role {
         Role::TestEngineer => cfg.test_paths.iter().cloned().chain(owns(t)).collect(),
@@ -777,7 +777,7 @@ pub fn allowed_write(root: &Path, run_id: &str, path: &str) -> Result<(), String
     let task = run_id.split('/').next().unwrap_or_default();
     let st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
     let run = st.run.filter(|r| r.id == run_id).ok_or_else(|| format!("{run_id} is not a running session"))?;
-    let deny = Config::from_semp(&Semp::load(root).map_err(|e| e.to_string())?).deny();
+    let deny = Config::from_semp(&Plan::load(root).map_err(|e| e.to_string())?).deny();
     let p = Path::new(path);
     let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let rel = if p.is_absolute() {

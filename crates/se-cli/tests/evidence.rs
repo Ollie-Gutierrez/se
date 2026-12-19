@@ -106,7 +106,7 @@ fn project(name: &str) -> PathBuf {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
     let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
-    w("se/semp.md", SEMP);
+    w("se/project-plan.md", SEMP);
     w("se/requirements.md", ITEMS);
     w("se/gate", &GATE.replace("$(cat src/startup_ms)", "'\"$(cat src/startup_ms)\"'"));
     w("tools/csv-adapter", CSV_ADAPTER);
@@ -191,7 +191,7 @@ fn test_SYR_010_status_rolls_up() {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
     let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
-    w("se/semp.md", "# SEMP\n");
+    w("se/project-plan.md", "# SEMP\n");
     w("se/stakeholders.md", "# Stakeholders\n\n## STK-001 Owner\ninterest: high\ninfluence: high\n");
     w(
         "se/needs.md",
@@ -230,7 +230,7 @@ fn test_SYR_018_sign_requires_a_signer() {
     let root = std::env::temp_dir().join(format!("se-sign-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("se")).unwrap();
-    std::fs::write(root.join("se/semp.md"), "# SEMP\n").unwrap();
+    std::fs::write(root.join("se/project-plan.md"), "# SEMP\n").unwrap();
     std::fs::write(
         root.join("se/stakeholders.md"),
         "# Stakeholders\n\n## STK-001 Owner\ninterest: high\ninfluence: high\n",

@@ -13,7 +13,7 @@ cd "$work"
 cp -r "$here/lua" .maki/lua
 cp "$here/plugin.toml" .maki/plugin.toml
 echo 'require("se").setup()' > .maki/init.lua
-cat > se/semp.md <<'S'
+cat > se/project-plan.md <<'S'
 # SEMP
 
 ## Test paths
