@@ -743,3 +743,27 @@ comply: full
 existing: yes
 
 se shall accept a test result only when the result was produced against the code the result is judged with.
+
+## STR-047 Volatility reported between baselines
+from: NEED-023
+source: corpus topic: metrics
+derivation: The aggregate change rate of the requirement set shows whether the set has stabilised before a gate.
+rationale: Each change is controlled individually, but the rate of change across the set is what tells the owner whether the requirements are settled.
+class: functional
+verify: T
+criteria: Between two baselines, the counts of requirements added, changed and removed are reported.
+comply: full
+
+se shall report, between baselines, the count of requirements added, changed and removed.
+
+## STR-048 Key requirements recorded
+from: NEED-002
+source: corpus topic: key-requirements
+derivation: The strongest treatment in STR-006 and STR-007 applies to the requirements the owner designates as key, so the designation itself must be recorded.
+rationale: The requirements that drive the project must be pickable out of the set, or the strongest treatment cannot find them.
+class: functional
+verify: T
+criteria: Each requirement carries the owner's key designation or the absence of one, and the key set is listable.
+comply: full
+
+se shall record, for each requirement, whether the owner designates the requirement as key.
