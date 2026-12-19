@@ -13,6 +13,7 @@ pub mod lint;
 pub mod plan;
 pub mod predicate;
 pub mod project;
+pub mod question;
 pub mod reference;
 pub mod runner;
 pub mod schema;
