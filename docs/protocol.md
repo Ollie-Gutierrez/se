@@ -54,5 +54,3 @@ writer ──tests named, lint clean, all red──▶ implementer ──gate fu
 ```
 
 Tasks with no item needing new tests start at `implementer`. Accepted tests are committed and locked; the finished task is committed with `feat(TSK-n): <title>`.
-
-Executors should log each session's usage with `se cost add`.

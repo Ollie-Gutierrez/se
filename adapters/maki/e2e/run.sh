@@ -1,6 +1,6 @@
 #!/bin/sh
 # End to end: one real task through real maki with the se adapter loaded.
-# Usage: SE_E2E_MODEL=provider/model adapters/maki/e2e/run.sh [workdir]
+# Usage: SE_E2E_MODEL=provider/model SE_E2E_REVIEW_MODEL=other/model adapters/maki/e2e/run.sh [workdir]
 # Builds a throwaway calculator project, loads the adapter as a project
 # plugin, and runs `se run` on TSK-001. Costs a few cents of model usage.
 set -eu
@@ -61,8 +61,8 @@ printf 'se/.results/\nse/.runs/\n' > .gitignore
 # The built-in maki template plus --trust, so the project-local adapter loads.
 sed -e "s/\"maki\", \"-p\",/\"maki\", \"-p\", \"--trust\",/" -e "s/--system-prompt/${SE_E2E_PROMPT_FLAG:---system-prompt}/" "$here/../../knowledge/harnesses/maki.toml" > harness.toml
 git init -q && git config user.name e2e && git config user.email e2e@local && git add -A && git commit -qm init
-"$se" run --task TSK-001 --harness-file harness.toml --tier "medium=$model" --tier "strong=$model" --timeout 600
+"$se" run --task TSK-001 --harness-file harness.toml --tier "medium=$model" --tier "strong=${SE_E2E_REVIEW_MODEL:?set SE_E2E_REVIEW_MODEL to a different provider/model spec}" --timeout 600
 echo "--- tasks"; cat se/tasks.md
 echo "--- git log"; git log --oneline
-echo "--- cost"; "$se" status | grep cost
+echo "--- ledger"; cat se/reviews/ledger.jsonl 2>/dev/null || true
 echo "workdir: $work"

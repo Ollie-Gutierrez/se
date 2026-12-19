@@ -119,12 +119,3 @@ fn add_to_child_node_creates_file() {
     assert_eq!(text, "# Stakeholders\n\n## STK-002 Parent node\ninterest: high\ninfluence: high\n");
     assert!(se(&root, &["status"]).1.contains("engine: STK 1"));
 }
-
-#[test]
-fn cost_add_shows_in_status() {
-    let root = scratch("cost");
-    let (code, _) =
-        se(&root, &["cost", "add", "--role", "reviewer", "--stage", "sfr", "--input", "500", "--usd", "0.1"]);
-    assert_eq!(code, 0);
-    assert!(se(&root, &["status"]).1.contains("cost reviewer: 1 session(s), 500 in"));
-}

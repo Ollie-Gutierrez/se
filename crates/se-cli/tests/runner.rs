@@ -361,7 +361,6 @@ echo "finished $role"
         "{out}"
     );
     assert!(read(&root, "se/tasks.md").contains("status: done"));
-    assert_eq!(read(&root, "se/costs.jsonl").lines().count(), 2);
 }
 
 #[test]
@@ -381,26 +380,75 @@ fn test_SYR_001_allowed_write_answers() {
     assert_eq!(se(&root, &["allowed", "--run", run, "../escape"]).0, 1);
 }
 
+const KEY_AGENT: &str = r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
+case $role in
+  test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
+  implementer) printf 'echo $(($1 - $2))\n' > src/sub.sh ;;
+  assessor) echo "VERDICT: pass" ;;
+esac
+"#;
+
+fn key_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+    let root = project(name);
+    write(&root, "mutate.ok", "");
+    write(&root, "fake-agent.sh", KEY_AGENT);
+    write(
+        &root,
+        "fake.toml",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+    );
+    let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
+    assert!(ok.success());
+    let mut args = vec!["run", "--task", "TSK-002", "--harness-file", "fake.toml"];
+    for t in tiers {
+        args.extend(["--tier", t]);
+    }
+    let (code, out) = se(&root, &args);
+    (root, code, out)
+}
+
+fn session_model(root: &Path, role: &str) -> String {
+    let dir = root.join("se/.runs/TSK-002");
+    let d = std::fs::read_dir(&dir).unwrap().flatten().find(|e| e.file_name().to_string_lossy().ends_with(role));
+    std::fs::read_to_string(d.unwrap().path().join("model")).unwrap()
+}
+
 #[test]
 fn test_SYR_016_same_project_runs_under_two_tier_mappings() {
     let mut models = vec![];
-    for mapping in ["medium=alpha/one", "medium=beta/two"] {
-        let root = project("tiers");
-        write(&root, "fake-agent.sh", "exit 0\n");
-        write(&root, "fake.toml", "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n");
-        let ok =
-            Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
-        assert!(ok.success());
-        se(&root, &["run", "--task", "TSK-001", "--harness-file", "fake.toml", "--tier", mapping]);
-        let log = read(&root, "se/costs.jsonl");
-        let entry: Value = serde_json::from_str(log.lines().next().expect("a session ran")).unwrap();
-        models.push(entry["model"].as_str().unwrap().to_owned());
-        assert!(
-            !read(&root, "se/tasks.md").contains(mapping.split('=').nth(1).unwrap()),
-            "mapping leaked into the project"
-        );
+    for (i, mapping) in
+        [["medium=alpha/one", "strong=alpha/two"], ["medium=beta/one", "strong=beta/two"]].iter().enumerate()
+    {
+        let (root, code, out) = key_task(&format!("tiers{i}"), mapping);
+        assert_eq!(code, 0, "{out}");
+        models.push(session_model(&root, "implementer"));
+        assert!(!read(&root, "se/tasks.md").contains("/one"), "mapping leaked into the project");
     }
-    assert_eq!(models, ["alpha/one", "beta/two"]);
+    assert_eq!(models, ["alpha/one", "beta/one"]);
+}
+
+#[test]
+fn test_STR_007_reviewer_on_the_implementers_model_is_refused() {
+    let (root, code, out) = key_task("same-model", &["medium=m/a", "strong=m/a"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("shares its model with the implementer"), "{out}");
+    assert!(!read(&root, "se/tasks.md").contains("TSK-002 Subtract\nsee: STR-002\nstatus: done"));
+}
+
+#[test]
+fn test_STR_007_reviewer_on_a_different_model_is_marked_distinct() {
+    let (root, code, out) = key_task("distinct-model", &["medium=m/a", "strong=m/b"]);
+    assert_eq!(code, 0, "{out}");
+    let ledger = read(&root, "se/reviews/ledger.jsonl");
+    assert!(ledger.contains("\"distinct_model\":\"yes\""), "{ledger}");
+    assert!(!ledger.contains("m/a") && !ledger.contains("m/b"), "model names stay out of work products");
+}
+
+#[test]
+fn test_STR_007_unmapped_tiers_are_marked_unverified() {
+    let (root, code, out) = key_task("unmapped", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(read(&root, "se/reviews/ledger.jsonl").contains("\"distinct_model\":\"unverified\""));
 }
 
 #[test]

@@ -1,6 +1,5 @@
 use clap::{Args, Parser, Subcommand};
 use se_core::check::{self, Finding, Severity};
-use se_core::cost;
 use se_core::edit::{self, Changes, Edit};
 use se_core::graph;
 use se_core::item::{File, Id};
@@ -59,7 +58,7 @@ enum Command {
         /// Items to lint; default all
         ids: Vec<String>,
     },
-    /// Item counts, TBD/TBR, tasks, check summary, cost
+    /// Item counts, TBD/TBR, tasks, check summary
     Status,
     /// Canonical formatting of item files
     Fmt {
@@ -160,9 +159,6 @@ enum Command {
         #[arg(long, default_value = "implementer")]
         role: String,
     },
-    /// Cost and time log
-    #[command(subcommand)]
-    Cost(CostCmd),
 }
 
 #[derive(Args)]
@@ -199,40 +195,6 @@ enum ItemCmd {
         #[arg(long)]
         reason: String,
     },
-}
-
-#[derive(Subcommand)]
-enum CostCmd {
-    /// Append one entry (role `owner` for human time)
-    Add(CostArgs),
-}
-
-#[derive(Args)]
-struct CostArgs {
-    #[arg(long)]
-    role: String,
-    #[arg(long)]
-    stage: String,
-    #[arg(long)]
-    node: Option<String>,
-    #[arg(long)]
-    task: Option<String>,
-    #[arg(long = "item")]
-    items: Vec<String>,
-    #[arg(long)]
-    harness: Option<String>,
-    #[arg(long)]
-    model: Option<String>,
-    #[arg(long, default_value_t = 0)]
-    input: u64,
-    #[arg(long, default_value_t = 0)]
-    output: u64,
-    #[arg(long, default_value_t = 0)]
-    cached: u64,
-    #[arg(long, default_value_t = 0.0)]
-    usd: f64,
-    #[arg(long, default_value_t = 0)]
-    seconds: u64,
 }
 
 type Res = Result<u8, Box<dyn std::error::Error>>;
@@ -362,7 +324,6 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Evidence { check } => cmd_evidence(&p, check, j),
         Command::Sign { id, result, method, notes, by } => cmd_sign(&p, &id, &result, &method, notes, by, j),
         Command::Vcrm { strict } => cmd_vcrm(&p, strict, j),
-        Command::Cost(CostCmd::Add(a)) => cmd_cost_add(root, a, j),
     }
 }
 
@@ -501,30 +462,6 @@ fn cmd_vcrm(p: &Project, strict: bool, j: bool) -> Res {
     Ok(if ok { 0 } else { EXIT_FAILED })
 }
 
-fn cmd_cost_add(root: &Path, a: CostArgs, j: bool) -> Res {
-    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
-    let e = cost::Entry {
-        ts,
-        role: a.role,
-        stage: a.stage,
-        node: a.node,
-        task: a.task,
-        items: a.items,
-        harness: a.harness,
-        model: a.model,
-        input_tokens: a.input,
-        output_tokens: a.output,
-        cached_tokens: a.cached,
-        usd: a.usd,
-        seconds: a.seconds,
-    };
-    cost::append(root, &e)?;
-    if j {
-        outln!("{}", json!({"schema": 1, "ok": true}));
-    }
-    Ok(0)
-}
-
 fn print_findings(fs: &[Finding]) {
     for f in fs {
         let sev = match f.severity {
@@ -602,20 +539,6 @@ fn cmd_status(p: &Project, j: bool) -> Res {
         outln!("tasks: {}", t.join(", "));
     }
     outln!("check: {} error(s), {} gap(s), {} warning(s)", s.errors, s.gaps, s.warnings);
-    for (role, t) in &s.cost {
-        outln!(
-            "cost {role}: {} session(s), {} in / {} out / {} cached tokens, ${:.2}, {} s",
-            t.sessions,
-            t.input_tokens,
-            t.output_tokens,
-            t.cached_tokens,
-            t.usd,
-            t.seconds
-        );
-    }
-    if !s.cost_bad_lines.is_empty() {
-        outln!("warning: {} has malformed lines {:?}", cost::COST_FILE, s.cost_bad_lines);
-    }
     Ok(0)
 }
 

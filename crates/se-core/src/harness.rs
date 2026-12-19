@@ -3,7 +3,6 @@
 //! run in a directory and exit; everything that decides correctness happens in
 //! `runner::report`.
 
-use crate::cost;
 use crate::runner::{self, RUNS_DIR};
 use serde::Deserialize;
 use serde_json::Value;
@@ -103,11 +102,41 @@ fn harness_tools(t: &Template, root: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Routing check for a session that must not share a model with an earlier role
+/// on the same task. A known clash is refused; `yes` means every earlier session
+/// of that role ran on a known, different model, `unverified` means some model is unknown.
+fn distinct_from(
+    root: &Path,
+    task: Option<&str>,
+    role: Option<&str>,
+    model: Option<&str>,
+) -> Result<Option<&'static str>, String> {
+    let (Some(task), Some(role)) = (task, role) else { return Ok(None) };
+    let mut seen = 0;
+    let mut unknown = model.is_none();
+    for e in std::fs::read_dir(root.join(RUNS_DIR).join(task)).into_iter().flatten().flatten() {
+        if !e.file_name().to_string_lossy().ends_with(&format!("-{role}")) {
+            continue;
+        }
+        seen += 1;
+        match std::fs::read_to_string(e.path().join("model")).map(|m| m.trim().to_owned()) {
+            Ok(m) if !m.is_empty() && Some(m.as_str()) == model => {
+                return Err(format!(
+                    "{task}: this session shares its model with the {role}; map its tier to a different model"
+                ));
+            }
+            Ok(m) if !m.is_empty() => {}
+            _ => unknown = true,
+        }
+    }
+    Ok(Some(if unknown || seen == 0 { "unverified" } else { "yes" }))
+}
+
 pub struct Session {
     pub exit: Option<i32>,
     pub timed_out: bool,
     pub final_text: String,
-    pub usage: cost::Entry,
+    pub model: Option<String>,
 }
 
 /// Runs one spawn action through the template.
@@ -140,6 +169,11 @@ pub fn run_session(
     let model = opts.tiers.get(tier).or_else(|| t.tiers.get(tier)).cloned();
     if model.is_none() {
         let _ = writeln!(log, "note: tier '{tier}' has no model mapping; the harness default model is used");
+    }
+    let distinct = distinct_from(root, action["task"].as_str(), action["distinct_from"].as_str(), model.as_deref())?;
+    std::fs::write(dir.join("model"), model.as_deref().unwrap_or_default()).map_err(|e| e.to_string())?;
+    if let Some(d) = distinct {
+        std::fs::write(dir.join("distinct"), d).map_err(|e| e.to_string())?;
     }
     let vars: BTreeMap<&str, String> = BTreeMap::from([
         ("run_id", run_id.to_owned()),
@@ -187,31 +221,15 @@ pub fn run_session(
         std::thread::sleep(Duration::from_millis(200));
     };
     let raw = std::fs::read_to_string(&transcript).unwrap_or_default();
-    let mut usage = cost::Entry {
-        role: action["role"].as_str().unwrap_or("?").to_owned(),
-        stage: "build".into(),
-        task: action["task"].as_str().map(str::to_owned),
-        harness: Some(prog.clone()),
-        model,
-        seconds: start.elapsed().as_secs(),
-        ..Default::default()
-    };
-    let final_text = if t.output == "stream-json" { parse_stream_json(&raw, &mut usage) } else { raw.clone() };
+    let final_text = if t.output == "stream-json" { parse_stream_json(&raw) } else { raw.clone() };
     std::fs::write(dir.join("final.txt"), &final_text).map_err(|e| e.to_string())?;
-    Ok(Session { exit, timed_out, final_text, usage })
+    Ok(Session { exit, timed_out, final_text, model })
 }
 
-/// Final text and usage from a Claude-Code-style stream-json transcript.
-pub fn parse_stream_json(raw: &str, usage: &mut cost::Entry) -> String {
+/// Final text from a Claude-Code-style stream-json transcript.
+pub fn parse_stream_json(raw: &str) -> String {
     let result = raw.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).rfind(|v| v["type"] == "result");
-    let Some(r) = result else { return String::new() };
-    let u = &r["usage"];
-    let n = |k: &str| u[k].as_u64().unwrap_or(0);
-    usage.input_tokens = n("input_tokens") + n("cache_creation_input_tokens");
-    usage.cached_tokens = n("cache_read_input_tokens");
-    usage.output_tokens = n("output_tokens");
-    usage.usd = r["total_cost_usd"].as_f64().unwrap_or(0.0);
-    r["result"].as_str().unwrap_or_default().to_owned()
+    result.and_then(|r| r["result"].as_str().map(str::to_owned)).unwrap_or_default()
 }
 
 /// The step/report loop. Returns the last action (`done`, `blocked` or `wait`).
@@ -233,9 +251,6 @@ pub fn run(root: &Path, t: &Template, opts: &Options, log: &mut dyn Write) -> Re
         if s.timed_out {
             let _ = writeln!(log, "{run_id}: session timed out after {} s", opts.timeout.as_secs());
         }
-        let mut entry = s.usage;
-        entry.ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let _ = cost::append(root, &entry);
         let r = runner::report(root, &run_id, Some(&s.final_text))?;
         for m in r["messages"].as_array().into_iter().flatten().chain(r["failures"].as_array().into_iter().flatten()) {
             let _ = writeln!(log, "  {}", m.as_str().unwrap_or_default().lines().next().unwrap_or_default());
