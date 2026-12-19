@@ -136,7 +136,7 @@ in: accepted test files
 out: locked hashes
 
 ## FN-019 Review work
-from: STR-007
+from: STR-007, STR-044
 derivation: An independent reviewer judges every test set.
 description: Compile the review brief, run the assessor session and record the verdict in the ledger.
 in: task, items, code
@@ -299,3 +299,17 @@ derivation: Ordering and parallelism are domain knowledge of how agent work is r
 description: Choose the next runnable task from status, after links, ownership overlap and provider readiness.
 in: tasks, states
 out: next task or wait reason
+
+## FN-042 Start sessions
+from: STR-034
+derivation: Any capable harness can execute the work.
+description: Render the launch template and run one session through the harness.
+in: action, template
+out: session transcript, usage
+
+## FN-043 Verify sessions
+from: STR-001, STR-003, STR-004, STR-005, STR-006, STR-007, STR-008
+derivation: A session claim of done counts for nothing; the core verifies.
+description: Diff the tree, restore out-of-scope and locked changes, run the gate, judge evidence and advance the task.
+in: run state, session result
+out: task state, findings, tamper log
