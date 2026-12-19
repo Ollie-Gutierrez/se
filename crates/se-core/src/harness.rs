@@ -308,7 +308,7 @@ pub fn run_session(
     let raw = std::fs::read_to_string(&transcript).unwrap_or_default();
     let final_text = if t.output == "stream-json" { parse_stream_json(&raw) } else { raw.clone() };
     std::fs::write(dir.join("final.txt"), &final_text).map_err(|e| e.to_string())?;
-    let unavailable = t.output == "stream-json" && refused_to_start(&raw);
+    let unavailable = t.output == "stream-json" && (refused_to_start(&raw) || (timed_out && stalled_on_provider(&raw)));
     Ok(Session { exit, timed_out, final_text, unavailable })
 }
 
@@ -319,6 +319,12 @@ fn refused_to_start(raw: &str) -> bool {
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .rfind(|v| v["type"] == "result")
         .is_some_and(|r| r["is_error"] == true && r["num_turns"] == 0)
+}
+
+/// A session that timed out after only retrying a failing provider: no turn ever ran.
+fn stalled_on_provider(raw: &str) -> bool {
+    let types: Vec<Value> = raw.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).collect();
+    types.iter().any(|v| v["subtype"] == "api_retry") && !types.iter().any(|v| v["type"] == "assistant")
 }
 
 /// Final text from a Claude-Code-style stream-json transcript.

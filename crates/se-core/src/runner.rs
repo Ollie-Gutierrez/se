@@ -656,8 +656,12 @@ fn verify_implementer(
         }
     }
     if fail.is_empty() && items.iter().any(is_key) {
-        let product: Vec<String> =
-            kept.iter().filter(|k| matches_any(k, &owns(t))).map(|k| k.display().to_string()).collect();
+        let test_paths = Plan::load(root).map(|pl| Config::from_plan(&pl).test_paths).unwrap_or_default();
+        let product: Vec<String> = kept
+            .iter()
+            .filter(|k| matches_any(k, &owns(t)) && !matches_any(k, &test_paths))
+            .map(|k| k.display().to_string())
+            .collect();
         if !product.is_empty() {
             let out = std::process::Command::new(root.join(gate::GATE_SCRIPT))
                 .arg("mutate")
@@ -679,8 +683,15 @@ fn verify_implementer(
     }
     if fail.is_empty() {
         st.feedback.clear();
-        let review_all = Plan::load(root).map(|pl| Config::from_plan(&pl).review_all).unwrap_or(false);
-        let review = items.iter().any(is_key) || (review_all && !st.locked.is_empty());
+        let cfg = Plan::load(root).map(|pl| Config::from_plan(&pl));
+        let touched_tests = || {
+            let (Some(start), Ok(cfg)) = (&st.start_tree, &cfg) else { return false };
+            git::snapshot(root, SNAP_EXCLUDES)
+                .and_then(|now| git::changed(root, start, &now))
+                .is_ok_and(|ps| ps.iter().any(|p| matches_any(p, &cfg.test_paths)))
+        };
+        let review_all = cfg.as_ref().is_ok_and(|c| c.review_all);
+        let review = items.iter().any(is_key) || (review_all && (!st.locked.is_empty() || touched_tests()));
         st.phase = if review { Phase::Review } else { Phase::Done };
         if st.phase == Phase::Review && ledger_has(root, &review_key(root, t, items)?) {
             msgs.push("unchanged since a passed review; review skipped".into());
