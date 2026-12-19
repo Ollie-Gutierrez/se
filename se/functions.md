@@ -8,7 +8,7 @@ in: item files
 out: items with spans
 
 ## FN-002 Check item structure
-from: STR-012, STR-015, STR-021, STR-045
+from: STR-012, STR-015, STR-021, STR-045, STR-048
 derivation: Structure checks are what make the records complete and traceable.
 description: Validate IDs, attributes, links, directions and required fields across the whole project.
 in: items
@@ -188,7 +188,7 @@ out: impact listing
 retired: Merged into FN-024: impact is a query over the trace graph.
 
 ## FN-026 Control changes
-from: STR-022
+from: STR-019, STR-047
 derivation: Baselined work changes only through a record.
 description: Check that each changed baselined item is cited by a change or defect record.
 in: baseline diff, records

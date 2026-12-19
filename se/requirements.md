@@ -489,6 +489,7 @@ verify: T
 criteria: An item missing a required part is rejected and the message names the missing part.
 comply: full
 existing: yes
+retired: Duplicate of STR-045 recorded when a rejected script was retried.
 
 se shall record each need with source, rationale, priority and validation criteria.
 
