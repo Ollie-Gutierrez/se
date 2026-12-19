@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! Lint corpus: `tests/lint/R<n>.txt`. Lines starting `-` must trigger the
 //! file's rule, lines starting `+` must not. Optional tags before the text:
 //! `[performance]` sets class, `[criteria]` lints the text as criteria,
@@ -23,7 +24,7 @@ fn item(tags: &[&str], text: &str) -> Item {
 }
 
 #[test]
-fn corpus() {
+fn test_SYR_006_and_SYR_007_lint_corpus() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/lint");
     let terms =
         SolutionTerms::new(vec!["EL".into(), "IF".into(), "DR".into()], vec!["database".into(), "server".into()]);

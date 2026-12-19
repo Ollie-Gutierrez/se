@@ -346,7 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn render_is_canonical_and_idempotent() {
+    #[allow(non_snake_case)]
+fn test_SYR_011_render_canonical() {
         let src = "# T\n\n\n## SYR-1   Title  \nfrom:STR-1 ,  STR-2\nclass:   performance\nStatement with no blank line.   \n\n\n## SYR-2\n";
         let (f, _) = File::parse("x.md".into(), src);
         let out = f.render();

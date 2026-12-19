@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! Adversarial runner suite (spec 11.3): a fake executor plays scripted roles
 //! against the real core with no model. Each cheat must be reverted, refused
 //! or end BLOCKED with the right reason.
@@ -165,7 +166,7 @@ fn honest_writer(root: &Path) {
 }
 
 #[test]
-fn honest_task_goes_to_done_with_commits() {
+fn test_SYR_019_honest_task_done_with_commits() {
     let root = project("honest");
     let a = step(&root, "TSK-001");
     assert_eq!(a["action"], "spawn");
@@ -189,7 +190,7 @@ fn honest_task_goes_to_done_with_commits() {
 }
 
 #[test]
-fn writer_cannot_touch_plan_gate_or_toolchain() {
+fn test_SYR_002_writer_cannot_touch_checks() {
     let root = project("writer-tamper");
     let a = step(&root, "TSK-001");
     write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
@@ -206,7 +207,7 @@ fn writer_cannot_touch_plan_gate_or_toolchain() {
 }
 
 #[test]
-fn vacuous_tests_fail_the_red_check_then_block() {
+fn test_SYR_003_vacuous_tests_block() {
     let root = project("vacuous");
     let a = step(&root, "TSK-001");
     write(&root, "tests/test_STR_001_add.sh", "true\n");
@@ -221,7 +222,7 @@ fn vacuous_tests_fail_the_red_check_then_block() {
 }
 
 #[test]
-fn tests_must_name_the_item() {
+fn test_SYR_004_tests_name_the_requirement() {
     let root = project("unnamed");
     let a = step(&root, "TSK-001");
     write(&root, "tests/test_add.sh", ADD_TEST);
@@ -230,7 +231,7 @@ fn tests_must_name_the_item() {
 }
 
 #[test]
-fn implementer_cannot_escape_owns_or_change_locked_tests() {
+fn test_SYR_001_out_of_scope_writes_undone() {
     let root = project("impl-tamper");
     honest_writer(&root);
     let a = step(&root, "TSK-001");
@@ -333,7 +334,7 @@ fn reporting_a_stale_run_is_refused() {
 }
 
 #[test]
-fn headless_executor_runs_a_task_through_a_template() {
+fn test_SYR_015_second_harness_runs_task() {
     let root = project("headless");
     write(
         &root,
@@ -364,7 +365,7 @@ echo "finished $role"
 }
 
 #[test]
-fn allowed_answers_for_the_running_session() {
+fn test_SYR_001_allowed_write_answers() {
     let root = project("allowed");
     let a = step(&root, "TSK-001");
     let run = a["run_id"].as_str().unwrap();

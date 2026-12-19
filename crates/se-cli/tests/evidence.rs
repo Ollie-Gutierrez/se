@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! Evidence end to end in a scratch git repo: gate stamping, adapters,
 //! predicates, staleness, signing, and the cheats evidence must refuse.
 
@@ -124,7 +125,7 @@ fn project(name: &str) -> PathBuf {
 }
 
 #[test]
-fn evidence_end_to_end() {
+fn test_SYR_021_evidence_end_to_end() {
     let root = project("e2e");
     assert_eq!(se(&root, &["check"]).0, 0, "{}", se(&root, &["check"]).1);
     assert_eq!(se(&root, &["evidence", "--check"]).0, 0, "{}", se(&root, &["evidence", "--check"]).1);
@@ -160,7 +161,7 @@ fn evidence_end_to_end() {
 }
 
 #[test]
-fn changed_adapter_fails_its_fixture() {
+fn test_SYR_020_adapter_fixture_rejects() {
     let root = project("adapter");
     std::fs::write(
         root.join("tools/csv-adapter"),
@@ -173,7 +174,7 @@ fn changed_adapter_fails_its_fixture() {
 }
 
 #[test]
-fn gate_that_edits_code_is_not_stamped() {
+fn test_SYR_021_unstamped_gate() {
     let root = project("gate");
     std::fs::write(root.join("se/gate"), "#!/bin/sh\necho 900 > src/startup_ms\n").unwrap();
     let (code, out) = se(&root, &["gate", "full"]);

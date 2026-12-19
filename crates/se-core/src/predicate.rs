@@ -347,7 +347,8 @@ mod tests {
     }
 
     #[test]
-    fn percentile_nearest_rank_with_unit_conversion() {
+    #[allow(non_snake_case)]
+fn test_SYR_005_percentile_units() {
         let samples: Vec<f64> = (1..=100).map(|i| i as f64 * 20.0).collect(); // 20..2000 ms
         assert!(run("p95(t) <= 1.9 s, n >= 100", &[("t", &samples, "ms")]).pass);
         let o = run("p95(t) <= 1.8 s", &[("t", &samples, "ms")]);
@@ -356,7 +357,8 @@ mod tests {
     }
 
     #[test]
-    fn every_sample_and_missing_data() {
+    #[allow(non_snake_case)]
+fn test_SYR_005_every_sample_and_missing() {
         assert!(!run("t <= 10 ms", &[("t", &[1.0, 11.0], "ms")]).pass);
         assert!(run("t <= 10 ms", &[("t", &[1.0, 10.0], "ms")]).pass);
         assert!(!run("max(t) <= 10 ms", &[]).pass);

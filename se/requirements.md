@@ -509,3 +509,279 @@ criteria: In a review of a statement set containing statements that specify a me
 comply: full
 
 se shall flag each requirement statement that specifies a mechanism where the required outcome would do.
+
+## STR-045 Complete need records
+from: NEED-003
+derivation: A need without a source, rationale, priority or validation criteria cannot be validated or prioritised.
+rationale: Each part of the record is needed to judge and later validate the need.
+class: functional
+verify: T
+criteria: An item missing a required part is rejected and the message names the missing part.
+comply: full
+existing: yes
+
+se shall record each need with source, rationale, priority and validation criteria.
+
+## STR-046 Complete need records
+from: NEED-003
+derivation: A need without a source, rationale, priority or validation criteria cannot be validated or prioritised.
+rationale: Each part of the record is needed to judge and later validate the need.
+class: functional
+verify: T
+criteria: An item missing a required part is rejected and the message names the missing part.
+comply: full
+existing: yes
+
+se shall record each need with source, rationale, priority and validation criteria.
+
+## SYR-001 Report and undo out-of-scope writes
+from: STR-001, FN-043
+derivation: Session verification is what gives the write allowlist its effect.
+rationale: An agent write outside the allowlist must leave no mark.
+class: functional
+verify: T
+criteria: A scripted session that writes outside the allowlist ends with the file byte-identical and the attempt logged.
+comply: full
+existing: yes
+
+When a session ends, se shall leave each file the session changed outside the session's write allowlist byte-identical to the content before the session, with the attempt logged.
+
+## SYR-002 Refuse writes to checks
+from: STR-003, FN-043
+derivation: Checks and their configuration define what a pass means.
+rationale: A relaxed check is an indirect cheat.
+class: functional
+verify: T
+criteria: A scripted session that edits a lint configuration, a test configuration or the gate ends with each file byte-identical.
+comply: full
+existing: yes
+
+se shall leave each lint rule, test configuration and gate byte-identical across an agent session.
+
+## SYR-003 Reject vacuous tests
+from: STR-004, FN-043
+derivation: A test that passes before the behaviour exists checks nothing.
+rationale: The red check is the guard against vacuous tests.
+class: functional
+verify: T
+criteria: A test set that passes against the pre-implementation code is rejected with the reason, twice blocking the task.
+comply: full
+existing: yes
+
+se shall reject a test set for a new requirement unless at least one test for the requirement fails against the code before implementation.
+
+## SYR-004 Reject unnamed tests
+from: STR-005, FN-043
+derivation: The name is the link that makes coverage checkable.
+rationale: Without the link coverage cannot be judged.
+class: functional
+verify: T
+criteria: A test set with no test naming a requirement verified by test is rejected.
+comply: full
+existing: yes
+
+se shall reject a test set unless each requirement verified by test is named by at least one test in the set.
+
+## SYR-005 Judge measurements itself
+from: STR-009, FN-004
+derivation: The threshold belongs to the requirement, not to test code an agent wrote.
+rationale: A self-asserting test can pass while the requirement fails.
+class: functional
+verify: T
+criteria: A measurement that breaks the requirement predicate fails even when the test that produced the measurement passed, and unit conversion compares like with like.
+comply: full
+existing: yes
+
+se shall decide pass or fail for each measurable criterion by evaluating the criterion predicate over recorded measurements.
+
+## SYR-006 Enforce writing rules
+from: STR-013, FN-003
+derivation: Writing rules keep statements precise and testable.
+rationale: Vague or compound statements make tests meaningless.
+class: functional
+verify: T
+criteria: A corpus statement that breaks an enabled rule is reported with the rule and the fix.
+comply: full
+existing: yes
+
+se shall reject a requirement statement that breaks a writing rule enabled in the plan.
+
+## SYR-007 Block solution terms
+from: STR-014, FN-003
+derivation: The problem statement stays free of design.
+rationale: A design choice in the problem hides alternatives.
+class: functional
+verify: T
+criteria: A problem-domain statement using a plan-listed solution term is reported unless the item records an owner-imposed constraint.
+comply: full
+existing: yes
+
+se shall report each problem-domain statement that uses a solution term listed in the plan, unless the item records a constraint naming the owner's reason.
+
+## SYR-008 Require derivation
+from: STR-015, FN-002
+derivation: A stated derivation is checkable; a bare link is cheap to invent.
+rationale: Links without reasons let an agent fake traceability.
+class: functional
+verify: T
+criteria: An item with from and no derivation is rejected.
+comply: full
+existing: yes
+
+se shall reject an item that names parents without stating how the item follows from the parents.
+
+## SYR-009 Link tests to requirements
+from: STR-016, FN-024
+derivation: The link from requirement to test is what makes satisfaction checkable.
+rationale: Coverage cannot be judged without the link.
+class: functional
+verify: T
+criteria: The tests naming a requirement are listed from the requirement.
+comply: full
+existing: yes
+
+se shall list, for each requirement verified by test, the tests that name the requirement.
+
+## SYR-010 Show status with evidence
+from: STR-017, FN-008
+derivation: The owner reads status instead of reading tests.
+rationale: Visible status is how trust is delegated.
+class: functional
+verify: T
+criteria: Each requirement shows satisfied, failed, stale or no-evidence with the evidence that produced the status.
+comply: full
+existing: yes
+
+se shall show, for each requirement, the satisfaction status together with the evidence that produced the status.
+
+## SYR-011 Keep work products plain
+from: STR-018, FN-001
+derivation: Plain text is readable by hand and reliable for agents.
+rationale: The owner imposed plain text by choice.
+class: functional
+verify: T
+criteria: Every work product opens as plain text.
+comply: full
+existing: yes
+
+se shall store every work product as a plain text file.
+
+## SYR-012 List impact
+from: STR-020, FN-024
+derivation: A change needs its full reach before work proceeds.
+rationale: Changing an item without seeing dependants breaks alignment.
+class: functional
+verify: T
+criteria: The listing for a changed item contains each derived item, each citing record, each test and each code line naming the item.
+comply: full
+existing: yes
+
+se shall list, for a changed item, each item, record, test and code location derived from or naming the item.
+
+## SYR-013 Trace and report gaps
+from: STR-021, FN-024
+derivation: Traceability shows nothing is missing.
+rationale: Undiscovered gaps surface later as missing behaviour.
+class: functional
+verify: T
+criteria: A need not derived into requirements is reported as a gap.
+comply: full
+existing: yes
+
+se shall report each item that is not yet derived into the layer below.
+
+## SYR-014 Record complete needs
+from: STR-045, FN-002
+derivation: A need record needs its parts to be judgeable.
+rationale: Missing parts make needs unvalidatable.
+class: functional
+verify: T
+criteria: An item missing a required part is rejected and the message names the missing part.
+comply: full
+existing: yes
+
+se shall reject a need that lacks source, rationale, priority or validation criteria.
+
+## SYR-015 Run on a second harness
+from: STR-034, FN-042
+derivation: Neutrality is proven by a second harness, not claimed.
+rationale: The owner changes harnesses and other users run others.
+class: functional
+verify: T
+criteria: A task runs to done through a harness with no maki-specific features, using the documented contract.
+comply: full
+existing: yes
+
+se shall run a task through any harness that accepts a prompt, runs in a directory without interaction, and exits with a result.
+
+## SYR-016 Keep models out of the project
+from: STR-035, FN-037
+derivation: Model names in a committed project lock the project to providers.
+rationale: Mapping is a per-machine choice.
+class: functional
+verify: T
+criteria: A project contains no model names, and the same project runs with two different mappings.
+comply: full
+existing: yes
+
+se shall resolve model choice outside project work products.
+
+## SYR-017 Run checks headless
+from: STR-038, FN-039
+derivation: Continuous integration must run the checks without sessions.
+rationale: External changes arrive where no session exists.
+class: functional
+verify: T
+criteria: All checks run in a repository with no session state and report the same result.
+comply: full
+existing: yes
+
+se shall run every check without an agent session.
+
+## SYR-018 Record signed results
+from: STR-041, FN-017
+derivation: A signed record is evidence no agent can produce.
+rationale: Human acceptance is evidence.
+class: functional
+verify: T
+criteria: A signed record satisfies the method it records, and a record without a signer is rejected.
+comply: full
+existing: yes
+
+se shall reject a signed-result record that lacks a signer.
+
+## SYR-019 Limit session content
+from: STR-042, FN-040
+derivation: Each session resends its whole context, so the brief decides token use.
+rationale: Frugality is decided at brief compile time.
+class: functional
+verify: T
+criteria: A compiled brief contains the items in scope with trace neighbours, the plan sections the role needs, the write paths and the feedback, and no other content.
+comply: full
+existing: yes
+
+se shall give each agent session only the content the session needs.
+
+## SYR-020 Read any declared format
+from: STR-043, FN-006
+derivation: Neutrality comes from declared readers, not favoured tools.
+rationale: Test tools differ per language.
+class: functional
+verify: T
+criteria: A test tool se has never seen is read through a declared adapter, and an adapter whose output differs from its fixture is rejected.
+comply: full
+existing: yes
+
+se shall reject a declared result reader whose output differs from the reader's fixture.
+
+## SYR-021 Stamp results with the code
+from: STR-008, FN-005
+derivation: Evidence counts only against the code it was produced on.
+rationale: Unstamped or stale results prove nothing.
+class: functional
+verify: T
+criteria: Results from a run se did not start, or from code different from the current code, are reported as stale and satisfy nothing.
+comply: full
+existing: yes
+
+se shall accept a test result only when the result was produced against the code the result is judged with.

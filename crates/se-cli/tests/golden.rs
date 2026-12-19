@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! Golden tests: run commands against fixture projects and compare stdout and
 //! exit code with `tests/fixtures/projects/<name>/expected/<case>.txt`.
 //! Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
@@ -24,7 +25,7 @@ fn fixtures() -> PathBuf {
 }
 
 #[test]
-fn golden() {
+fn test_SYR_013_golden_outputs() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let mut failures = Vec::new();
     for (project, case, args) in CASES {

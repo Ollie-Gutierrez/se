@@ -8,7 +8,7 @@ in: item files
 out: items with spans
 
 ## FN-002 Check item structure
-from: STR-012, STR-015, STR-021
+from: STR-012, STR-015, STR-021, STR-045
 derivation: Structure checks are what make the records complete and traceable.
 description: Validate IDs, attributes, links, directions and required fields across the whole project.
 in: items
@@ -36,7 +36,7 @@ in: mode
 out: results, exit code, output
 
 ## FN-006 Collect evidence
-from: STR-008, STR-036, STR-043
+from: STR-008, STR-043
 derivation: Evidence must arrive in one canonical form whatever the test tool.
 description: Run the declared adapters over result files, validate the records, and turn external formats into canonical records.
 in: result files, adapter declarations
@@ -188,7 +188,7 @@ out: impact listing
 retired: Merged into FN-024: impact is a query over the trace graph.
 
 ## FN-026 Control changes
-from: STR-020, STR-023
+from: STR-022
 derivation: Baselined work changes only through a record.
 description: Check that each changed baselined item is cited by a change or defect record.
 in: baseline diff, records
