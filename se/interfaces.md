@@ -8,6 +8,7 @@ maturity: provisional
 verify: T
 criteria: The step and report messages in docs/protocol.md round-trip: a fake executor drives a task to done through them.
 key: yes
+existing: yes
 
 The action and report JSON contract between the core and any executor.
 
@@ -20,6 +21,7 @@ verify: T
 criteria: se/gate with fast, test and full modes runs under SE_RESULTS and exits 0 only when the checks pass.
 external: yes
 key: yes
+existing: yes
 
 The project's own gate script: modes, exit codes and result files.
 
@@ -31,6 +33,7 @@ maturity: frozen
 verify: T
 criteria: Adapters produce records that validate against the schema, and a record that breaks the schema is rejected.
 external: yes
+existing: yes
 
 Canonical evidence records and the adapters that produce them, each with a fixture.
 
@@ -41,6 +44,7 @@ consumer: EL-003
 maturity: provisional
 verify: T
 criteria: A template fills from an action and runs a session to completion in a second harness.
+existing: yes
 
 Per-harness launch templates with placeholders and tier mappings outside the project.
 
@@ -52,6 +56,7 @@ maturity: provisional
 verify: T
 criteria: A corpus directory with a section map answers topic and process lookups with page markers.
 external: yes
+existing: yes
 
 The local reference corpus contract: text, process file and section map.
 
@@ -62,6 +67,7 @@ consumer: EL-002
 maturity: frozen
 verify: T
 criteria: The command line reaches every core behaviour through the library API, with no logic of its own beyond output shaping.
+existing: yes
 
 The Rust library boundary between the core and the command line.
 

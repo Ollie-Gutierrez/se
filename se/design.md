@@ -33,7 +33,7 @@ from: SYR-008, DEC-004
 derivation: All decision logic must be testable without a model.
 rationale: Determinism is the basis of every check.
 class: constraint
-verify: I
+verify: T
 criteria: No model or provider client appears in crates/se-core.
 key: yes
 
@@ -44,7 +44,7 @@ from: SYR-001, DEC-004
 derivation: Snapshots, restore, baselines and fingerprints all rely on git.
 rationale: One seam to test and to swap.
 class: constraint
-verify: I
+verify: T
 criteria: No module other than the se-core git module runs git.
 
 se-core shall reach version control only through the git module.
@@ -56,6 +56,7 @@ rationale: One output contract for humans and machines.
 class: constraint
 verify: T
 criteria: Every command emits schema-versioned JSON with the json flag.
+existing: yes
 
 Every se command shall emit schema-versioned JSON.
 
@@ -67,6 +68,7 @@ class: constraint
 verify: T
 criteria: The adapter asks the core whether a path is writable and changes no rule itself.
 key: yes
+existing: yes
 
 se shall compute every write allowlist in the core.
 

@@ -55,3 +55,9 @@ from: STR-024
 approved: yes: the owner asked for the review findings on TSK-002 to be resolved
 
 Check: crates/se-cli/tests/baseline.rs. Authorises three added tests in that file, for exact interface IDs, clearing by a CHG, and a deleted interface in the report.
+
+## CHG-007 Existing interfaces and mechanical constraints
+from: IF-001, IF-002, IF-003, IF-004, IF-005, IF-006, DR-001, DR-002, DR-003, DR-004
+approved: yes: the owner asked to bring the satisfaction score up through tasks
+
+IF-001 to IF-006, DR-003 and DR-004 already exist in the build, so they are marked existing and get tests that name them. DR-001 and DR-002 change from inspection to test, since crates/se-core/tests/design_rules.rs now checks them mechanically (test_DR_001_core_has_no_model_client, test_DR_002_git_runs_only_in_the_git_module).
