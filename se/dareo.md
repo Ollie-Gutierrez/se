@@ -19,21 +19,25 @@ se is worth using for projects with more than one subsystem or more than a few w
 
 ## DEP-001 Coding agent harness
 kind: enabling-system
+owner: STK-001
 
 A program that runs agent sessions on behalf of se (actor in SCN-003). se depends on the harness accepting a prompt, running in a directory and exiting; any further enforcement inside the harness is optional.
 
 ## DEP-002 Model provider
 kind: enabling-system
+owner: STK-001
 
 The service that answers model requests (actor in SCN-004). Availability and usage limits are outside se's control.
 
 ## DEP-003 Project test tools
 kind: enabling-system
+owner: STK-001
 
 The project's own build, lint and test tools, reached through the project's gate. se reads their results; se does not replace them.
 
 ## DEP-004 Version control
 kind: enabling-system
+owner: STK-001
 
 git holds work products, baselines and history; se relies on it to detect and undo changes.
 

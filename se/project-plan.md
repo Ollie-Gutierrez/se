@@ -21,6 +21,7 @@
 | Name | Description |
 |---|---|
 | dev | Owner's NixOS machine, inside `nix develop` |
+| ci | Repository runner executing se gate on every external change (DEP-006) |
 
 ## Solution terms
 
@@ -53,17 +54,28 @@ Order derived from the interfaces (provider before consumer, frozen first):
 2. IF-006 core library seam (EL-001 to EL-002, frozen): integrated, verified by every command test.
 3. IF-001 executor protocol (EL-001 to EL-002 and EL-003): headless leg integrated and verified by the second-harness test; the maki leg by the end to end run.
 4. IF-004 launch templates (EL-004 to EL-003 through EL-002): integrated, verified by the end to end run.
-5. IF-007 knowledge contracts (EL-004 to EL-001 and EL-002): word lists integrated, prompts and templates verified at M7.
+5. IF-007 knowledge contracts (EL-004 to EL-001 and EL-002): word lists integrated; prompts and templates verified at M7 by test_IF_007_knowledge_files_load (every file under knowledge/prompts is read by the brief compiler and every template fills from an action), plus the owner's approval of the wording.
 6. IF-005 corpus map (DEP-005 to EL-001): integrated, descoped by DEC-005, no further work.
+
+Milestones: M6 is change control, baselines, executor protocol additions and the
+maki adapter tools that expose them; M7 is knowledge (prompts, templates, word
+lists) reviewed and approved by the owner.
 
 M6 integration steps, in the same order: change control and baselines on the
 core library seam first, then the executor protocol additions (ask, review
 packets, per-node involvement), then the maki adapter tools that expose them.
+M6 verifies them with the command tests (IF-006) and the fake-executor and
+second-harness tests (IF-001).
+
+Interface freeze points: IF-001 freezes when the M6 protocol additions pass the
+fake-executor and second-harness tests; IF-004 freezes after the end to end run
+passes; IF-007 freezes at the owner's M7 approval. STR-024 controls changes
+from each freeze.
 
 ## Involvement
 
-Root node: standard. The owner answers elicitation, signs gates, decides class A
-and B. Child nodes, when created, set their own involvement in their plan
+Root node: standard. The owner answers elicitation, signs gates, decides customer
+questions (class A) and design-authority questions (class B). Child nodes, when created, set their own involvement in their plan
 section at creation; the default for a child is digest-only with questions
 routed to the owner.
 
