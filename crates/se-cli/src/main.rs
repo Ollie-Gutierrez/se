@@ -79,6 +79,9 @@ enum Command {
     /// Add, update or retire items (validated before writing)
     #[command(subcommand)]
     Item(ItemCmd),
+    /// Compare baselines
+    #[command(subcommand)]
+    Baseline(BaselineCmd),
     /// Run se/gate MODE and stamp its results with the code fingerprint
     Gate {
         #[arg(default_value = "full")]
@@ -195,6 +198,19 @@ enum ItemCmd {
         #[arg(long)]
         reason: String,
     },
+    /// List items; --key lists the requirements the owner designates as key
+    List {
+        #[arg(long)]
+        key: bool,
+    },
+    /// Show an item with its key designation
+    Show { id: String },
+}
+
+#[derive(Subcommand)]
+enum BaselineCmd {
+    /// Requirements added, changed, removed and interface maturity changes between two baselines
+    Report { from: String, to: String },
 }
 
 type Res = Result<u8, Box<dyn std::error::Error>>;
@@ -319,6 +335,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
         Command::Impact { ids } => cmd_impact(&p, &ids, j),
         Command::Trace { node } => cmd_trace(&p, node.as_deref(), j),
         Command::Item(c) => cmd_item(&p, c, j),
+        Command::Baseline(BaselineCmd::Report { from, to }) => cmd_baseline(&p, &from, &to, j),
         Command::Gate { mode } => cmd_gate(&p, &mode, j),
         Command::Evidence { check } => cmd_evidence(&p, check, j),
         Command::Sign { id, result, method, notes, by } => cmd_sign(&p, &id, &result, &method, notes, by, j),
@@ -475,6 +492,7 @@ fn print_findings(fs: &[Finding]) {
 fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
     let mut fs = check::check(p, strict);
     fs.extend(se_core::change::check(p));
+    fs.extend(se_core::baseline::check(p));
     se_core::change::reopen(p)?;
     let count = |s| fs.iter().filter(|f| f.severity == s).count();
     let (e, g, w) = (count(Severity::Error), count(Severity::Gap), count(Severity::Warning));
@@ -645,9 +663,54 @@ fn changes(a: ChangeArgs) -> Result<Changes, Box<dyn std::error::Error>> {
     Ok(Changes { title: a.title, set, unset: a.unset, body: a.body })
 }
 
+fn cmd_baseline(p: &Project, from: &str, to: &str, j: bool) -> Res {
+    let r = se_core::baseline::report(&p.root, from, to).map_err(usage)?;
+    if j {
+        let mut v = serde_json::to_value(&r)?;
+        v["schema"] = json!(1);
+        outln!("{v}");
+        return Ok(0);
+    }
+    outln!("added: {}\nchanged: {}\nremoved: {}", r.added, r.changed, r.removed);
+    for m in &r.maturity {
+        outln!("{} maturity: {} -> {}", m.id, m.from.as_deref().unwrap_or("none"), m.to.as_deref().unwrap_or("none"));
+    }
+    Ok(0)
+}
+
+fn is_key(i: &se_core::item::Item) -> bool {
+    i.get("key").is_some_and(|k| k.trim() == "yes")
+}
+
 fn cmd_item(p: &Project, c: ItemCmd, j: bool) -> Res {
     let id_arg = |s: &str| Id::parse(s).ok_or_else(|| usage(format!("'{s}' is not an item ID")));
     let e = match c {
+        ItemCmd::List { key } => {
+            let items: Vec<_> = p.items().filter(|i| !key || is_key(i)).collect();
+            if j {
+                let v: Vec<_> =
+                    items.iter().map(|i| json!({"id": i.id.raw, "title": i.title, "key": is_key(i)})).collect();
+                outln!("{}", json!({"schema": 1, "items": v}));
+            } else {
+                for i in items {
+                    outln!("{} {}", i.id, i.title);
+                }
+            }
+            return Ok(0);
+        }
+        ItemCmd::Show { id } => {
+            let item = p.get(&id_arg(&id)?).ok_or_else(|| usage(format!("{id} does not exist")))?;
+            if j {
+                outln!("{}", json!({"schema": 1, "id": item.id.raw, "title": item.title, "key": is_key(item)}));
+            } else {
+                outln!("{} {}", item.id, item.title);
+                outln!("key: {}", if is_key(item) { "yes" } else { "no" });
+                for a in item.attrs.iter().filter(|a| a.key != "key") {
+                    outln!("{}: {}", a.key, a.value);
+                }
+            }
+            return Ok(0);
+        }
         ItemCmd::Add { prefix, node, changes: a } => Edit::Add { prefix, node, changes: changes(a)? },
         ItemCmd::Update { id, changes: a } => Edit::Update { id: id_arg(&id)?, changes: changes(a)? },
         ItemCmd::Retire { id, reason } => Edit::Retire { id: id_arg(&id)?, reason },

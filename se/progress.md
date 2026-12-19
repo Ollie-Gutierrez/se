@@ -1,1 +1,2 @@
 - TSK-001 done: Change control on baselined items
+- TSK-002 done: Baselines and volatility between them

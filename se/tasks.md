@@ -8,7 +8,7 @@ owns: crates/se-core/src/change.rs, crates/se-core/src/lib.rs, crates/se-core/sr
 ## TSK-002 Baselines and volatility between them
 see: STR-047, STR-048, STR-024
 after: TSK-001
-status: todo
+status: done
 owns: crates/se-core/src/baseline.rs, crates/se-core/src/lib.rs, crates/se-core/src/git.rs, crates/se-cli/src/main.rs
 
 ## TSK-003 Locked tests change only with an approved record

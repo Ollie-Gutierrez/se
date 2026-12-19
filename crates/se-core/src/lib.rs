@@ -1,3 +1,4 @@
+pub mod baseline;
 pub mod change;
 pub mod check;
 pub mod edit;

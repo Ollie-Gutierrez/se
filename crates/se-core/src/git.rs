@@ -109,6 +109,36 @@ pub fn user_name(root: &Path) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Content of `path` at `rev`.
+pub fn show(root: &Path, rev: &str, path: &Path) -> Option<String> {
+    let o = git(root, &["show", &format!("{rev}:{}", path.display())]).ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// Files under `dir` at `rev`.
+pub fn files_at(root: &Path, rev: &str, dir: &str) -> Vec<PathBuf> {
+    git(root, &["ls-tree", "-r", "--name-only", "-z", rev, "--", dir]).ok().filter(|o| o.status.success()).map_or_else(
+        Vec::new,
+        |o| {
+            o.stdout
+                .split(|b| *b == 0)
+                .filter(|s| !s.is_empty())
+                .map(|s| PathBuf::from(String::from_utf8_lossy(s).into_owned()))
+                .collect()
+        },
+    )
+}
+
+/// Latest baseline tag (`se/*`), only when git's top level is `root`.
+pub fn latest_baseline(root: &Path) -> Option<String> {
+    let top = ok_stdout(git(root, &["rev-parse", "--show-toplevel"]).ok()?, "git rev-parse").ok()?;
+    if std::fs::canonicalize(top).ok()? != std::fs::canonicalize(root).ok()? {
+        return None;
+    }
+    let tags = ok_stdout(git(root, &["tag", "--list", "se/*"]).ok()?, "git tag").ok()?;
+    tags.lines().map(str::trim).filter(|t| !t.is_empty()).max().map(str::to_owned)
+}
+
 /// Whether git tracks `path` (relative to `root`).
 pub fn is_tracked(root: &Path, path: &Path) -> bool {
     let rel = path.to_string_lossy();
