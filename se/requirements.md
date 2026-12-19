@@ -12,7 +12,7 @@ se shall ensure that a file change made outside a session's write allowlist has 
 
 ## STR-002 Accepted tests stay unchanged
 from: NEED-028
-derivation: Locking accepted tests is how a test is protected from weakening.
+derivation: Specialises STR-019: accepted tests are agreed items, and their change control is byte-identity until a change record authorises more.
 rationale: Weakening a test after acceptance is the cheat the need names.
 class: functional
 verify: T
@@ -58,11 +58,12 @@ derivation: Surviving mutants show tests that do not check the behaviour.
 rationale: Mutation testing is the strongest automated evidence that tests check behaviour; not every language supports mutation testing, so the scope is a plan setting.
 class: functional
 verify: T
-criteria: For a requirement inside the mutation scope set in the SEMP, an implementation with a surviving mutant is rejected; outside the scope, no mutation run is required.
+criteria: For a requirement inside the mutation scope set in the Project Plan, an implementation with a surviving mutant is rejected; outside the scope, no mutation run is required.
 comply: full
 existing: yes
+constraint: owner-imposed: the owner chose mutation testing as the technique where the language supports it; the plan's mutation scope excludes the rest
 
-For each requirement inside the mutation scope set in the SEMP, se shall reject the implementation while mutation testing of the changed code reports a surviving mutant.
+For each requirement inside the mutation scope set in the Project Plan, se shall reject the implementation while mutation testing of the changed code reports a surviving mutant.
 
 ## STR-007 Independent review of every test set
 from: NEED-002
@@ -140,7 +141,7 @@ class: functional
 comply: full
 existing: yes
 
-se shall reject a requirement statement that breaks a writing rule enabled in the SEMP, stating the rule and the fix in the rejection.
+se shall reject a requirement statement that breaks a writing rule enabled in the Project Plan, stating the rule and the fix in the rejection.
 
 ## STR-014 Solution terms blocked above the design layers
 from: NEED-017
@@ -150,7 +151,7 @@ class: functional
 comply: full
 existing: yes
 
-se shall reject a problem-domain item that uses a solution term listed in the SEMP, unless the item records a constraint naming the owner's reason.
+se shall reject a problem-domain item that uses a solution term listed in the Project Plan, unless the item records a constraint naming the owner's reason.
 
 ## STR-015 Derived items state their derivation
 from: NEED-020
@@ -281,27 +282,27 @@ comply: full
 
 se shall record each design decision with at least two alternatives, the criteria, the weights approved by the owner, and the choice made.
 
-## STR-027 Reviews at the planned gates
+## STR-027 Reviews at the Project Planned gates
 from: NEED-024
 derivation: Reviews at defined points catch problems before work builds on the problems.
-rationale: The gates a project runs and reviews at the gates are project choices recorded in the plan.
+rationale: The gates a project runs and reviews at the gates are project choices recorded in the Project Plan.
 class: functional
 verify: T
-criteria: A gate named in the plan that is reached with no review record fails the check.
+criteria: A gate named in the Project Plan that is reached with no review record fails the check.
 comply: full
 
-se shall run an independent review at each gate the plan names, using the plan's own gate names.
+se shall run an independent review at each gate the Project Plan names, using the Project Plan's own gate names.
 
 ## STR-028 Owner sign-off where planned
 from: NEED-024
 derivation: Sign-off at the points the owner chose keeps decisions with the owner.
-rationale: Involvement is the owner's choice, recorded in the plan.
+rationale: Involvement is the owner's choice, recorded in the Project Plan.
 class: functional
 verify: T
-criteria: A gate the plan marks for owner sign-off passes only with a recorded sign-off by the owner.
+criteria: A gate the Project Plan marks for owner sign-off passes only with a recorded sign-off by the owner.
 comply: full
 
-se shall require the owner's sign-off at the points the plan names.
+se shall require the owner's sign-off at the points the Project Plan names.
 
 ## STR-029 Full lifecycle stages
 from: NEED-016
@@ -309,10 +310,10 @@ derivation: The recognised lifecycle carries a project from problem to validated
 rationale: The owner chose the systems engineering process for its whole-lifecycle view.
 class: functional
 verify: T
-criteria: A fixture project moves through each stage the plan names in order, and a failed gate blocks the move to the next stage.
+criteria: A fixture project moves through each stage the Project Plan names in order, and a failed gate blocks the move to the next stage.
 comply: full
 
-se shall run a project through the stages the plan names, drawn from problem definition, requirements and design, integration, verification, transition and validation.
+se shall run a project through the stages the Project Plan names, drawn from problem definition, requirements and design, integration, verification, transition and validation.
 
 ## STR-030 Tailoring approved and recorded
 from: NEED-010
@@ -323,7 +324,7 @@ verify: T
 criteria: A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner.
 comply: full
 
-se shall require, in the plan, a reason for each process not applied.
+se shall require, in the Project Plan, a reason for each process not applied.
 
 ## STR-031 Tailoring approved and recorded
 from: NEED-010
@@ -335,7 +336,7 @@ criteria: A plan with no row for a process, or an N/A row without a reason, fail
 comply: full
 retired: Duplicate of STR-030 recorded when a rejected edit was retried.
 
-se shall require, in the plan, a reason for each process not applied.
+se shall require, in the Project Plan, a reason for each process not applied.
 
 ## STR-032 Involvement per system of interest
 from: NEED-007
@@ -368,14 +369,14 @@ comply: full
 
 se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
 
-## STR-035 No model names in the project
+## STR-035 Route by capability tier, not by project
 from: NEED-008
 derivation: Model names in a committed project would lock the project to providers.
 rationale: Tier to model mapping is a per-machine choice of the owner running the work.
 class: functional
 comply: full
 
-se shall keep model names out of project work products.
+se shall route each session to a model through a capability tier whose model mapping is held outside project work products.
 
 ## STR-036 Runs on any capable harness
 from: NEED-008
@@ -457,7 +458,7 @@ rationale: The owner wants Rust, C, C++ and new languages; test tools differ per
 class: functional
 comply: full
 
-se shall read test results in any format the plan declares.
+se shall read test results in any format the Project Plan declares.
 
 ## STR-044 Design intent flagged
 from: NEED-017
@@ -492,6 +493,30 @@ existing: yes
 retired: Duplicate of STR-045 recorded when a rejected script was retried.
 
 se shall record each need with source, rationale, priority and validation criteria.
+
+## STR-047 Volatility reported between baselines
+from: NEED-023
+source: corpus topic: metrics
+derivation: The aggregate change rate of the requirement set shows whether the set has stabilised before a gate.
+rationale: Each change is controlled individually, but the rate of change across the set is what tells the owner whether the requirements are settled.
+class: functional
+verify: T
+criteria: Between two baselines, the counts of requirements added, changed and removed are reported.
+comply: full
+
+se shall report, between baselines, the count of requirements added, changed and removed.
+
+## STR-048 Key requirements recorded
+from: NEED-002
+source: corpus topic: key-requirements
+derivation: The strongest treatment in STR-006 and STR-007 applies to the requirements the owner designates as key, so the designation itself must be recorded.
+rationale: The requirements that drive the project must be pickable out of the set, or the strongest treatment cannot find them.
+class: functional
+verify: T
+criteria: Each requirement carries the owner's key designation or the absence of one, and the key set is listable.
+comply: full
+
+se shall record, for each requirement, whether the owner designates the requirement as key.
 
 ## SYR-001 Report and undo out-of-scope writes
 from: STR-001, FN-043
@@ -563,7 +588,7 @@ criteria: A corpus statement that breaks an enabled rule is reported with the ru
 comply: full
 existing: yes
 
-se shall reject a requirement statement that breaks a writing rule enabled in the plan.
+se shall reject a requirement statement that breaks a writing rule enabled in the Project Plan.
 
 ## SYR-007 Block solution terms
 from: STR-014, FN-003
@@ -575,7 +600,7 @@ criteria: A problem-domain statement using a plan-listed solution term is report
 comply: full
 existing: yes
 
-se shall reject a problem-domain statement that uses a solution term listed in the plan, unless the item records a constraint naming the owner's reason.
+se shall reject a problem-domain statement that uses a solution term listed in the Project Plan, unless the item records a constraint naming the owner's reason.
 
 ## SYR-008 Require derivation
 from: STR-015, FN-002
@@ -619,7 +644,7 @@ derivation: Plain text is readable by hand and reliable for agents.
 rationale: The owner imposed plain text by choice.
 class: functional
 verify: T
-criteria: Every work product opens as plain text.
+criteria: Every file under se/ decodes as UTF-8 and carries a plain-text extension.
 comply: full
 existing: yes
 
@@ -673,17 +698,17 @@ existing: yes
 
 se shall run a task through any harness that accepts a prompt, runs in a directory without interaction, and exits with a result.
 
-## SYR-016 Keep models out of the project
+## SYR-016 Route by tier from outside the project
 from: STR-035, FN-037
 derivation: Model names in a committed project lock the project to providers.
 rationale: Mapping is a per-machine choice.
 class: functional
 verify: T
-criteria: A project contains no model names, and the same project runs with two different mappings.
+criteria: A scan of project work products finds no provider or model names, and the same project runs under two different tier mappings.
 comply: full
 existing: yes
 
-se shall resolve model choice outside project work products.
+se shall resolve each capability tier to a model from configuration outside project work products.
 
 ## SYR-017 Run checks headless
 from: STR-038, FN-039
@@ -715,7 +740,7 @@ derivation: Each session resends its whole context, so the brief decides token u
 rationale: Frugality is decided at brief compile time.
 class: functional
 verify: T
-criteria: A compiled brief contains the items in scope with trace neighbours, the plan sections the role needs, the write paths and the feedback, and no other content.
+criteria: A compiled brief contains the items in scope with trace neighbours, the Project Plan sections the role needs, the write paths and the feedback, and no other content.
 comply: full
 existing: yes
 
@@ -744,30 +769,6 @@ comply: full
 existing: yes
 
 se shall accept a test result only when the result was produced against the code the result is judged with.
-
-## STR-047 Volatility reported between baselines
-from: NEED-023
-source: corpus topic: metrics
-derivation: The aggregate change rate of the requirement set shows whether the set has stabilised before a gate.
-rationale: Each change is controlled individually, but the rate of change across the set is what tells the owner whether the requirements are settled.
-class: functional
-verify: T
-criteria: Between two baselines, the counts of requirements added, changed and removed are reported.
-comply: full
-
-se shall report, between baselines, the count of requirements added, changed and removed.
-
-## STR-048 Key requirements recorded
-from: NEED-002
-source: corpus topic: key-requirements
-derivation: The strongest treatment in STR-006 and STR-007 applies to the requirements the owner designates as key, so the designation itself must be recorded.
-rationale: The requirements that drive the project must be pickable out of the set, or the strongest treatment cannot find them.
-class: functional
-verify: T
-criteria: Each requirement carries the owner's key designation or the absence of one, and the key set is listable.
-comply: full
-
-se shall record, for each requirement, whether the owner designates the requirement as key.
 
 ## STR-049 Change reopens dependent work
 from: NEED-005

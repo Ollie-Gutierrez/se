@@ -324,6 +324,6 @@ out: recorded, played-back needs
 ## FN-045 Advance lifecycle stages
 from: STR-029
 derivation: The lifecycle is sequential in its baselines: a failed gate blocks the move to the next stage.
-description: Move a project between the stages the plan names, blocking the move while a gate fails.
+description: Move a project between the stages the Project Plan names, blocking the move while a gate fails.
 in: stage, gate verdicts
 out: project stage

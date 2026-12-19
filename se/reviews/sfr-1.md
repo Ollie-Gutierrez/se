@@ -79,3 +79,18 @@ VERDICT: pass-with-actions
 - Q8: NEED-006's comparison rule and decision discipline recorded as unallocated, carried by MOE-004 inspection.
 
 Non-critical actions open for the owner. Verdict stands: pass-with-actions.
+
+## Owner decisions on non-critical actions
+
+1. The artefact is named the Project Plan throughout.
+2. Function granularity (flat set mixing orchestrators and leaves) left open; taken up at decomposition.
+3. STR-002 records its specialisation of STR-019 in its derivation.
+4. SYR-011 detects plain text as UTF-8 with a plain-text extension; SYR-016 detects model names by scan.
+5. STR-006 records the owner-imposed mutation testing technique; the Project Plan's scope excludes unsupported languages.
+6. STR-047 and STR-048 moved before the SYR block.
+
+Correction from the owner: STR-035 and SYR-016 reworded to carry the point of the requirement, routing sessions to models by capability tier with the mapping held outside the project, not merely the absence of model names.
+
+## Sign-off
+
+SFR 1 signed by STK-001 (the owner). Baseline: tag se/root/sfr-1.
