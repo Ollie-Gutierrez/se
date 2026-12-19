@@ -3,3 +3,4 @@
 - TSK-003 done: Locked tests change only with an approved record
 - TSK-004 done: Questions routed by involvement per node
 - TSK-005 done: Review packets and owner sign-off at planned gates
+- TSK-006 done: Adapter tools for questions and review packets

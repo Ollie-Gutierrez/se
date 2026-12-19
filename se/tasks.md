@@ -32,5 +32,5 @@ owns: crates/se-core/src/review.rs, crates/se-core/src/lib.rs, crates/se-core/sr
 ## TSK-006 Adapter tools for questions and review packets
 see: STR-032, STR-027
 after: TSK-005
-status: todo
+status: done
 owns: adapters/maki/**

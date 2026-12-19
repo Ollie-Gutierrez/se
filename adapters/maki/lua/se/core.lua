@@ -72,4 +72,34 @@ function M.stop_message(state, goal)
     .. "Call se_gate with mode full, fix what fails, and only finish when it is green."
 end
 
+-- True when an open owner-routed question exists in `system`.
+function M.waiting_on_owner(questions, system)
+  for _, q in ipairs(questions or {}) do
+    if q.system == system and q.route == "owner" and q.status == "open" then
+      return true
+    end
+  end
+  return false
+end
+
+-- Work in a system continues unless it waits on the owner.
+function M.can_continue(questions, system)
+  return not M.waiting_on_owner(questions, system)
+end
+
+-- Gates named in the plan with no review record: returns ok, missing list.
+function M.check_gates(gates, reviews)
+  local seen = {}
+  for _, r in ipairs(reviews or {}) do
+    seen[r.gate] = true
+  end
+  local missing = {}
+  for _, g in ipairs(gates or {}) do
+    if not seen[g] then
+      missing[#missing + 1] = g
+    end
+  end
+  return #missing == 0, missing
+end
+
 return M

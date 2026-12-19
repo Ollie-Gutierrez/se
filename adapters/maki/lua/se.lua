@@ -90,6 +90,52 @@ Returns "green" or "red" with the end of the output. Use this instead of a shell
       return { llm_output = core.tail(r.text or "", 400) }
     end,
   })
+
+  maki.api.register_tool({
+    name = "se_question",
+    description = "Raise or list questions, routed per system of interest to the owner or to agents.",
+    permission = "run",
+    schema = {
+      type = "object",
+      properties = {
+        args = { type = "array", items = { type = "string" }, description = "Arguments to `se question`", required = true },
+      },
+    },
+    handler = function(input)
+      local args = { "question" }
+      for _, a in ipairs(input.args or {}) do
+        args[#args + 1] = a
+      end
+      local code, out, err = se(args)
+      if not code then
+        return { llm_output = "error: cannot run se: " .. tostring(err), is_error = true }
+      end
+      return { llm_output = core.tail(out, 100), is_error = code ~= 0 }
+    end,
+  })
+
+  maki.api.register_tool({
+    name = "se_review",
+    description = "Run or record the independent review at a Project Plan gate via `se review`.",
+    permission = "run",
+    schema = {
+      type = "object",
+      properties = {
+        args = { type = "array", items = { type = "string" }, description = "Arguments to `se review`", required = true },
+      },
+    },
+    handler = function(input)
+      local args = { "review" }
+      for _, a in ipairs(input.args or {}) do
+        args[#args + 1] = a
+      end
+      local code, out, err = se(args)
+      if not code then
+        return { llm_output = "error: cannot run se: " .. tostring(err), is_error = true }
+      end
+      return { llm_output = core.tail(out, 100), is_error = code ~= 0 }
+    end,
+  })
 end
 
 local function register_guards()
