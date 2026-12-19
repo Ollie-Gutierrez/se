@@ -292,3 +292,10 @@ derivation: Each session receives only the content the session needs.
 description: Assemble the prompt for a role from the items in scope, plan sections, paths and feedback.
 in: task, role, items
 out: brief, write allowlist
+
+## FN-041 Schedule tasks
+source: domain
+derivation: Ordering and parallelism are domain knowledge of how agent work is run.
+description: Choose the next runnable task from status, after links, ownership overlap and provider readiness.
+in: tasks, states
+out: next task or wait reason

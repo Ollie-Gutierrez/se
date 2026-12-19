@@ -498,3 +498,14 @@ criteria: A test tool se has never seen is read through a command adapter with a
 comply: full
 
 se shall read test results in any format the plan declares.
+
+## STR-044 Design intent flagged
+from: NEED-017
+derivation: A statement that specifies a mechanism where an outcome would do is a design decision in the problem domain.
+rationale: Requirements state what is needed; the how belongs to design. A statement naming a mechanism hides alternatives the owner never saw.
+class: functional
+verify: A
+criteria: In a review of a statement set containing statements that specify a mechanism, each is flagged with the outcome form the statement should take, in the style: infuse the water, not strain the water through the grounds.
+comply: full
+
+se shall flag each requirement statement that specifies a mechanism where the required outcome would do.
