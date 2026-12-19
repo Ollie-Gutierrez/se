@@ -552,7 +552,7 @@ fn cmd_check(p: &Project, strict: bool, j: bool) -> Res {
 
 fn cmd_lint(p: &Project, raw: &[String], j: bool) -> Res {
     let ids = parse_ids(p, raw)?;
-    let terms = lint::SolutionTerms::from_semp(&Plan::load(&p.root)?);
+    let terms = lint::SolutionTerms::from_plan(&Plan::load(&p.root)?);
     let fs = lint::lint(p.items().filter(|i| ids.is_empty() || ids.contains(&i.id)), &terms);
     let errors = fs.iter().filter(|f| f.severity == Severity::Error).count();
     let warnings = fs.len() - errors;
