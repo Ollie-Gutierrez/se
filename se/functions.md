@@ -8,11 +8,11 @@ in: item files
 out: items with spans
 
 ## FN-002 Check item structure
-from: STR-012, STR-015, STR-021, STR-045, STR-048
 derivation: Structure checks are what make the records complete and traceable.
 description: Validate IDs, attributes, links, directions and required fields across the whole project.
 in: items
 out: findings with fixes
+from: STR-015, STR-021, STR-026, STR-045, STR-048
 
 ## FN-003 Lint statements
 from: STR-013, STR-014
@@ -202,7 +202,7 @@ in: gate verdict, tree
 out: baseline tag
 
 ## FN-028 Reopen dependent work
-from: STR-022
+from: STR-049
 derivation: A change invalidates dependent evidence and finished tasks.
 description: Mark evidence stale and reopen tasks when a baselined requirement changes.
 in: changed requirement, dependants
@@ -313,3 +313,17 @@ derivation: A session claim of done counts for nothing; the core verifies.
 description: Diff the tree, restore out-of-scope and locked changes, run the gate, judge evidence and advance the task.
 in: run state, session result
 out: task state, findings, tamper log
+
+## FN-044 Elicit needs
+from: STR-011, STR-012
+derivation: Open questions draw out the owner's intent, and playback confirms the record before validation.
+description: Ask the owner open questions, record the needs that answer them, and play each need back before it is marked validated.
+in: owner answers
+out: recorded, played-back needs
+
+## FN-045 Advance lifecycle stages
+from: STR-029
+derivation: The lifecycle is sequential in its baselines: a failed gate blocks the move to the next stage.
+description: Move a project between the stages the plan names, blocking the move while a gate fails.
+in: stage, gate verdicts
+out: project stage

@@ -275,7 +275,7 @@ from: NEED-025
 derivation: Comparing alternatives against owner-weighted criteria avoids premature and unbalanced choices.
 rationale: A decision recorded without alternatives cannot be judged balanced.
 class: functional
-verify: I
+verify: T
 criteria: A decision record with fewer than two alternatives, criteria, weights approved by the owner, or a chosen option is rejected.
 comply: full
 
@@ -527,7 +527,7 @@ criteria: A test set that passes against the pre-implementation code is rejected
 comply: full
 existing: yes
 
-se shall reject a test set for a new requirement unless at least one test for the requirement fails against the code before implementation.
+se shall reject a test set for a new requirement unless each test for the requirement fails against the code before implementation.
 
 ## SYR-004 Reject unnamed tests
 from: STR-005, FN-043
@@ -575,7 +575,7 @@ criteria: A problem-domain statement using a plan-listed solution term is report
 comply: full
 existing: yes
 
-se shall report each problem-domain statement that uses a solution term listed in the plan, unless the item records a constraint naming the owner's reason.
+se shall reject a problem-domain statement that uses a solution term listed in the plan, unless the item records a constraint naming the owner's reason.
 
 ## SYR-008 Require derivation
 from: STR-015, FN-002
@@ -768,3 +768,14 @@ criteria: Each requirement carries the owner's key designation or the absence of
 comply: full
 
 se shall record, for each requirement, whether the owner designates the requirement as key.
+
+## STR-049 Change reopens dependent work
+from: NEED-005
+derivation: A change to an agreed requirement invalidates the work that delivered the requirement.
+rationale: Finished tasks must not stand against a requirement that moved.
+class: functional
+verify: T
+criteria: After a baselined requirement changes, each task that depends on the requirement reads todo.
+comply: full
+
+se shall reopen the tasks that depend on a changed baselined requirement.

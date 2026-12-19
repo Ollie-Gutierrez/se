@@ -69,6 +69,7 @@ rationale: Tokens are the scarce resource; usage limits pause work but do not sh
 from: MGO-001
 derivation: Shipping depends on affordable runs.
 validated: STK-001, elicitation session 2
+unallocated: the comparison rule and the per-mechanism decision discipline are carried by MOE-004 as inspection at design review, not by a system requirement
 
 The stakeholders need the system to use the fewest tokens that do not make results worse.
 
@@ -241,6 +242,7 @@ rationale: Vague, compound or unverifiable requirements make tests meaningless.
 from: MGO-001
 derivation: Writing rules are part of the mature process.
 validated: STK-001, elicitation session 2
+constraint: owner-imposed: the owner chose the recognised writing rules for se
 
 The stakeholders need the system to hold every requirement to recognised requirement writing rules.
 

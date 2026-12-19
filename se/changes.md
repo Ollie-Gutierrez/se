@@ -7,7 +7,7 @@ origin-stage: requirements
 severity: medium
 systemic: yes
 
-Seven duplicate functions and four duplicate requirements were recorded before the audit caught them.
+Eight duplicate functions and five duplicate requirements were recorded before the audit caught them. The check that closes this defect (near-duplicate title detection in se item add and se check) is not built yet.
 
 ## DEF-002 Satisfaction does not roll up to parents
 from: STR-017
