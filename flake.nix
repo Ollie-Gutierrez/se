@@ -6,7 +6,7 @@
     flake-utils.url = "github:numtide/flake-utils";
     # The stable se that runs this repo's own se/ process (self-hosting).
     # Move the tag when a milestone is accepted; never point it at HEAD.
-    se-stable.url = "git+file:.?ref=refs/tags/v0.5";
+    se-stable.url = "git+file:.?ref=refs/tags/v0.6";
   };
 
   outputs = { self, nixpkgs, flake-utils, se-stable }:
