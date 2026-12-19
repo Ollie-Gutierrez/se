@@ -15,3 +15,11 @@ The owner decided in elicitation that only the final requirements carrying desig
 source: STK-001
 
 Using a reference corpus as a requirements capture source is not a default of se: most projects have no corpus. A project records in the SEMP whether a local corpus is read as a requirements source alongside the stakeholder, and which topics. The owner decided this after the first capture pass on se itself, which does have a corpus.
+
+## DEC-004 Architecture: one core, nodes as data
+source: STK-001
+from: FN-029
+derivation: The element structure of se decided by trade between three candidates.
+approved: yes: owner chose directly on the criteria after review
+
+Candidates considered for how se holds and runs a project's systems of interest: A, one core process with child nodes as directories and state files the core owns; B, one engine instance per node communicating through interfaces; C, table-driven node state machines interpreted from the Project Plan. Criteria: build cost, token cost, testability, recursion fidelity, parallelism and panes, and structural protection against agent misuse. B isolates child state structurally but spends a protocol, tokens and build effort on isolation se already enforces by refusing all agent writes under se/. C buys little beyond the tailoring table, which is data already. Panes and per-node parallelism need nothing from the core: every session is a harness process and the action names its node, so an executor maps sessions to panes itself. Decision: A. Node attribution stays first-class in the action protocol, and parallel work across nodes is git worktree plumbing.
