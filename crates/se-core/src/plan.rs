@@ -24,6 +24,28 @@ pub struct Tailoring {
     pub reason: String,
 }
 
+/// One row of the `## Lifecycle` (or `## Stages`) table: the stage, the gate
+/// that closes it, and where the project stands — `passed`, `failed`,
+/// `current` or empty (not reached).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stage {
+    pub line: usize,
+    pub name: String,
+    pub gate: String,
+    pub status: String,
+}
+
+/// The recognised systems engineering lifecycle (STR-029): the stages a
+/// Project Plan may name in its `## Lifecycle` (or `## Stages`) table, in the
+/// order they are run through.
+pub const LIFECYCLE: [&str; 6] =
+    ["Problem definition", "Requirements and design", "Integration", "Verification", "Transition", "Validation"];
+
+/// Position of a stage name in the recognised lifecycle, matched without case.
+pub fn lifecycle_stage(name: &str) -> Option<usize> {
+    LIFECYCLE.iter().position(|s| s.eq_ignore_ascii_case(name.trim()))
+}
+
 /// Every process a project's `## Tailoring` table carries a row for.
 pub fn default_processes() -> Vec<String> {
     processes(&Plan::parse(OWN_PLAN))
@@ -69,6 +91,13 @@ impl Plan {
     /// `None` when the plan has no such section.
     pub fn tailoring(&self) -> Option<Vec<Tailoring>> {
         Some(self.table_rows("Tailoring")?.into_iter().map(|(line, r)| Tailoring::new(line, r)).collect())
+    }
+
+    /// Rows of the `## Lifecycle` (or `## Stages`) table (Stage, Gate, Status)
+    /// with their lines; `None` when the plan has neither section.
+    pub fn lifecycle(&self) -> Option<Vec<Stage>> {
+        let rows = self.table_rows("Lifecycle").or_else(|| self.table_rows("Stages"))?;
+        Some(rows.into_iter().map(|(line, r)| Stage::new(line, r)).collect())
     }
 
     /// The `## <title>` section: its heading's line and its body lines with
@@ -122,6 +151,18 @@ impl Tailoring {
     }
 }
 
+impl Stage {
+    fn new(line: usize, cells: Vec<String>) -> Stage {
+        let mut cells = cells.into_iter();
+        Stage {
+            line,
+            name: cells.next().unwrap_or_default(),
+            gate: cells.next().unwrap_or_default(),
+            status: cells.next().unwrap_or_default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +199,33 @@ mod tests {
         );
         assert_eq!(processes(&s), vec!["Reviews".to_owned()]);
         assert!(processes(&Plan::parse("# SEMP\n")).is_empty(), "a plan with no table names no process");
+    }
+
+    #[test]
+    fn reads_lifecycle_rows() {
+        let s = Plan::parse(
+            "## Lifecycle\n\n| Stage | Gate | Status |\n|---|---|---|\n| Problem definition | StRR | current |\n| Integration | IRR |  |\n\n## Other\n",
+        );
+        let rows = s.lifecycle().unwrap();
+        assert_eq!(
+            rows[0],
+            Stage { line: 5, name: "Problem definition".into(), gate: "StRR".into(), status: "current".into() }
+        );
+        assert_eq!((rows[1].line, rows[1].name.as_str(), rows[1].status.as_str()), (6, "Integration", ""));
+        assert_eq!(
+            Plan::parse("## Stages\n\n| Stage | Gate | Status |\n|---|---|---|\n| Validation | FCA | passed |\n")
+                .lifecycle()
+                .unwrap()[0]
+                .name,
+            "Validation"
+        );
+        assert!(Plan::parse("# SEMP\n").lifecycle().is_none());
+    }
+
+    #[test]
+    fn stages_are_recognised_in_order() {
+        assert_eq!(lifecycle_stage("problem definition"), Some(0));
+        assert_eq!(lifecycle_stage(" Validation "), Some(5));
+        assert_eq!(lifecycle_stage("Fabrication"), None);
     }
 }
