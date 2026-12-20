@@ -78,7 +78,7 @@ DR-003 says every command emits schema-versioned JSON with the json flag, and DR
 ## TSK-012 Systemic defects close with a check
 see: STR-010
 after: TSK-011
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-cli/tests/defect_closure.rs
 
 A defect record with a systemic cause cannot close without naming an existing file that holds the check for the defect class. Today DEF-001 and DEF-002 in se/changes.md carry `enforced:` pointing at the file that holds their check, but nothing checks it. `se check` must fail when a live DEF with `systemic: yes` has no `enforced:` value, or names a file that does not exist in the repository, and the message must name the defect and the missing file. One test runs `se check` on a fixture project with a systemic DEF closing properly and one failing each way; one test runs `se check` on this repository and expects success (both DEFs here close with checks). Tests run the se binary.

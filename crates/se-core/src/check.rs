@@ -359,8 +359,29 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             }
         }
 
-        if let Some(paths) = i.get("enforced") {
-            for f in crate::item::split_list(paths) {
+        // A live defect whose cause is systemic closes only by naming the
+        // file that holds the check for its class (STR-010). One-off and
+        // retired defects owe no check.
+        let enforced = i.get("enforced").map(crate::item::split_list).filter(|ps| !ps.is_empty());
+        if i.id.prefix == "DEF"
+            && !i.is_retired()
+            && i.get("systemic").is_some_and(|v| v.trim() == "yes")
+            && enforced.is_none()
+        {
+            add(
+                Severity::Error,
+                "unenforced-defect",
+                Some(i),
+                &i.file,
+                line_of("systemic"),
+                format!(
+                    "{}: `systemic: yes` needs `enforced:` naming the file that holds the check for this class of defect",
+                    i.id
+                ),
+            );
+        }
+        if let Some(paths) = enforced {
+            for f in paths {
                 if !p.root.join(f).exists() {
                     add(
                         Severity::Error,
@@ -559,5 +580,56 @@ The system shall join.
         )]);
         assert!(!check(&p, false).iter().any(|f| f.code == "duplicate-title"));
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("se-dup-{}", std::process::id())));
+    }
+
+    /// STR-010: a systemic defect closes only with `enforced:` naming an
+    /// existing file that holds the check for the class.
+    #[test]
+    #[allow(non_snake_case)]
+    fn test_STR_010_systemic_defect_closes_only_with_a_named_check() {
+        let dir = std::env::temp_dir().join(format!("se-str010-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("se")).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(dir.join("tests/export.rs"), "").unwrap();
+        let load = |src: &str| {
+            std::fs::write(dir.join("se/changes.md"), src).unwrap();
+            Project::load(&dir).unwrap()
+        };
+        let flags = |p: &Project| {
+            check(p, false).into_iter().filter(|f| f.item.as_deref() == Some("DEF-001")).collect::<Vec<_>>()
+        };
+
+        // names an existing file: the defect closes
+        let fs = flags(&load(
+            "# Changes\n\n## DEF-001 Duplicate titles\nsystemic: yes\nenforced: tests/export.rs\n\nThe class is closed.\n",
+        ));
+        assert!(fs.is_empty(), "a systemic defect naming an existing check closes: {fs:?}");
+
+        // no `enforced:` at all
+        let fs = flags(&load("# Changes\n\n## DEF-001 Duplicate titles\nsystemic: yes\n\nNo check is named.\n"));
+        assert!(
+            fs.iter().any(|f| f.code == "unenforced-defect"),
+            "a live systemic defect without `enforced:` cannot close: {fs:?}"
+        );
+
+        // names a file that is not in the repository
+        let fs = flags(&load(
+            "# Changes\n\n## DEF-001 Duplicate titles\nsystemic: yes\nenforced: checks/duplicate_titles.rs\n\nThe file is missing.\n",
+        ));
+        assert!(
+            fs.iter().any(|f| f.code == "enforced-missing" && f.message.contains("checks/duplicate_titles.rs")),
+            "a systemic defect naming a missing file cannot close: {fs:?}"
+        );
+
+        // retired, and not systemic: neither owes a check
+        let fs = flags(&load(
+            "# Changes\n\n## DEF-001 Duplicate titles\nsystemic: yes\nretired: duplicate\n\nSuperseded.\n",
+        ));
+        assert!(fs.is_empty(), "a retired systemic defect owes no check: {fs:?}");
+        let fs = flags(&load("# Changes\n\n## DEF-001 Label typo in one export\n\nA one-off defect.\n"));
+        assert!(fs.is_empty(), "a one-off defect owes no check: {fs:?}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
