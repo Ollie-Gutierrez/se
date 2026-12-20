@@ -8,3 +8,5 @@
 {"key":"TSK-013:bc3f8c86e97a3fc614d1268193e93188827446be:28e82ea572ccb325","task":"TSK-013","verdict":"pass-with-actions"}
 {"key":"TSK-014:00ea8a3f9c4e721dfc90b322517563d2210157fb:a37e23bc94e9951e","task":"TSK-014","verdict":"fail"}
 {"key":"TSK-014:03f5c7d62ebbcda78a1a7c385b75de2b8d60b4bd:a37e23bc94e9951e","task":"TSK-014","verdict":"pass-with-actions"}
+{"key":"TSK-015:d924917c9c74454a7f5ba7a6561f8f64663c85f4:d64e89bd5665568b","task":"TSK-015","verdict":"fail"}
+{"key":"TSK-015:5d3e644a73fadbf10e88acf607c1d591f29bb6e0:d64e89bd5665568b","task":"TSK-015","verdict":"pass-with-actions"}

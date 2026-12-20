@@ -102,7 +102,7 @@ A plan with no row for a process, or an N/A row without a reason, fails the chec
 ## TSK-015 Design decisions from alternatives
 see: STR-026
 after: TSK-014
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-cli/tests/decisions.rs, se/decisions.md
 
 A decision record with fewer than two alternatives, criteria, weights approved by the owner, or a chosen option is rejected. DEC records live in se/decisions.md; DEC-004 already carries the full form (candidates, criteria, approved, chosen). `se check` must reject a DEC missing any of these. se's older decisions (DEC-001, DEC-002, DEC-003, DEC-005) are policy or scoping choices, not trade decisions: record them honestly rather than weakening the check, by giving each a `class: policy` or `class: scope` attribute with the reason in its derivation, and apply the alternatives check only to decisions without such a class. If you need a different split, record it in a CHG citing this task. Tests run the se binary on fixture projects for each rejection and the clean case; one test runs `se check` on this repository and expects success.

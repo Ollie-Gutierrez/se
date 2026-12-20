@@ -13,3 +13,4 @@
 - TSK-012 done: Systemic defects close with a check
 - TSK-013 done: Risks and assumptions tracked
 - TSK-014 done: Tailoring approved and recorded
+- TSK-015 done: Design decisions from alternatives

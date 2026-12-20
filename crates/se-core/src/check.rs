@@ -211,6 +211,40 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             );
         }
 
+        if i.id.prefix == "DEC" && !i.is_retired() {
+            let has = |k: &str| i.get(k).is_some_and(|v| !v.trim().is_empty());
+            let mut missing: Vec<&str> = Vec::new();
+            if matches!(i.get("class").map(str::trim), Some("policy" | "scope")) {
+                if !has("derivation") {
+                    missing.push("`derivation:` giving the reason for its class");
+                }
+            } else {
+                let n = i.get("candidates").map_or(0, |v| v.split(';').filter(|c| !c.trim().is_empty()).count());
+                if n < 2 {
+                    missing.push("`candidates:` with at least two alternatives");
+                }
+                if !has("criteria") {
+                    missing.push("`criteria:`");
+                }
+                if !i.get("approved").is_some_and(|a| a.trim().starts_with("yes")) {
+                    missing.push("`approved: yes` for the weights");
+                }
+                if !has("chosen") {
+                    missing.push("`chosen:`");
+                }
+            }
+            if !missing.is_empty() {
+                add(
+                    Severity::Error,
+                    "incomplete-decision",
+                    Some(i),
+                    &i.file,
+                    line_of("source"),
+                    format!("{} is missing {}", i.id, missing.join(", ")),
+                );
+            }
+        }
+
         // measurable requirements carry a predicate se can evaluate
         if let Some(src) = i.get("check").filter(|v| !has_tbx(v)) {
             if let Err(e) = crate::predicate::Predicate::parse(src) {
@@ -338,6 +372,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                 ("kind", "STR" | "SYR" | "DR" | "SSR") => Some(&["constraint", "budget", "interface"]),
                 ("status", "TSK") | ("comply", _) => schema::allowed_values(&a.key),
                 ("status", _) => None,
+                ("class", "DEC") => Some(&["policy", "scope"]),
                 (k, _) => schema::allowed_values(k),
             };
             let Some(allowed) = allowed else { continue };

@@ -124,10 +124,8 @@ fn section(header: &str, rows: &[Vec<String>]) -> String {
 
 /// The basic fixture's plan with `rows` as its Tailoring table.
 fn plan_with(header: &str, rows: &[Vec<String>]) -> String {
-    let mut src = std::fs::read_to_string(basic().join("se/project-plan.md")).unwrap();
-    if !src.ends_with('\n') {
-        src.push('\n');
-    }
+    let mut src =
+        "# SEMP\n\n## Environments\n\n| Name | Description |\n|---|---|\n| ref | Reference machine |\n".to_owned();
     src.push('\n');
     src.push_str(&section(header, rows));
     src
@@ -239,8 +237,7 @@ fn test_STR_030_plan_without_a_row_for_a_process_fails_the_check() {
     );
 
     // no table at all: every process is missing its row
-    let bare = std::fs::read_to_string(basic().join("se/project-plan.md")).unwrap();
-    set_plan(&root, &bare);
+    set_plan(&root, "# SEMP\n\n## Environments\n\n| Name | Description |\n|---|---|\n| ref | Reference machine |\n");
     let (code, out) = se(&root, &["check"]);
     assert_ne!(code, 0, "a plan with no Tailoring table must fail the check: {out}");
 }
