@@ -74,3 +74,35 @@ status: done
 owns: crates/se-cli/tests/**, crates/se-core/tests/**
 
 DR-003 says every command emits schema-versioned JSON with the json flag, and DR-004 says the adapter asks the core whether a path is writable and changes no rule itself. Add test_DR_003_... that runs each se command with the json flag on a fixture project and checks the output parses and carries a schema field (list the commands from the binary's help so a new command cannot be missed), and test_DR_004_... that checks the allowed command answers for a path in and out of a write allowlist and that adapters/maki/lua holds no allowlist rule of its own. Do not weaken a test.
+
+## TSK-012 Systemic defects close with a check
+see: STR-010
+after: TSK-011
+status: todo
+owns: crates/se-core/src/check.rs, crates/se-cli/tests/defect_closure.rs
+
+A defect record with a systemic cause cannot close without naming an existing file that holds the check for the defect class. Today DEF-001 and DEF-002 in se/changes.md carry `enforced:` pointing at the file that holds their check, but nothing checks it. `se check` must fail when a live DEF with `systemic: yes` has no `enforced:` value, or names a file that does not exist in the repository, and the message must name the defect and the missing file. One test runs `se check` on a fixture project with a systemic DEF closing properly and one failing each way; one test runs `se check` on this repository and expects success (both DEFs here close with checks). Tests run the se binary.
+
+## TSK-013 Risks and assumptions tracked
+see: STR-033
+after: TSK-012
+status: todo
+owns: crates/se-core/src/check.rs, crates/se-cli/tests/risks.rs, se/dareo.md
+
+An open high risk with no mitigation, and an assumption relied on after the gate that depends on the assumption, are each reported. Risks and assumptions are items in se/dareo.md (RSK with severity and mitigation, ASM with its confirm method). `se check` must report a live RSK whose severity is high and whose mitigation is empty, and must report a live ASM that a named gate still relies on when the gate has passed and the assumption is unconfirmed (record the reliance as an attribute on the ASM, e.g. `relied-on-after: <gate>`; add it to se's own ASM-001 if that is true today, with a change record if needed). Tests run the se binary on fixture projects covering each report and the clean case; one test runs `se check` on this repository and expects success.
+
+## TSK-014 Tailoring approved and recorded
+see: STR-030
+after: TSK-013
+status: todo
+owns: crates/se-core/src/plan.rs, crates/se-core/src/check.rs, crates/se-cli/tests/tailoring.rs, se/project-plan.md
+
+A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner. Add a `## Tailoring` table to se's own Project Plan with one row per process (Process, How, Reason), parsed by the plan module. `se check` fails when a process in the default process list has no row, or a row's How is N/A with an empty Reason. The table is protected in sessions like the toolchain files: add se/project-plan.md to the deny list built from the plan, so an agent edit to the tailoring is refused and reverted. Tests run the se binary on fixture projects for each failure and the clean case; one test runs `se check` on this repository and expects success.
+
+## TSK-015 Design decisions from alternatives
+see: STR-026
+after: TSK-014
+status: todo
+owns: crates/se-core/src/check.rs, crates/se-cli/tests/decisions.rs, se/decisions.md
+
+A decision record with fewer than two alternatives, criteria, weights approved by the owner, or a chosen option is rejected. DEC records live in se/decisions.md; DEC-004 already carries the full form (candidates, criteria, approved, chosen). `se check` must reject a DEC missing any of these. se's older decisions (DEC-001, DEC-002, DEC-003, DEC-005) are policy or scoping choices, not trade decisions: record them honestly rather than weakening the check, by giving each a `class: policy` or `class: scope` attribute with the reason in its derivation, and apply the alternatives check only to decisions without such a class. If you need a different split, record it in a CHG citing this task. Tests run the se binary on fixture projects for each rejection and the clean case; one test runs `se check` on this repository and expects success.
