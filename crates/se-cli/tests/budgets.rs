@@ -225,3 +225,37 @@ fn test_STR_025_element_budgets_roll_up_in_design() {
     let (code, out) = se(&root, &["check"]);
     assert_eq!(code, 0, "child elements summing exactly to the parent budget must close the check: {out}");
 }
+
+fn decimal_records(first: &str, second: &str) -> String {
+    mass_records(0, 0)
+        .replace("budget: 100", "budget: 0.3")
+        .replace("budget: 0\nkind: budget\n\nThe flight", &format!("budget: {first}\nkind: budget\n\nThe flight"))
+        .replace("budget: 0\nkind: budget\n\nThe data", &format!("budget: {second}\nkind: budget\n\nThe data"))
+}
+
+/// STR-025: decimal budgets summing exactly to the parent are not flagged.
+#[test]
+fn test_STR_025_decimal_budgets_summing_exactly_are_clean() {
+    let root = project("decimal");
+    let base = text(&root, "se/requirements.md");
+
+    // guard: the roll-up is live on decimals
+    write(&root, "se/requirements.md", &format!("{base}\n{}", decimal_records("0.2", "0.2")));
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "guard: 0.4 exceeds 0.3: {out}");
+
+    write(&root, "se/requirements.md", &format!("{base}\n{}", decimal_records("0.1", "0.2")));
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "0.1 + 0.2 meets 0.3 exactly: {out}");
+}
+
+/// STR-025: a non-numeric child budget is warned about, not silently skipped.
+#[test]
+fn test_STR_025_non_numeric_child_budget_warns() {
+    let root = project("nonnumeric");
+    let base = text(&root, "se/requirements.md");
+    write(&root, "se/requirements.md", &format!("{base}\n{}", decimal_records("0.1", "heavy")));
+    let (_, out) = se(&root, &["check"]);
+    assert!(out.contains("SSR-011"), "the warning must name the child: {out}");
+    assert!(out.to_lowercase().contains("warn"), "a non-numeric budget is a warning: {out}");
+}

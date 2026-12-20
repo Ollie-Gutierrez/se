@@ -223,3 +223,45 @@ fn test_STR_022_unallocated_extra_requirement_in_child_is_an_error() {
     assert!(out.to_lowercase().contains("allocat"), "the message must speak of allocation: {out}");
     assert!(!out.contains("SSR-011"), "a child matching its allocation must not be flagged: {out}");
 }
+
+/// STR-022: an `alloc:` naming several children keeps every one of them.
+#[test]
+fn test_STR_022_multi_child_alloc_keeps_every_child() {
+    let root = project("multi");
+    let base = text(&root, "se/requirements.md");
+    let shared = PARENT.replace("alloc: engine", "alloc: engine, bus");
+    let shared = shared.split("## SYR-011").next().unwrap().to_owned();
+    write(&root, "se/requirements.md", &format!("{base}\n{shared}"));
+    write(&root, "engine/se/requirements.md", ENGINE_INPUTS);
+    write(&root, "bus/se/requirements.md", &ENGINE_INPUTS.replace("SSR-010", "SSR-011"));
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "every child named by alloc: owns the requirement: {out}");
+
+    // the bus drops its input: the first-named child alone must not satisfy it
+    write(&root, "bus/se/requirements.md", "# Requirements\n");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("SYR-010") && out.contains("bus"), "{out}");
+}
+
+/// STR-022: a third-level allocation resolves relative to the allocating node.
+#[test]
+fn test_STR_022_third_level_alloc_resolves_relative_to_allocating_node() {
+    let root = project("third");
+    two_level(&root);
+    let rationale = "rationale: The engine owes the parent the export behaviour.\n";
+    let engine = ENGINE_INPUTS.replace(rationale, &format!("{rationale}alloc: pump\n"));
+    write(&root, "engine/se/requirements.md", &engine);
+    write(
+        &root,
+        "engine/pump/se/requirements.md",
+        "# Requirements\n\n## SSR-020 Pump export input\nfrom: SSR-010\nderivation: Allocated from the engine.\nrationale: The pump owes the engine the export.\n\nThe pump shall write the export.\n",
+    );
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a pump under the engine closes the allocation: {out}");
+
+    write(&root, "engine/pump/se/requirements.md", "# Requirements\n");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("SSR-010") && out.contains("pump"), "{out}");
+}

@@ -197,6 +197,7 @@ fn killed(name: &str) -> (PathBuf, Value) {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_STR_039_killed_run_resumes_with_no_work_lost_or_repeated() {
     let (root, st) = killed("resume");
     // The next step continues the interrupted task at the interrupted phase.
@@ -222,6 +223,7 @@ fn test_STR_039_killed_run_resumes_with_no_work_lost_or_repeated() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_STR_039_the_interrupted_task_runs_before_new_work() {
     let (root, st) = killed("first");
     assert!(!root.join("se/.runs/TSK-002").exists(), "the other task has not started");

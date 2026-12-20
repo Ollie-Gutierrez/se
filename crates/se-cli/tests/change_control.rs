@@ -89,3 +89,15 @@ fn test_STR_049_change_reopens_dependent_tasks() {
     let block = tasks.split("## TSK-002").next().unwrap();
     assert!(block.contains("status: todo"), "{tasks}");
 }
+
+#[test]
+fn test_STR_019_unapproved_citing_chg_with_uncommitted_edit_is_not_flagged() {
+    let root = baselined("str019unapproved");
+    edit_requirement(&root);
+    let p = root.join("se/changes.md");
+    let s = std::fs::read_to_string(&p).unwrap();
+    std::fs::write(&p, format!("{s}\n## CHG-001 Reword export\nfrom: SYR-001\n")).unwrap();
+    let (_, out) = se(&root, &["check"]);
+    assert!(!out.contains("unapproved"), "an uncommitted edit awaits approval: {out}");
+    assert!(!out.contains("baselined-change"), "{out}");
+}
