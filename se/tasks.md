@@ -121,3 +121,34 @@ status: done
 owns: crates/se-core/src/runner.rs, crates/se-cli/tests/resume.rs
 
 A run interrupted mid-task continues from the interrupted task on the next `se run` / `se step`, with no agreed work (locked tests, committed or kept product files, task phase) lost or repeated. Verify and fix any gap in state persistence and resume across `se/.runs/<TSK>/state.json` (e.g., an active `run` left in progress or an interrupted implementer phase). Tests run the `se` binary on a git fixture project simulating an interruption after test locking and during implementation, then resuming and confirming the locked test is not rewritten and the task finishes cleanly. The test writer writes only the test file; `runner.rs` is the implementer's work.
+
+## TSK-018 Budget roll-up checked
+see: STR-025
+status: done
+owns: crates/se-core/src/check.rs, crates/se-cli/tests/budgets.rs
+
+A child budget that sums above the parent budget is reported with both values. Support budget items/attributes in `se check` (parent budget allocated to children, e.g., numeric `budget:` or `from:` link between budget items/elements in `se/requirements.md` or `se/design.md`), summing child values and reporting an error naming both the parent budget value and the child sum when the children exceed the parent. Tests run the `se` binary on fixture projects covering: child sum exceeding parent (rejected with both values reported), child sum within parent (clean), and exact equality (clean). The test writer writes only the test file; `check.rs` is the implementer's work.
+
+## TSK-019 Full lifecycle stages
+see: STR-029
+after: TSK-018
+status: done
+owns: crates/se-core/src/plan.rs, crates/se-core/src/check.rs, crates/se-cli/tests/lifecycle.rs
+
+A fixture project moves through each stage the Project Plan names in order, drawn from problem definition, requirements and design, integration, verification, transition and validation, and a failed gate blocks the move to the next stage. Parse a `## Lifecycle` (or `## Stages`) section in `plan.rs` and verify in `se check` that stages are valid and ordered, and that advancing past a stage whose gate has not passed (or has failed) is rejected. Tests run the `se` binary on fixture projects covering: valid progression through named stages, invalid/unknown stage name, and a failed gate blocking transition to the next stage. The test writer writes only the test file; `plan.rs` and `check.rs` are the implementer's work.
+
+## TSK-020 Decompose into systems of interest
+see: STR-022
+after: TSK-019
+status: done
+owns: crates/se-core/src/project.rs, crates/se-core/src/check.rs, crates/se-cli/tests/child_nodes.rs
+
+A two-level fixture project runs, and the input requirements of each child system are exactly the set allocated from the parent. Support reading child systems of interest (sub-node directories containing `se/` with allocated requirements) and checking in `se check` that each child's input requirements match the exact set allocated to it from the parent (reporting missing or extra requirements). Tests run the `se` binary on a two-level fixture project covering: exact allocation match (clean), missing allocated requirement in child (error), and unallocated extra requirement in child (error). The test writer writes only the test file; `project.rs` and `check.rs` are the implementer's work.
+
+## TSK-021 External changes through the same checks
+see: STR-040
+after: TSK-020
+status: done
+owns: crates/se-core/src/change.rs, crates/se-core/src/check.rs, crates/se-cli/tests/external_changes.rs
+
+A change made outside se passes only after the same gate, checks and review as a task, with each changed baselined item cited by a change record. Reuse the existing `change.rs` and `baseline.rs` logic so `se check` (and `se gate`) rejects an external change touching a baselined item without a citing approved CHG, and passes when properly cited and gated. Tests run the `se` binary on git fixture projects covering: external edit to a baselined item without CHG (rejected), external edit with citing CHG and passing checks (accepted), and external edit with failing gate/check (rejected). The test writer writes only the test file; `change.rs` and `check.rs` are the implementer's work.

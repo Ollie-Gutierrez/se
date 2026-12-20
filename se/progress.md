@@ -16,3 +16,7 @@
 - TSK-015 done: Design decisions from alternatives
 - TSK-016 done: Mutation testing where configured
 - TSK-017 done: Resume after interruption
+- TSK-018 done: Budget roll-up checked
+- TSK-019 done: Full lifecycle stages
+- TSK-020 done: Decompose into systems of interest
+- TSK-021 done: External changes through the same checks

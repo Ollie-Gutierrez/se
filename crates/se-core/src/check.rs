@@ -57,6 +57,12 @@ pub fn has_tbx(v: &str) -> bool {
     v.contains("TBD") || v.contains("TBR")
 }
 
+/// The numeric value of an attribute such as `budget: 100`; anything else is
+/// not a number and owes no roll-up.
+fn number(v: &str) -> Option<f64> {
+    v.trim().parse().ok()
+}
+
 pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut add = |sev, code, item: Option<&Item>, file: &PathBuf, line, message: String| {
@@ -497,6 +503,128 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
     }
 
+    // Budget roll-up (STR-025): a numeric `budget:` on an item in
+    // requirements.md or design.md is allocated across the children that
+    // derive from it through `from:`; the children together may not exceed
+    // the parent, so an overrun surfaces here, not at integration. Children
+    // that sum within the parent, or exactly to it, owe nothing.
+    for i in p.items() {
+        if i.is_retired() || !matches!(i.file.to_str(), Some("se/requirements.md" | "se/design.md")) {
+            continue;
+        }
+        let Some(total) = i.get("budget").and_then(number) else { continue };
+        let parts: Vec<(&Id, f64)> = children
+            .get(&i.id)
+            .into_iter()
+            .flatten()
+            .filter(|c| !c.is_retired())
+            .filter_map(|c| c.get("budget").and_then(number).map(|v| (&c.id, v)))
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let sum: f64 = parts.iter().map(|(_, v)| *v).sum();
+        if sum > total {
+            let names: Vec<String> = parts.iter().map(|(id, v)| format!("{id} ({v})")).collect();
+            add(
+                Severity::Error,
+                "budget-exceeded",
+                Some(i),
+                &i.file,
+                i.attr("budget").map_or(i.line, |a| a.line),
+                format!("{}: children {} sum to {sum}, exceeding the budget of {total}", i.id, names.join(" + ")),
+            );
+        }
+    }
+
+    // Systems of interest (STR-022): a parent records the child system a
+    // requirement is allocated to with `alloc: <child>`, and the child
+    // carries it as an input requirement deriving from the parent through
+    // `from:` in its own `se/` tree. Each child's input requirements are
+    // exactly the set allocated to it: a requirement allocated to a child
+    // but missing from it, and an input requirement the parent allocated
+    // elsewhere, are errors. Retired items are records, not inputs, and a
+    // retired allocation owes the child nothing.
+    let mut child_items: HashMap<String, Vec<&Item>> = HashMap::new();
+    for i in p.items() {
+        if let Some(child) = Project::child_of(&i.file) {
+            child_items.entry(child).or_default().push(i);
+        }
+    }
+    let mut allocated: HashMap<&Id, &str> = HashMap::new();
+    for i in p.items() {
+        if let Some(child) = i.get("alloc").map(str::trim).filter(|c| !c.is_empty()) {
+            allocated.insert(&i.id, child);
+        }
+    }
+    let mut allocs: Vec<(&Id, &str)> = allocated.iter().map(|(id, c)| (*id, *c)).collect();
+    allocs.sort();
+    for (id, child) in allocs {
+        let Some(parent) = index.get(id).copied() else { continue };
+        if parent.is_retired() {
+            continue;
+        }
+        let carried =
+            child_items.get(child).is_some_and(|is| is.iter().any(|i| !i.is_retired() && i.ids("from").contains(id)));
+        if !carried {
+            add(
+                Severity::Error,
+                "missing-allocation",
+                Some(parent),
+                &parent.file,
+                parent.line,
+                format!(
+                    "{} is allocated to {}, which carries no input requirement deriving from it; add the child's input or move the allocation",
+                    id, child
+                ),
+            );
+        }
+    }
+    let mut children: Vec<&str> = child_items.keys().map(String::as_str).collect();
+    children.sort();
+    for child in children {
+        for &i in &child_items[child] {
+            if i.is_retired() {
+                continue;
+            }
+            for pid in i.ids("from") {
+                let Some(parent) = index.get(&pid).copied() else { continue };
+                // an input derives from outside the child's own tree
+                if Project::child_of(&parent.file).as_deref() == Some(child) {
+                    continue;
+                }
+                if allocated.get(&pid).copied() == Some(child) {
+                    continue;
+                }
+                let line = i.attr("from").map_or(i.line, |a| a.line);
+                match allocated.get(&pid).copied() {
+                    Some(other) => add(
+                        Severity::Error,
+                        "unallocated-input",
+                        Some(i),
+                        &i.file,
+                        line,
+                        format!(
+                            "{} in {} derives from {}, which the parent allocated to {}; a child carries exactly the requirements allocated to it",
+                            i.id, child, pid, other
+                        ),
+                    ),
+                    None => add(
+                        Severity::Error,
+                        "unallocated-input",
+                        Some(i),
+                        &i.file,
+                        line,
+                        format!(
+                            "{} in {} derives from {}, which the parent has allocated to no child system; allocate it or drop the input",
+                            i.id, child, pid
+                        ),
+                    ),
+                }
+            }
+        }
+    }
+
     // Tailoring (STR-030): every project's `## Tailoring` table carries a row
     // for every process in the default list (written down once in se's own
     // table), and any row marking a process not applied (How N/A) records the
@@ -530,6 +658,67 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     format!(
                         "{} is not applied (N/A) without a reason; record why the project does without it",
                         r.process
+                    ),
+                );
+            }
+        }
+
+        // Lifecycle (STR-029): the stages the plan names come from the
+        // recognised lifecycle and appear in order, and the project only
+        // stands on (or moves past) a stage once the gate closing every stage
+        // before it has passed.
+        let stages = semp.lifecycle().unwrap_or_default();
+        let mut seen: Option<(usize, &plan::Stage)> = None;
+        for s in &stages {
+            let Some(at) = plan::lifecycle_stage(&s.name) else {
+                add(
+                    Severity::Error,
+                    "unknown-stage",
+                    None,
+                    &file,
+                    s.line,
+                    format!(
+                        "stage '{}' is not one of the recognised lifecycle stages ({}); a plan names its stages from problem definition, requirements and design, integration, verification, transition and validation",
+                        s.name,
+                        plan::LIFECYCLE.join(", ")
+                    ),
+                );
+                continue;
+            };
+            if let Some((before, prev)) = seen
+                && at <= before
+            {
+                add(
+                    Severity::Error,
+                    "stage-order",
+                    None,
+                    &file,
+                    s.line,
+                    format!(
+                        "stage '{}' follows '{}' but the named stages must appear in lifecycle order: {}",
+                        s.name,
+                        prev.name,
+                        plan::LIFECYCLE.join(" -> ")
+                    ),
+                );
+            }
+            seen = Some((at, s));
+        }
+        for (n, s) in stages.iter().enumerate() {
+            let moved = s.status.eq_ignore_ascii_case("passed") || s.status.eq_ignore_ascii_case("current");
+            if !moved {
+                continue;
+            }
+            if let Some(blocker) = stages[..n].iter().find(|b| !b.status.eq_ignore_ascii_case("passed")) {
+                add(
+                    Severity::Error,
+                    "stage-gate-blocked",
+                    None,
+                    &file,
+                    s.line,
+                    format!(
+                        "stage '{}' is {} but the gate closing '{}' ({}) has not passed; a gate that has not passed, or has failed, blocks the move to the next stage",
+                        s.name, s.status, blocker.name, blocker.gate
                     ),
                 );
             }
@@ -578,6 +767,11 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             format!("task order has a cycle: {}; remove one `after:` link", names.join(" -> ")),
         );
     }
+
+    // Change control on baselined items (STR-019, STR-040) runs inside the
+    // check so `se gate` judges a change made outside se through the same
+    // findings as `se check`.
+    out.extend(crate::change::findings(p));
 
     out.sort_by(|a, b| (a.severity, &a.file, a.line).cmp(&(b.severity, &b.file, b.line)));
     out
