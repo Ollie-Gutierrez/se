@@ -85,3 +85,9 @@ from: STR-002
 approved: yes: the owner approved keeping byte-identity as an owner-imposed constraint
 
 Design-intent analysis 1 flags STR-002 as borderline: "byte-identical" names the means. Proposed: keep the statement and add "constraint: owner-imposed: byte-identity is the simplest change control an agent cannot argue around". Alternative if the owner prefers the outcome form: "se shall prevent any unauthorised change to an accepted test."
+
+## CHG-012 Review follow-up tests in locked files
+from: STR-030, STR-026, STR-025, STR-022, STR-040, STR-039, STR-006
+approved: yes: the owner approved one change record for all review follow-up test additions
+
+Check: crates/se-cli/tests/tailoring.rs, crates/se-cli/tests/decisions.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/child_nodes.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/resume.rs, crates/se-cli/tests/mutation_scope.rs. Authorises added cases in those files for the non-critical actions of the TSK-014 to TSK-021 reviews (TSK-022 to TSK-024). Existing assertions may be tightened, not weakened or removed.

@@ -112,6 +112,11 @@ Evidence sources: the gate (JUnit and canonical records) for T, se check and
 review for I, the assessor sessions for A. Signed records cover demonstration
 and validation at acceptance. SYR-016 gains a model-name scan test in M6.
 
+Assumptions in se/dareo.md that a gate depends on carry `relied-on-after:
+<gate>`. Once that gate passes, se check reports the assumption until it is
+confirmed by its method and marked `status: confirmed`, or the reliance is
+retired.
+
 ## Tailoring
 
 | Process | How | Reason |
@@ -123,5 +128,5 @@ and validation at acceptance. SYR-016 gains a model-name scan test in M6.
 | Configuration management and change control | Full (git baselines, `se/changes.md`, CHG-gated edits) | |
 | Risk and assumption management | Full (`se/dareo.md`) | |
 | Tailoring | Full (this table, changed only by approved CHG) | |
-| Corpus as a requirements source | N/A | Descoped per DEC-003; reference material is conversation context only |
+| Corpus as a requirements source | N/A | Descoped per DEC-005; reference material is conversation context only |
 

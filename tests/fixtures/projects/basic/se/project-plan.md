@@ -20,5 +20,5 @@ This file is not parsed for items.
 | Configuration management and change control | Full | |
 | Risk and assumption management | Full | |
 | Tailoring | Full | |
-| Corpus as a requirements source | N/A | Descoped per DEC-003 |
+| Corpus as a requirements source | N/A | Descoped per DEC-005 |
 
