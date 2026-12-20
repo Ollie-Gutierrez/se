@@ -91,3 +91,9 @@ from: STR-030, STR-026, STR-025, STR-022, STR-040, STR-039, STR-006
 approved: yes: the owner approved one change record for all review follow-up test additions
 
 Check: crates/se-cli/tests/tailoring.rs, crates/se-cli/tests/decisions.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/child_nodes.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/resume.rs, crates/se-cli/tests/mutation_scope.rs. Authorises added cases in those files for the non-critical actions of the TSK-014 to TSK-021 reviews (TSK-022 to TSK-024). Existing assertions may be tightened, not weakened or removed.
+
+## CHG-013 DR-006 verified by test instead of inspection
+from: DR-006
+approved: yes: the owner chose to turn mechanical inspections into tests so signatures do not go stale on unrelated code changes
+
+DR-006 changes from inspection to test and is marked existing, since the override already holds. Check: crates/se-cli/tests/leaf_criteria.rs. The test reads se's own Project Plan and fails unless the `## Leaf criteria` section names the core element, its reason and the 20000-token split trigger, and runs `se brief` for every task in se/tasks.md and fails if any compiled brief passes 20000 tokens (four characters per token). DR-005 stays an owner inspection: the corpus it is checked against is deliberately absent from the repository.

@@ -87,7 +87,8 @@ from: DEC-004
 derivation: The core element holds more requirements than the default leaf limit.
 rationale: The requirement set is cohesive, one codebase and one brief; splitting adds ceremony without isolation.
 class: constraint
-verify: I
+verify: T
+existing: yes
 criteria: The Project Plan records the override and its reason, and the element splits when the brief passes 20000 tokens.
 
 The core element shall stay one leaf under an overridden leaf criterion.

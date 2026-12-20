@@ -176,3 +176,11 @@ status: done
 owns: crates/se-core/src/check.rs, crates/se-core/src/change.rs, crates/se-cli/src/main.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/child_nodes.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/resume.rs
 
 Review follow-up for TSK-017, TSK-018, TSK-020 and TSK-021; CHG-012 authorises added cases in those test files. Budget roll-up must not flag decimal budgets that sum exactly to the parent (compare with a small tolerance), must warn on a non-numeric child `budget:`, and must match budget files by path components, not exact strings. Allocation must keep every child an `alloc:` names (not only the last) and resolve `alloc:` paths relative to the allocating node in a nested tree. Delete the now-empty `change::check` and its call in main.rs. Mark the /proc-dependent resume test Linux-only. Add cases: decimal exact-sum budget, a third-level allocation, a multi-child `alloc:`, and an unapproved citing CHG with the edit still uncommitted. The change_control.rs and resume.rs additions pin behaviour that already holds, so they are not part of the red check. Tests run the se binary; the test writer writes only test files and never product code such as main.rs.
+
+## TSK-025 Leaf criteria checked by test
+see: DR-006
+after: TSK-024
+status: todo
+owns: crates/se-cli/tests/leaf_criteria.rs
+
+CHG-013 moves DR-006 from inspection to test. Write crates/se-cli/tests/leaf_criteria.rs with tests named for DR-006 that run the se binary against this repository: one reads se/project-plan.md and fails unless its `## Leaf criteria` section names EL-001, gives a reason, and states the 20000-token split trigger; one runs `se brief <TSK> --json` (and the default text form if --json lacks a size) for every task in se/tasks.md, for each role, and fails if any brief passes 20000 tokens at four characters per token, naming the task and its size. DR-006 is existing, so these tests pass on arrival; no product code changes.
