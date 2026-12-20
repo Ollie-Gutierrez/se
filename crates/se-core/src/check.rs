@@ -1,13 +1,13 @@
 //! Structural checks (spec Appendix C "Always", as far as M1 reaches).
 
-use crate::item::{Id, Item};
+use crate::item::{Id, Item, first_word};
 use crate::plan::{self, PLAN_FILE};
 use crate::project::Project;
 use crate::schema::{self, Domain};
 use regex::Regex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -131,6 +131,19 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         };
         let line_of = |key: &str| i.attr(key).map_or(i.line, |a| a.line);
 
+        // A `retired:` line with no reason retires nothing: the item stays
+        // live, and the blank line is itself an error.
+        if i.get("retired").is_some_and(|r| r.trim().is_empty()) {
+            add(
+                Severity::Error,
+                "blank-retired",
+                Some(i),
+                &i.file,
+                line_of("retired"),
+                format!("{}: `retired:` is blank; record why the item was retired, or remove the line", i.id),
+            );
+        }
+
         if !i.is_retired() {
             for req in kind.required {
                 let present = req.split('|').any(|k| i.get(k).is_some_and(|v| !v.trim().is_empty()));
@@ -218,25 +231,36 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
 
         if i.id.prefix == "DEC" && !i.is_retired() {
-            let has = |k: &str| i.get(k).is_some_and(|v| !v.trim().is_empty());
+            // A TBD/TBR placeholder holds no alternative, criterion or choice.
+            let has = |k: &str| i.get(k).is_some_and(|v| !v.trim().is_empty() && !has_tbx(v));
             let mut missing: Vec<&str> = Vec::new();
             if matches!(i.get("class").map(str::trim), Some("policy" | "scope")) {
                 if !has("derivation") {
                     missing.push("`derivation:` giving the reason for its class");
                 }
             } else {
-                let n = i.get("candidates").map_or(0, |v| v.split(';').filter(|c| !c.trim().is_empty()).count());
-                if n < 2 {
-                    missing.push("`candidates:` with at least two alternatives");
+                // Alternatives are `label, description` entries separated by
+                // `;`; `chosen:` names either a whole entry or its label, and
+                // one listed twice is one alternative, not two.
+                let alts: Vec<&str> = i.get("candidates").map_or(Vec::new(), |v| {
+                    v.split(';').map(str::trim).filter(|c| !c.is_empty() && !has_tbx(c)).collect()
+                });
+                if alts.iter().copied().collect::<HashSet<_>>().len() < 2 {
+                    missing.push("`candidates:` with at least two different alternatives");
                 }
                 if !has("criteria") {
                     missing.push("`criteria:`");
                 }
-                if !i.get("approved").is_some_and(|a| a.trim().starts_with("yes")) {
+                if !i.get("approved").is_some_and(|a| first_word(a).eq_ignore_ascii_case("yes")) {
                     missing.push("`approved: yes` for the weights");
                 }
-                if !has("chosen") {
-                    missing.push("`chosen:`");
+                match i.get("chosen").map(str::trim).filter(|v| !v.is_empty() && !has_tbx(v)) {
+                    None => missing.push("`chosen:`"),
+                    Some(c) => {
+                        if !alts.iter().any(|a| *a == c || a.split(',').next().is_some_and(|l| l.trim() == c)) {
+                            missing.push("`chosen:` naming one of its `candidates:`");
+                        }
+                    }
                 }
             }
             if !missing.is_empty() {
@@ -245,7 +269,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     "incomplete-decision",
                     Some(i),
                     &i.file,
-                    line_of("source"),
+                    i.line,
                     format!("{} is missing {}", i.id, missing.join(", ")),
                 );
             }
@@ -424,29 +448,38 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
         if let Some(paths) = enforced {
             for f in paths {
-                if !p.root.join(f).exists() {
-                    add(
-                        Severity::Error,
-                        "enforced-missing",
-                        Some(i),
-                        &i.file,
-                        line_of("enforced"),
-                        format!(
-                            "{}: `enforced:` names {f}, which does not exist; point it at the file holding the check",
-                            i.id
-                        ),
-                    );
-                }
+                // A path from the filesystem root, or a directory, holds no
+                // check: only a relative path to an existing file does.
+                let why = if Path::new(f).is_absolute() {
+                    format!(
+                        "{}: `enforced:` names {f}, which is not relative to the project; name a path from the project root",
+                        i.id
+                    )
+                } else if !p.root.join(f).exists() {
+                    format!(
+                        "{}: `enforced:` names {f}, which does not exist; point it at the file holding the check",
+                        i.id
+                    )
+                } else if !p.root.join(f).is_file() {
+                    format!(
+                        "{}: `enforced:` names {f}, which is not a file holding the check; point it at the file",
+                        i.id
+                    )
+                } else {
+                    continue;
+                };
+                add(Severity::Error, "enforced-missing", Some(i), &i.file, line_of("enforced"), why);
             }
         }
 
         // A live high risk closes only by naming the controls that hold
         // it (STR-033). Lower-severity risks stay tracked without one,
-        // and retired risks owe nothing.
+        // and retired risks owe nothing. A TBD/TBR placeholder names no
+        // control, so it counts as no mitigation.
         if i.id.prefix == "RSK"
             && !i.is_retired()
             && i.get("severity").is_some_and(|s| s.trim() == "high")
-            && i.get("mitigation").is_none_or(|m| m.trim().is_empty())
+            && i.get("mitigation").is_none_or(|m| m.trim().is_empty() || has_tbx(m))
         {
             add(
                 Severity::Error,
@@ -629,9 +662,41 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     // for every process in the default list (written down once in se's own
     // table), and any row marking a process not applied (How N/A) records the
     // reason.
-    if let Ok(semp) = plan::Plan::load(&p.root) {
+    let loaded = plan::Plan::load(&p.root);
+    if let Err(e) = &loaded {
+        add(
+            Severity::Error,
+            "plan-unreadable",
+            None,
+            &PathBuf::from(PLAN_FILE),
+            1,
+            format!("{e}; the tailoring and lifecycle checks cannot run"),
+        );
+    }
+    if let Ok(semp) = loaded {
         let rows = semp.tailoring().unwrap_or_default();
         let file = PathBuf::from(PLAN_FILE);
+        if let Some(tag) = crate::git::latest_baseline(&p.root)
+            && let Some(src) = crate::git::show(&p.root, &tag, Path::new(PLAN_FILE))
+        {
+            let key = |r: &[plan::Tailoring]| -> Vec<(String, String, String)> {
+                r.iter().map(|t| (t.process.clone(), t.how.clone(), t.reason.clone())).collect()
+            };
+            let before = plan::Plan::parse(&src).tailoring();
+            let before = before.unwrap_or_else(|| rows.clone());
+            if key(&before) != key(&rows) && !crate::change::approves_path(p, PLAN_FILE) {
+                add(
+                    Severity::Error,
+                    "tailoring-change",
+                    None,
+                    &file,
+                    semp.section_line("Tailoring").unwrap_or(1),
+                    format!(
+                        "`## Tailoring` in {PLAN_FILE} changed after the baseline; it changes only through a CHG approved by the owner that cites {PLAN_FILE}"
+                    ),
+                );
+            }
+        }
         let heading = semp.section_line("Tailoring").unwrap_or(1);
         for process in plan::default_processes() {
             if !rows.iter().any(|r| r.process.eq_ignore_ascii_case(&process)) {
@@ -669,6 +734,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         // before it has passed.
         let stages = semp.lifecycle().unwrap_or_default();
         let mut seen: Option<(usize, &plan::Stage)> = None;
+        let mut stages_seen: Vec<usize> = Vec::new();
         for s in &stages {
             let Some(at) = plan::lifecycle_stage(&s.name) else {
                 add(
@@ -685,6 +751,32 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                 );
                 continue;
             };
+            if !s.status.is_empty() && !["passed", "failed", "current"].iter().any(|v| s.status.eq_ignore_ascii_case(v))
+            {
+                add(
+                    Severity::Error,
+                    "unknown-stage-status",
+                    None,
+                    &file,
+                    s.line,
+                    format!(
+                        "stage '{}' has status '{}', which is not recognised; use passed, failed, current or leave it empty",
+                        s.name, s.status
+                    ),
+                );
+            }
+            if stages_seen.contains(&at) {
+                add(
+                    Severity::Error,
+                    "duplicate-stage",
+                    None,
+                    &file,
+                    s.line,
+                    format!("stage '{}' is a duplicate; each lifecycle stage appears once", s.name),
+                );
+                continue;
+            }
+            stages_seen.push(at);
             if let Some((before, prev)) = seen
                 && at <= before
             {
@@ -749,8 +841,8 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             &i.file,
             i.line,
             format!(
-                "{} has the same title as {}; give the item a distinct title, items are never interchangeable",
-                i.id, first
+                "{} repeats the title of an earlier {} item; give the item a distinct title, items are never interchangeable",
+                i.id, first.prefix
             ),
         );
     }

@@ -16,3 +16,5 @@
 {"key":"TSK-019:e795809abe70804a023f190c069e541fb434208b:7c3a1585405fa5aa","task":"TSK-019","verdict":"pass-with-actions"}
 {"key":"TSK-020:fcfe552cfad30c7b37a1744a1b987d8cc982f61d:b3dc3872f137b04a","task":"TSK-020","verdict":"pass-with-actions"}
 {"key":"TSK-021:020d757a8e09b346ec47705b584003df380d1059:40a7a3ea9d2c29fe","task":"TSK-021","verdict":"pass-with-actions"}
+{"key":"TSK-022:15ce4d3546648644c25cebd6ffe7dbe776356df4:4b2b7727cff45676","task":"TSK-022","verdict":"pass"}
+{"key":"TSK-023:2caa0717a107efabe211462d260c9869f5fccf77:6c5e7e97f99b57a8","task":"TSK-023","verdict":"pass"}

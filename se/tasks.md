@@ -156,7 +156,7 @@ A change made outside se passes only after the same gate, checks and review as a
 ## TSK-022 Record checks reject placeholders and loose values
 see: STR-026, STR-010, STR-033
 after: TSK-021
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-core/src/schema.rs, crates/se-core/src/change.rs, crates/se-core/src/item.rs, crates/se-cli/tests/decisions.rs, crates/se-cli/tests/record_checks.rs
 
 Review follow-up for TSK-012, TSK-013 and TSK-015; CHG-012 authorises added cases in crates/se-cli/tests/decisions.rs. `se check` must: treat `approved:` as approved only when its first word is exactly `yes` (case-insensitive), in check.rs and change.rs alike, so `approved: yesterday` is not approved; reject a trade DEC whose candidates repeat, whose `chosen:` is not one of its `candidates:`, or whose trade attributes are TBD/TBR placeholders, reporting at the DEC heading line; treat `mitigation: TBD`/`TBR` on a high RSK as no mitigation; accept only yes/no for `systemic:`; require an `enforced:` path to be a relative path to an existing file, not a directory or absolute path; report a blank `retired:` line as an error instead of treating the item as retired. Tests run the se binary on fixture projects for each rejection and one clean case; new cases go in crates/se-cli/tests/record_checks.rs except the DEC cases, which extend decisions.rs and assert the `incomplete-decision` code. The test writer writes only test files.
@@ -164,7 +164,7 @@ Review follow-up for TSK-012, TSK-013 and TSK-015; CHG-012 authorises added case
 ## TSK-023 Plan checks: tailoring under change control, lifecycle and mutation scope edges
 see: STR-030, STR-029, STR-006
 after: TSK-022
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-core/src/plan.rs, crates/se-core/src/runner.rs, crates/se-core/src/change.rs, crates/se-core/src/baseline.rs, crates/se-cli/tests/tailoring.rs, crates/se-cli/tests/mutation_scope.rs, crates/se-cli/tests/plan_checks.rs
 
 Review follow-up for TSK-014, TSK-016 and TSK-019; CHG-012 authorises added cases in tailoring.rs and mutation_scope.rs. `se check` must flag a change to the `## Tailoring` table since the latest baseline when no approved CHG cites se/project-plan.md (the owner chose a check, not documentation); report a Project Plan that exists but cannot be read instead of skipping the tailoring check; report a lifecycle stage status it does not recognise and name a duplicated stage as a duplicate rather than out of order. An empty `## Mutation scope` section means the default (key and critical items are mutation tested), not "no mutation testing"; a plan that cannot be loaded during a run is reported, not silently defaulted. Add se/project-plan.md explicitly to the session deny list. In tailoring.rs, assert the no-table case names the processes, and add an extra non-default N/A row and a duplicate default N/A row without reasons. Tests run the se binary on git fixture projects; the test writer writes only test files.
@@ -172,7 +172,7 @@ Review follow-up for TSK-014, TSK-016 and TSK-019; CHG-012 authorises added case
 ## TSK-024 Budgets, allocation and external change edges
 see: STR-025, STR-022, STR-040, STR-039
 after: TSK-023
-status: todo
+status: blocked
 owns: crates/se-core/src/check.rs, crates/se-core/src/change.rs, crates/se-cli/src/main.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/child_nodes.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/resume.rs
 
 Review follow-up for TSK-017, TSK-018, TSK-020 and TSK-021; CHG-012 authorises added cases in those test files. Budget roll-up must not flag decimal budgets that sum exactly to the parent (compare with a small tolerance), must warn on a non-numeric child `budget:`, and must match budget files by path components, not exact strings. Allocation must keep every child an `alloc:` names (not only the last) and resolve `alloc:` paths relative to the allocating node in a nested tree. Delete the now-empty `change::check` and its call in main.rs. Mark the /proc-dependent resume test Linux-only. Add cases: decimal exact-sum budget, a third-level allocation, a multi-child `alloc:`, and an unapproved citing CHG with the edit still uncommitted. Tests run the se binary; the test writer writes only test files.

@@ -20,3 +20,5 @@
 - TSK-019 done: Full lifecycle stages
 - TSK-020 done: Decompose into systems of interest
 - TSK-021 done: External changes through the same checks
+- TSK-022 done: Record checks reject placeholders and loose values
+- TSK-023 done: Plan checks: tailoring under change control, lifecycle and mutation scope edges

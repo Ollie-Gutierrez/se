@@ -134,7 +134,7 @@ pub fn allowed_values(key: &str) -> Option<&'static [&'static str]> {
         "status" => &["todo", "doing", "done", "blocked"],
         "maturity" => &["stub", "skeleton", "provisional", "frozen", "verified"],
         "comply" => &["full", "partial", "none"],
-        "key" | "critical" | "independent" | "existing" | "external" => &["yes", "no"],
+        "key" | "critical" | "independent" | "existing" | "external" | "systemic" => &["yes", "no"],
         _ => return None,
     })
 }

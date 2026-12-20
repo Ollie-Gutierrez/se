@@ -127,13 +127,22 @@ impl Item {
         self.attrs.retain(|a| a.key != key);
     }
 
+    /// A `retired:` line with no reason on it retires nothing; the item
+    /// stays live and the blank line is an error `se check` reports.
     pub fn is_retired(&self) -> bool {
-        self.get("retired").is_some()
+        self.get("retired").is_some_and(|r| !r.trim().is_empty())
     }
 }
 
 pub fn split_list(v: &str) -> Vec<&str> {
     v.split(',').map(str::trim).filter(|s| !s.is_empty()).collect()
+}
+
+/// The first word of an attribute value with its trailing punctuation (the
+/// colon in `approved: yes: owner said so`) removed: the answer a value such
+/// as `approved:` leads with, so `yesterday` is not `yes`.
+pub fn first_word(v: &str) -> &str {
+    v.split_whitespace().next().unwrap_or("").trim_end_matches([':', ',', ';'])
 }
 
 #[derive(Debug, Clone)]

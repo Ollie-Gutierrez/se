@@ -6,7 +6,7 @@
 
 use crate::check::{Finding, Severity};
 use crate::git;
-use crate::item::{File, Id, Item, render_item};
+use crate::item::{File, Id, Item, first_word, render_item};
 use crate::project::Project;
 use crate::schema::{self, Domain};
 use std::collections::HashMap;
@@ -23,9 +23,10 @@ fn is_record(i: &Item) -> bool {
     schema::kind(&i.id.prefix).is_none_or(|k| k.domain == Domain::Record)
 }
 
-/// Whether the owner approved the record: `approved: yes ...`.
+/// Whether the owner approved the record: the first word of `approved:` is
+/// exactly `yes`, in any case, so `approved: yesterday` is no approval.
 fn approved(i: &Item) -> bool {
-    i.get("approved").is_some_and(|a| a.trim().starts_with("yes"))
+    i.get("approved").is_some_and(|a| first_word(a).eq_ignore_ascii_case("yes"))
 }
 
 /// Whether record `r` cites item `id`, by `from:` or by naming it in the body.
@@ -93,6 +94,11 @@ pub fn approves_path_at(root: &Path, rev: &str, path: &str) -> bool {
         .any(|i| i.id.prefix == "CHG" && approved(&i) && names_path(&i.body, path))
 }
 
+/// Whether a CHG approved by the owner cites the file `path`, as the records stand now.
+pub fn approves_path(p: &Project, path: &str) -> bool {
+    p.items().any(|i| i.id.prefix == "CHG" && approved(i) && names_path(&i.body, path))
+}
+
 /// Change-control findings: a baselined item changed with no record citing
 /// it, and a change already in git history whose citing record the owner has
 /// not approved. `check::check` runs this, so `se gate` judges a change made
@@ -125,14 +131,6 @@ pub fn findings(p: &Project) -> Vec<Finding> {
             })
         })
         .collect()
-}
-
-/// Nothing of its own: [`findings`] is the change control, and it runs inside
-/// `check::check` so `se gate` shares it with `se check`. The CLI extends
-/// `se check` with this function, so reporting the findings here as well
-/// would list each one twice.
-pub fn check(_p: &Project) -> Vec<Finding> {
-    Vec::new()
 }
 
 /// Sets to todo every task that delivers a changed baselined item.
