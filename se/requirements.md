@@ -19,6 +19,7 @@ verify: T
 criteria: An edit to a locked test is undone unless a CHG approved by the owner cites the test.
 comply: full
 existing: no
+constraint: owner-imposed: byte-identity is the simplest change control an agent cannot argue around
 
 se shall keep each accepted test byte-identical unless a change record approved by the owner authorises the change.
 
@@ -71,11 +72,11 @@ derivation: Delegated trust needs an independent judge of every test set.
 rationale: The owner does not read tests, so every test set needs a reviewer; key and critical items get the strongest reviewer.
 class: functional
 verify: T
-criteria: Each task's test set is reviewed by a session that authored neither tests nor implementation, on a model different from the implementer's; key and critical items use the strong tier; a review on the implementer's model is rejected.
+criteria: Each task's test set is reviewed by a session that authored neither tests nor implementation and is independent of the implementer; key and critical items use the strong tier; a review that is not independent of the implementer is rejected.
 comply: full
 existing: yes
 
-se shall have the test set of each task judged by a review session that authored neither the tests nor the implementation, on a model different from the implementer's model.
+se shall have the test set of each task judged by a reviewer independent of the authors of both the tests and the implementation.
 
 ## STR-008 Evidence only from se and the current code
 from: NEED-022
@@ -369,14 +370,14 @@ comply: full
 
 se shall run a task through any harness that can accept a prompt, run in a directory without interaction, and exit with a result.
 
-## STR-035 Route by capability tier, not by project
+## STR-035 Model choice outside the project
 from: NEED-008
 derivation: Model names in a committed project would lock the project to providers.
 rationale: Tier to model mapping is a per-machine choice of the owner running the work.
 class: functional
 comply: full
 
-se shall route each session to a model through a capability tier whose model mapping is held outside project work products.
+se shall let the model used for each session change without any edit to project work products.
 
 ## STR-036 Runs on any capable harness
 from: NEED-008
@@ -770,7 +771,7 @@ existing: yes
 
 se shall accept a test result only when the result was produced against the code the result is judged with.
 
-## STR-049 Change reopens dependent work
+## STR-049 Change invalidates dependent work
 from: NEED-005
 derivation: A change to an agreed requirement invalidates the work that delivered the requirement.
 rationale: Finished tasks must not stand against a requirement that moved.
@@ -779,4 +780,4 @@ verify: T
 criteria: After a baselined requirement changes, each task that depends on the requirement reads todo.
 comply: full
 
-se shall reopen the tasks that depend on a changed baselined requirement.
+se shall keep no task that depends on a changed baselined requirement standing as done until the task agrees with the change.

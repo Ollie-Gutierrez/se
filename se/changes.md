@@ -61,3 +61,27 @@ from: IF-001, IF-002, IF-003, IF-004, IF-005, IF-006, DR-001, DR-002, DR-003, DR
 approved: yes: the owner asked to bring the satisfaction score up through tasks
 
 IF-001 to IF-006, DR-003 and DR-004 already exist in the build, so they are marked existing and get tests that name them. DR-001 and DR-002 change from inspection to test, since crates/se-core/tests/design_rules.rs now checks them mechanically (test_DR_001_core_has_no_model_client, test_DR_002_git_runs_only_in_the_git_module).
+
+## CHG-008 STR-007 states the independent judge, not the model
+from: STR-007
+approved: yes: the owner approved the design-intent findings
+
+Design-intent analysis 1 (se/reviews/design-intent-1.md) flags STR-007 as naming a mechanism. Proposed statement: "se shall have the test set of each task judged by a reviewer independent of the authors of both the tests and the implementation." The model-difference rule moves down to SYR level (where SYR-016 and the protocol already carry it); criteria unchanged except "on a model different from the implementer's" becomes "independent of the implementer".
+
+## CHG-009 STR-035 states the portable outcome, not the tier mapping
+from: STR-035
+approved: yes: the owner approved the design-intent findings
+
+Design-intent analysis 1 flags STR-035 as naming a mechanism. Proposed statement: "se shall let the model used for each session change without any edit to project work products." The capability tier mapping stays as the mechanism in SYR-016 and FN-037. Title becomes "Model choice outside the project".
+
+## CHG-010 STR-049 states the outcome of a change, not reopening
+from: STR-049
+approved: yes: the owner approved the design-intent findings
+
+Design-intent analysis 1 flags STR-049 as naming a mechanism. Proposed statement: "se shall keep no task that depends on a changed baselined requirement standing as done until the task agrees with the change." Criteria unchanged: after a baselined requirement changes, each dependent task reads todo. Title becomes "Change invalidates dependent work".
+
+## CHG-011 STR-002 byte-identity kept as an owner-imposed constraint
+from: STR-002
+approved: yes: the owner approved keeping byte-identity as an owner-imposed constraint
+
+Design-intent analysis 1 flags STR-002 as borderline: "byte-identical" names the means. Proposed: keep the statement and add "constraint: owner-imposed: byte-identity is the simplest change control an agent cannot argue around". Alternative if the owner prefers the outcome form: "se shall prevent any unauthorised change to an accepted test."
