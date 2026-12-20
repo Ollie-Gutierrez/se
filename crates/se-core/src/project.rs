@@ -1,4 +1,5 @@
-//! Loading a project's `se/` tree: the root node and child nodes (spec 7.2).
+//! Loading a project's `se/` tree: the root node, its sub-nodes and the
+//! child systems of interest, each holding its own `se/` (spec 7.2).
 
 use crate::item::{File, Id, Item, ParseIssue};
 use crate::schema::{NON_ITEM_DIRS, NON_ITEM_FILES};
@@ -24,6 +25,12 @@ impl Project {
     pub fn load(root: &Path) -> io::Result<Project> {
         let mut paths = Vec::new();
         collect(&root.join(SE_DIR), &mut paths)?;
+        // Child systems of interest: sub-directories holding their own `se/`.
+        let mut children = Vec::new();
+        systems(root, root, &mut children)?;
+        for child in &children {
+            collect(&root.join(child).join(SE_DIR), &mut paths)?;
+        }
         paths.sort();
         let mut files = Vec::new();
         let mut parse_issues = Vec::new();
@@ -54,11 +61,34 @@ impl Project {
         self.items().find(|i| &i.id == id)
     }
 
-    /// Node an item belongs to: `root`, or the path under `se/nodes/`, e.g. `engine/render`.
+    /// Node an item belongs to: `root`, the path under `se/nodes/`, or the
+    /// child system of interest whose own `se/` tree holds it, e.g. `engine`.
     pub fn node_of(path: &Path) -> String {
         let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-        let names: Vec<&str> = parts.windows(2).filter(|w| w[0] == "nodes").map(|w| w[1].as_str()).collect();
-        if names.is_empty() { "root".to_owned() } else { names.join("/") }
+        // Directories before `se/` hold a child system of interest's own tree.
+        let (system, tail) = match parts.iter().position(|p| p.as_str() == SE_DIR) {
+            Some(0) => (None, &parts[1..]),
+            Some(at) => (Some(parts[..at].join("/")), &parts[at + 1..]),
+            None => (None, &parts[..]),
+        };
+        let names: Vec<&str> = tail.windows(2).filter(|w| w[0] == "nodes").map(|w| w[1].as_str()).collect();
+        match (system, names.is_empty()) {
+            (None, true) => "root".to_owned(),
+            (None, false) => names.join("/"),
+            (Some(s), true) => s,
+            (Some(s), false) => format!("{s}/{}", names.join("/")),
+        }
+    }
+
+    /// The child system of interest an item's file belongs to: `Some("engine")`
+    /// for `engine/se/requirements.md`, `None` for the root's own tree
+    /// (including its `se/nodes/` sub-nodes).
+    pub fn child_of(path: &Path) -> Option<String> {
+        let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        match parts.iter().position(|p| p.as_str() == SE_DIR) {
+            Some(at) if at > 0 => Some(parts[..at].join("/")),
+            _ => None,
+        }
     }
 
     /// Directory of a node's item files, relative to the project root.
@@ -77,6 +107,31 @@ impl Project {
         let max = self.items().filter(|i| i.id.prefix == prefix).map(|i| i.id.num).max().unwrap_or(0);
         Id::new(prefix, max + 1)
     }
+}
+
+/// Child systems of interest under `dir`: sub-directories holding their own
+/// `se/` (e.g. `engine/se/`), named by their path relative to the project
+/// `root`. The same decomposition applies within a child, so discovery
+/// recurses into every system it finds.
+fn systems(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let p = e?.path();
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if !p.is_dir() || name.starts_with('.') || name == SE_DIR {
+            continue;
+        }
+        if p.join(SE_DIR).is_dir() {
+            let child: Vec<String> = p
+                .strip_prefix(root)
+                .unwrap_or(&p)
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            out.push(child.join("/"));
+            systems(root, &p, out)?;
+        }
+    }
+    Ok(())
 }
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -110,5 +165,35 @@ mod tests {
         assert_eq!(Project::node_of(Path::new("se/needs.md")), "root");
         assert_eq!(Project::node_of(Path::new("se/nodes/engine/nodes/render/design.md")), "engine/render");
         assert_eq!(Project::node_dir("engine/render"), PathBuf::from("se/nodes/engine/nodes/render"));
+        assert_eq!(Project::node_of(Path::new("engine/se/requirements.md")), "engine");
+        assert_eq!(Project::node_of(Path::new("engine/pump/se/requirements.md")), "engine/pump");
+        assert_eq!(Project::node_of(Path::new("engine/se/nodes/render/design.md")), "engine/render");
+        assert_eq!(Project::child_of(Path::new("engine/se/requirements.md")).as_deref(), Some("engine"));
+        assert_eq!(Project::child_of(Path::new("engine/pump/se/needs.md")).as_deref(), Some("engine/pump"));
+        assert_eq!(Project::child_of(Path::new("se/nodes/engine/needs.md")), None);
+        assert_eq!(Project::child_of(Path::new("se/needs.md")), None);
+    }
+
+    #[test]
+    fn loads_child_systems_of_interest() {
+        let dir = std::env::temp_dir().join(format!("se-systems-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["se", "engine/se/nodes/render", "engine/pump/se", "bus/se", "src"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        let file = |p: &str, src: &str| std::fs::write(dir.join(p), src).unwrap();
+        file("se/requirements.md", "# R\n\n## SYR-001 Parent\nfrom: STR-001\nclass: functional\n");
+        file("engine/se/requirements.md", "# R\n\n## SSR-001 Engine input\nfrom: SYR-001\n");
+        file("engine/se/nodes/render/design.md", "# D\n\n## DR-001 Render\nfrom: SYR-001\n");
+        file("engine/pump/se/requirements.md", "# R\n\n## SSR-002 Pump input\nfrom: SYR-001\n");
+        file("bus/se/requirements.md", "# R\n\n## SSR-003 Bus input\nfrom: SYR-001\n");
+        file("src/main.rs", "fn main() {}\n");
+
+        let p = Project::load(&dir).unwrap();
+        let nodes: Vec<String> = p.items().map(|i| Project::node_of(&i.file)).collect();
+        assert_eq!(nodes, ["bus", "engine/pump", "engine/render", "engine", "root"].map(str::to_owned));
+        assert!(p.get(&Id::parse("SSR-001").unwrap()).is_some());
+        assert!(p.get(&Id::parse("SSR-003").unwrap()).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
