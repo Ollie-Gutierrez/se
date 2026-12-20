@@ -84,6 +84,10 @@ pub struct Config {
     pub roles: BTreeMap<Role, RoleCfg>,
     /// `## Review scope` is `all`: every task that wrote tests gets an independent review, not only key items.
     pub review_all: bool,
+    /// `## Mutation scope` entries (requirement IDs or file globs): the items
+    /// whose implementations need mutation testing, overriding the key and
+    /// critical default. `None` when the plan sets no scope.
+    pub mutation_scope: Option<Vec<String>>,
 }
 
 fn globs_in(semp: &Plan, section: &str) -> Option<Vec<String>> {
@@ -128,6 +132,7 @@ impl Config {
             review_all: semp.section("Review scope").is_some_and(|b| {
                 b.lines().any(|l| l.trim().trim_start_matches(['-', '*']).trim().eq_ignore_ascii_case("all"))
             }),
+            mutation_scope: globs_in(semp, "Mutation scope"),
         }
     }
 
@@ -248,6 +253,20 @@ fn needs_tests(i: &Item) -> bool {
 
 fn is_key(i: &Item) -> bool {
     i.get("key") == Some("yes") || i.get("critical") == Some("yes")
+}
+
+/// Whether an item's implementation needs mutation testing: key and critical
+/// items by default, or items inside the plan's `## Mutation scope` when it
+/// sets one. A scope entry names a requirement ID or a file glob, and an item
+/// is inside the scope when an entry matches its ID or the task's product code.
+fn needs_mutation(scope: Option<&[String]>, i: &Item, product: &[String]) -> bool {
+    match scope {
+        None => is_key(i),
+        Some(entries) => entries.iter().any(|e| {
+            let re = glob::to_regex(e);
+            re.is_match(&i.id.raw) || product.iter().any(|p| re.is_match(p))
+        }),
+    }
 }
 
 fn owns(task: &Item) -> Vec<String> {
@@ -655,14 +674,25 @@ fn verify_implementer(
             None => fail.push(format!("{} has no verification row", i.id)),
         }
     }
-    if fail.is_empty() && items.iter().any(is_key) {
-        let test_paths = Plan::load(root).map(|pl| Config::from_plan(&pl).test_paths).unwrap_or_default();
-        let product: Vec<String> = kept
+    if fail.is_empty() {
+        let cfg = Plan::load(root).map(|pl| Config::from_plan(&pl));
+        let test_paths = cfg.as_ref().map(|c| c.test_paths.clone()).unwrap_or_default();
+        let owns_t = owns(t);
+        // The task's changed product code so far, not only this session's, so a
+        // retry cannot slip a surviving mutant through unchanged code.
+        let paths: Vec<PathBuf> = match &st.start_tree {
+            Some(start) => git::snapshot(root, SNAP_EXCLUDES)
+                .and_then(|now| git::changed(root, start, &now))
+                .unwrap_or_else(|_| kept.to_vec()),
+            None => kept.to_vec(),
+        };
+        let product: Vec<String> = paths
             .iter()
-            .filter(|k| matches_any(k, &owns(t)) && !matches_any(k, &test_paths))
+            .filter(|k| matches_any(k, &owns_t) && !matches_any(k, &test_paths))
             .map(|k| k.display().to_string())
             .collect();
-        if !product.is_empty() {
+        let scope = cfg.as_ref().ok().and_then(|c| c.mutation_scope.as_deref());
+        if !product.is_empty() && items.iter().any(|i| needs_mutation(scope, i, &product)) {
             let out = std::process::Command::new(root.join(gate::GATE_SCRIPT))
                 .arg("mutate")
                 .args(&product)
@@ -674,7 +704,10 @@ fn verify_implementer(
                 Some(0) => msgs.push("mutation testing passed".into()),
                 Some(3) => {
                     st.phase = Phase::Blocked;
-                    st.reason = Some("key or critical items need mutation testing; configure `se/gate mutate`".into());
+                    st.reason = Some(
+                        "key, critical or mutation-scope items need mutation testing; configure `se/gate mutate`"
+                            .into(),
+                    );
                     return Ok(vec![st.reason.clone().unwrap()]);
                 }
                 _ => fail.push(format!("surviving mutants:\n{}", tail(&text, FEEDBACK_LINES))),

@@ -106,3 +106,18 @@ status: done
 owns: crates/se-core/src/check.rs, crates/se-cli/tests/decisions.rs, se/decisions.md
 
 A decision record with fewer than two alternatives, criteria, weights approved by the owner, or a chosen option is rejected. DEC records live in se/decisions.md; DEC-004 already carries the full form (candidates, criteria, approved, chosen). `se check` must reject a DEC missing any of these. se's older decisions (DEC-001, DEC-002, DEC-003, DEC-005) are policy or scoping choices, not trade decisions: record them honestly rather than weakening the check, by giving each a `class: policy` or `class: scope` attribute with the reason in its derivation, and apply the alternatives check only to decisions without such a class. If you need a different split, record it in a CHG citing this task. Tests run the se binary on fixture projects for each rejection and the clean case; one test runs `se check` on this repository and expects success.
+
+## TSK-016 Mutation testing where configured
+see: STR-006
+status: done
+owns: crates/se-core/src/runner.rs, crates/se-cli/tests/mutation_scope.rs
+
+For a requirement inside the mutation scope set in the Project Plan (`## Mutation scope` section listing glob patterns or requirement IDs), an implementation with a surviving mutant (where `se/gate mutate` exits non-zero) is rejected; outside the scope, no mutation run is required. Preserve the existing behaviour for `key: yes` items when no `## Mutation scope` section overrides it (so `runner.rs` existing tests keep passing). Tests run the `se` binary on fixture projects with a fake `se/gate` script covering: inside scope with a surviving mutant (rejected), inside scope passing (accepted), and outside scope where `se/gate mutate` would fail (no mutation run, accepted). The test writer writes only the test file; `runner.rs` is the implementer's work.
+
+## TSK-017 Resume after interruption
+see: STR-039
+after: TSK-016
+status: todo
+owns: crates/se-core/src/runner.rs, crates/se-cli/tests/resume.rs
+
+A run interrupted mid-task continues from the interrupted task on the next `se run` / `se step`, with no agreed work (locked tests, committed or kept product files, task phase) lost or repeated. Verify and fix any gap in state persistence and resume across `se/.runs/<TSK>/state.json` (e.g., an active `run` left in progress or an interrupted implementer phase). Tests run the `se` binary on a git fixture project simulating an interruption after test locking and during implementation, then resuming and confirming the locked test is not rewritten and the task finishes cleanly. The test writer writes only the test file; `runner.rs` is the implementer's work.

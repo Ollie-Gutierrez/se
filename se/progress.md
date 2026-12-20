@@ -14,3 +14,4 @@
 - TSK-013 done: Risks and assumptions tracked
 - TSK-014 done: Tailoring approved and recorded
 - TSK-015 done: Design decisions from alternatives
+- TSK-016 done: Mutation testing where configured
