@@ -70,10 +70,10 @@ fn dependencies(manifest: &str) -> Vec<String> {
         }
         if in_deps {
             // `name = ...` or the dotted form `name.workspace = true`.
-            if let Some(name) = l.split('=').next().and_then(|k| k.split('.').next()).map(str::trim) {
-                if !name.is_empty() {
-                    out.push(name.to_owned());
-                }
+            if let Some(name) = l.split('=').next().and_then(|k| k.split('.').next()).map(str::trim)
+                && !name.is_empty()
+            {
+                out.push(name.to_owned());
             }
         }
     }

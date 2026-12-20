@@ -83,10 +83,17 @@ fn test_IF_003_adapters_validate_records_and_reject_a_broken_one() {
     assert!(startup.is_some(), "the command adapter: {:?}", c.records);
 
     // a record that breaks the schema is rejected, not collected
-    w("se/.results/full/broken.jsonl", "{\"item\":\"STR-004\",\"method\":\"X\",\"kind\":\"verdict\",\"result\":\"pass\"}\n");
+    w(
+        "se/.results/full/broken.jsonl",
+        "{\"item\":\"STR-004\",\"method\":\"X\",\"kind\":\"verdict\",\"result\":\"pass\"}\n",
+    );
     let c = evidence::collect(&root, &plan);
     assert!(c.records.iter().all(|r| r.item != "STR-004"), "the broken record is dropped: {:?}", c.records);
-    assert!(c.problems.iter().any(|p| p.contains("method 'X' must be one of")), "the violation is reported: {:?}", c.problems);
+    assert!(
+        c.problems.iter().any(|p| p.contains("method 'X' must be one of")),
+        "the violation is reported: {:?}",
+        c.problems
+    );
     let mut bad = Record::verdict("STR-004", "T", Verdict::Pass);
     bad.result = None;
     assert!(bad.validate().is_err(), "a verdict without a result breaks the schema");
