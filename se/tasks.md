@@ -117,7 +117,7 @@ For a requirement inside the mutation scope set in the Project Plan (`## Mutatio
 ## TSK-017 Resume after interruption
 see: STR-039
 after: TSK-016
-status: todo
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-cli/tests/resume.rs
 
 A run interrupted mid-task continues from the interrupted task on the next `se run` / `se step`, with no agreed work (locked tests, committed or kept product files, task phase) lost or repeated. Verify and fix any gap in state persistence and resume across `se/.runs/<TSK>/state.json` (e.g., an active `run` left in progress or an interrupted implementer phase). Tests run the `se` binary on a git fixture project simulating an interruption after test locking and during implementation, then resuming and confirming the locked test is not rewritten and the task finishes cleanly. The test writer writes only the test file; `runner.rs` is the implementer's work.

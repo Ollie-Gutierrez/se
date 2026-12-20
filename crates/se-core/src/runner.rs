@@ -177,6 +177,18 @@ pub struct TaskState {
     pub feedback: Vec<String>,
     pub log: Vec<String>,
     pub reason: Option<String>,
+    /// Whether the run drives this task alone (`se step --task`, `se run
+    /// --task`): such a run ends with the task, so the task is committed in
+    /// the report that accepts it. An open-ended run starts further sessions
+    /// for other tasks, so a finished task's `feat` commit is held back
+    /// (`pending`) until the run stops, when no session can change the tree
+    /// under it any more.
+    #[serde(default)]
+    pub dedicated: bool,
+    /// Paths of the `feat` commit held back for a task finished by an
+    /// open-ended run, committed when the run stops.
+    #[serde(default)]
+    pub pending: Option<Vec<String>>,
 }
 
 impl TaskState {
@@ -196,6 +208,8 @@ impl TaskState {
             feedback: vec![],
             log: vec![],
             reason: None,
+            dedicated: false,
+            pending: None,
         }
     }
 }
@@ -406,8 +420,14 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
         Some(t) => t.clone(),
         None => match next(root, &p, fresh) {
             Next::Task(t) => t,
-            Next::Empty => return Ok(json!({"schema": 1, "action": "done", "reason": "no open tasks"})),
-            Next::OnlyBlocked(w) => return Ok(json!({"schema": 1, "action": "wait", "reason": w.join("; ")})),
+            Next::Empty => {
+                flush_pending(root, &p)?;
+                return Ok(json!({"schema": 1, "action": "done", "reason": "no open tasks"}));
+            }
+            Next::OnlyBlocked(w) => {
+                flush_pending(root, &p)?;
+                return Ok(json!({"schema": 1, "action": "wait", "reason": w.join("; ")}));
+            }
         },
     };
     let t = p.get(&id).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{id} is not a task"))?;
@@ -415,12 +435,29 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
         let phase = if task_items(&p, t).iter().any(|i| needs_tests(i)) { Phase::Writer } else { Phase::Implementer };
         TaskState::new(&t.id.raw, phase)
     });
+    // Record which kind of run drives the task: a dedicated run commits the
+    // task in the report that accepts it, an open-ended one when it stops.
+    // The resumed run of a killed process must be re-marked, so the flag is
+    // persisted before the pending session is handed back.
+    let dedicated = task.is_some();
+    if st.dedicated != dedicated {
+        st.dedicated = dedicated;
+        if st.run.is_some() {
+            save_state(root, &st)?;
+        }
+    }
     if let Some(r) = &st.run {
         return Ok(r.action.clone());
     }
     let role = match st.phase {
-        Phase::Done => return Ok(json!({"schema": 1, "action": "done", "task": st.task})),
-        Phase::Blocked => return Ok(json!({"schema": 1, "action": "blocked", "task": st.task, "reason": st.reason})),
+        Phase::Done => {
+            flush_pending(root, &p)?;
+            return Ok(json!({"schema": 1, "action": "done", "task": st.task}));
+        }
+        Phase::Blocked => {
+            flush_pending(root, &p)?;
+            return Ok(json!({"schema": 1, "action": "blocked", "task": st.task, "reason": st.reason}));
+        }
         Phase::Writer => Role::TestEngineer,
         Phase::Implementer => Role::Implementer,
         Phase::Review => Role::Assessor,
@@ -547,7 +584,7 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     };
     st.log.extend(failures.iter().cloned());
     if st.phase == Phase::Done {
-        finish(root, &t, &st, &mut msgs)?;
+        finish(root, &t, &mut st, &mut msgs)?;
     }
     save_state(root, &st)?;
     if st.phase == Phase::Blocked {
@@ -804,7 +841,7 @@ fn verify_review(
     Ok(vec![])
 }
 
-fn finish(root: &Path, t: &Item, st: &TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
+fn finish(root: &Path, t: &Item, st: &mut TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
     let p = Project::load(root).map_err(|e| e.to_string())?;
     set_status(&p, &t.id, "done")?;
     let prog = root.join(PROGRESS_FILE);
@@ -820,8 +857,34 @@ fn finish(root: &Path, t: &Item, st: &TaskState, msgs: &mut Vec<String>) -> Resu
             paths.push(f);
         }
     }
-    if let Some(c) = git::commit(root, &paths, &format!("feat({}): {}", t.id, t.title))? {
-        msgs.push(format!("committed {}", &c[..c.len().min(10)]));
+    if st.dedicated {
+        if let Some(c) = git::commit(root, &paths, &format!("feat({}): {}", t.id, t.title))? {
+            msgs.push(format!("committed {}", &c[..c.len().min(10)]));
+        }
+    } else {
+        // The run goes on to other tasks: hold the commit until it stops, so
+        // it is taken over a tree no further session is changing.
+        st.pending = Some(paths.iter().map(|p| p.display().to_string()).collect());
+        msgs.push(format!("task done; feat({}) is committed when the run stops", t.id));
+    }
+    Ok(())
+}
+
+/// Commits the tasks an open-ended run finished but whose `feat` commit it
+/// held back. A run stops when `step` answers done, wait or blocked; a run
+/// killed before that leaves the pending paths in the task state, and the
+/// next run commits them here, so no finished work stays uncommitted.
+fn flush_pending(root: &Path, p: &Project) -> Result<(), String> {
+    let mut tasks: Vec<&Item> = p.items().filter(|i| i.id.prefix == "TSK" && !i.is_retired()).collect();
+    tasks.sort_by(|a, b| a.id.cmp(&b.id));
+    for t in tasks {
+        let Some(mut st) = load_state(root, &t.id.raw) else { continue };
+        let Some(paths) = st.pending.take() else { continue };
+        let ps: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        if let Some(c) = git::commit(root, &ps, &format!("feat({}): {}", t.id, t.title))? {
+            st.log.push(format!("committed {}", &c[..c.len().min(10)]));
+        }
+        save_state(root, &st)?;
     }
     Ok(())
 }
