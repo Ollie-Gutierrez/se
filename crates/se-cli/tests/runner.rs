@@ -16,6 +16,19 @@ const SEMP: &str = "# SEMP
 ## Toolchain files
 
 - lint.conf
+
+## Tailoring
+
+| Process | How | Reason |
+|---|---|---|
+| Stakeholder needs and requirements | Full | |
+| Architecture and design decisions | Full | |
+| Verification and gate checks | Full | |
+| Technical reviews | Full | |
+| Configuration management and change control | Full | |
+| Risk and assumption management | Full | |
+| Tailoring | Full | |
+| Corpus as a requirements source | N/A | Descoped per DEC-003 |
 ";
 
 const ITEMS: &str = "# Requirements

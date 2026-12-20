@@ -94,10 +94,10 @@ An open high risk with no mitigation, and an assumption relied on after the gate
 ## TSK-014 Tailoring approved and recorded
 see: STR-030
 after: TSK-013
-status: todo
+status: done
 owns: crates/se-core/src/plan.rs, crates/se-core/src/check.rs, crates/se-cli/tests/tailoring.rs, se/project-plan.md
 
-A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner. Add a `## Tailoring` table to se's own Project Plan with one row per process (Process, How, Reason), parsed by the plan module. `se check` fails when a process in the default process list has no row, or a row's How is N/A with an empty Reason. The table is protected in sessions like the toolchain files: add se/project-plan.md to the deny list built from the plan, so an agent edit to the tailoring is refused and reverted. Tests run the se binary on fixture projects for each failure and the clean case; one test runs `se check` on this repository and expects success.
+A plan with no row for a process, or an N/A row without a reason, fails the check, and the tailoring table changes only through a CHG approved by the owner. Add a `## Tailoring` table to se's own Project Plan with one row per process (Process, How, Reason), parsed by the plan module. `se check` fails when a process in the default process list has no row, or a row's How is N/A with an empty Reason. The table is protected in sessions like the toolchain files: add se/project-plan.md to the deny list built from the plan, so an agent edit to the tailoring is refused and reverted. Tests run the se binary on fixture projects for each failure and the clean case; one test runs `se check` on this repository and expects success. The test writer writes only the test file; the plan module, the check and the Project Plan table are the implementer's work, not the writer's.
 
 ## TSK-015 Design decisions from alternatives
 see: STR-026

@@ -1,6 +1,7 @@
 //! Structural checks (spec Appendix C "Always", as far as M1 reaches).
 
 use crate::item::{Id, Item};
+use crate::plan::{self, PLAN_FILE};
 use crate::project::Project;
 use crate::schema::{self, Domain};
 use regex::Regex;
@@ -455,6 +456,45 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                         "{} is not derived into any {} yet; derive it, or record `unallocated:` with a reason",
                         i.id,
                         kind.derived_into.join(" or ")
+                    ),
+                );
+            }
+        }
+    }
+
+    // Tailoring (STR-030): every project's `## Tailoring` table carries a row
+    // for every process in the default list (written down once in se's own
+    // table), and any row marking a process not applied (How N/A) records the
+    // reason.
+    if let Ok(semp) = plan::Plan::load(&p.root) {
+        let rows = semp.tailoring().unwrap_or_default();
+        let file = PathBuf::from(PLAN_FILE);
+        let heading = semp.section_line("Tailoring").unwrap_or(1);
+        for process in plan::default_processes() {
+            if !rows.iter().any(|r| r.process.eq_ignore_ascii_case(&process)) {
+                add(
+                    Severity::Error,
+                    "untailored-process",
+                    None,
+                    &file,
+                    heading,
+                    format!(
+                        "{process} has no row in `## Tailoring`; say how the project applies it, or mark it N/A with the reason"
+                    ),
+                );
+            }
+        }
+        for r in &rows {
+            if r.how.eq_ignore_ascii_case("N/A") && r.reason.is_empty() {
+                add(
+                    Severity::Error,
+                    "tailoring-reason",
+                    None,
+                    &file,
+                    r.line,
+                    format!(
+                        "{} is not applied (N/A) without a reason; record why the project does without it",
+                        r.process
                     ),
                 );
             }

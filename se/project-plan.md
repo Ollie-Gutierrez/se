@@ -111,3 +111,17 @@ design-intent review question. All leaf requirements carry criteria already.
 Evidence sources: the gate (JUnit and canonical records) for T, se check and
 review for I, the assessor sessions for A. Signed records cover demonstration
 and validation at acceptance. SYR-016 gains a model-name scan test in M6.
+
+## Tailoring
+
+| Process | How | Reason |
+|---|---|---|
+| Stakeholder needs and requirements | Full (`se/needs.md`, `se/requirements.md`) | |
+| Architecture and design decisions | Full (`se/decisions.md`, `se/design.md`, `se/interfaces.md`) | |
+| Verification and gate checks | Full (`se/gate`, `se check`, `se vcrm`) | |
+| Technical reviews | Full (`se/reviews/`, independent assessor sessions) | |
+| Configuration management and change control | Full (git baselines, `se/changes.md`, CHG-gated edits) | |
+| Risk and assumption management | Full (`se/dareo.md`) | |
+| Tailoring | Full (this table, changed only by approved CHG) | |
+| Corpus as a requirements source | N/A | Descoped per DEC-003; reference material is conversation context only |
+

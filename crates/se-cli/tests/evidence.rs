@@ -34,6 +34,19 @@ const SEMP: &str = "# SEMP
 | junit | se/.results/**/*.xml | builtin:junit | |
 | json | se/.results/**/*.jsonl | builtin:json | |
 | csv | se/.results/**/*.csv | tools/csv-adapter | tools/csv-fixture |
+
+## Tailoring
+
+| Process | How | Reason |
+|---|---|---|
+| Stakeholder needs and requirements | Full | |
+| Architecture and design decisions | Full | |
+| Verification and gate checks | Full | |
+| Technical reviews | Full | |
+| Configuration management and change control | Full | |
+| Risk and assumption management | Full | |
+| Tailoring | Full | |
+| Corpus as a requirements source | N/A | Descoped per DEC-003 |
 ";
 
 const ITEMS: &str = "# Requirements
@@ -191,7 +204,7 @@ fn test_SYR_010_status_rolls_up() {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
     let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
-    w("se/project-plan.md", "# SEMP\n");
+    w("se/project-plan.md", SEMP);
     w("se/stakeholders.md", "# Stakeholders\n\n## STK-001 Owner\ninterest: high\ninfluence: high\n");
     w(
         "se/needs.md",
