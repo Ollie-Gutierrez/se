@@ -398,6 +398,47 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             }
         }
 
+        // A live high risk closes only by naming the controls that hold
+        // it (STR-033). Lower-severity risks stay tracked without one,
+        // and retired risks owe nothing.
+        if i.id.prefix == "RSK"
+            && !i.is_retired()
+            && i.get("severity").is_some_and(|s| s.trim() == "high")
+            && i.get("mitigation").is_none_or(|m| m.trim().is_empty())
+        {
+            add(
+                Severity::Error,
+                "unmitigated-risk",
+                Some(i),
+                &i.file,
+                line_of("mitigation"),
+                format!("{}: `severity: high` needs `mitigation:` naming the controls that hold the risk", i.id),
+            );
+        }
+
+        // A live assumption a named gate still relies on after that gate
+        // passed owes its confirmation (STR-033); the reliance is recorded
+        // on the assumption as `relied-on-after: <gate>`. Confirmed and
+        // retired assumptions owe nothing.
+        if i.id.prefix == "ASM"
+            && !i.is_retired()
+            && i.get("relied-on-after").is_some_and(|g| !g.trim().is_empty())
+            && i.get("status").is_none_or(|s| s.trim() != "confirmed")
+        {
+            let gate = i.get("relied-on-after").unwrap_or_default().trim();
+            add(
+                Severity::Gap,
+                "unconfirmed-assumption",
+                Some(i),
+                &i.file,
+                line_of("relied-on-after"),
+                format!(
+                    "{}: the {gate} gate passed and still relies on this assumption; confirm it with its method and set `status: confirmed`, or retire the reliance",
+                    i.id
+                ),
+            );
+        }
+
         // gaps
         if strict && !kind.derived_into.is_empty() && !i.is_retired() && i.get("unallocated").is_none() {
             let derived = children
@@ -629,6 +670,103 @@ The system shall join.
         assert!(fs.is_empty(), "a retired systemic defect owes no check: {fs:?}");
         let fs = flags(&load("# Changes\n\n## DEF-001 Label typo in one export\n\nA one-off defect.\n"));
         assert!(fs.is_empty(), "a one-off defect owes no check: {fs:?}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// STR-033: a live high risk closes only by naming its mitigation, and a
+    /// live assumption a passed gate still relies on closes only by
+    /// confirmation.
+    #[test]
+    #[allow(non_snake_case)]
+    fn test_STR_033_risks_and_assumptions_track_to_closure() {
+        let dir = std::env::temp_dir().join(format!("se-str033-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("se")).unwrap();
+        let load = |src: &str| {
+            std::fs::write(dir.join("se/dareo.md"), src).unwrap();
+            Project::load(&dir).unwrap()
+        };
+        let flags = |p: &Project, id: &str| {
+            check(p, false).into_iter().filter(|f| f.item.as_deref() == Some(id)).collect::<Vec<_>>()
+        };
+
+        // a live high risk that names its controls, and an assumption no gate
+        // relies on: both close
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## RSK-001 Export writes a partial file\nseverity: high\nmitigation: Write to a temporary file and rename on success.\n\nHeld by the rename.\n",
+            ),
+            "RSK-001",
+        );
+        assert!(fs.is_empty(), "a high risk with a mitigation closes: {fs:?}");
+        let fs = flags(
+            &load("# Dareo\n\n## ASM-001 Export stays under 10 MB\nstatus: open\n\nTo be confirmed by measuring.\n"),
+            "ASM-001",
+        );
+        assert!(fs.is_empty(), "an assumption no gate relies on closes: {fs:?}");
+
+        // a live high risk with no mitigation, and one whose line is blank
+        let fs = flags(
+            &load("# Dareo\n\n## RSK-001 Export writes a partial file\nseverity: high\n\nNo controls are named.\n"),
+            "RSK-001",
+        );
+        assert!(
+            fs.iter().any(|f| f.code == "unmitigated-risk" && f.message.contains("mitigation")),
+            "a live high risk without a mitigation cannot close: {fs:?}"
+        );
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## RSK-001 Export writes a partial file\nseverity: high\nmitigation:\n\nThe line is blank.\n",
+            ),
+            "RSK-001",
+        );
+        assert!(
+            fs.iter().any(|f| f.code == "unmitigated-risk"),
+            "a live high risk with a blank mitigation cannot close: {fs:?}"
+        );
+
+        // lower severity, and retired, risks owe no mitigation
+        let fs = flags(
+            &load("# Dareo\n\n## RSK-001 Export writes a partial file\nseverity: medium\n\nNo controls yet.\n"),
+            "RSK-001",
+        );
+        assert!(fs.is_empty(), "a medium risk stays tracked without a mitigation: {fs:?}");
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## RSK-001 Export writes a partial file\nseverity: high\nretired: recorded twice\n\nSuperseded.\n",
+            ),
+            "RSK-001",
+        );
+        assert!(fs.is_empty(), "a retired risk owes no mitigation: {fs:?}");
+
+        // a live unconfirmed assumption a passed gate still relies on
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## ASM-001 Harness runs the gate faithfully\nstatus: open\nrelied-on-after: full\n\nThe full gate passed and is still trusted.\n",
+            ),
+            "ASM-001",
+        );
+        assert!(
+            fs.iter().any(|f| f.code == "unconfirmed-assumption" && f.severity == Severity::Gap),
+            "a live assumption a passed gate relies on cannot close unconfirmed: {fs:?}"
+        );
+
+        // confirmed, and retired, assumptions owe nothing
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## ASM-001 Harness runs the gate faithfully\nstatus: confirmed\nrelied-on-after: full\n\nConfirmed by the first full run.\n",
+            ),
+            "ASM-001",
+        );
+        assert!(fs.is_empty(), "a confirmed assumption closes: {fs:?}");
+        let fs = flags(
+            &load(
+                "# Dareo\n\n## ASM-001 Harness runs the gate faithfully\nstatus: open\nrelied-on-after: full\nretired: recorded twice\n\nSuperseded.\n",
+            ),
+            "ASM-001",
+        );
+        assert!(fs.is_empty(), "a retired assumption owes no confirmation: {fs:?}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

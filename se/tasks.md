@@ -86,7 +86,7 @@ A defect record with a systemic cause cannot close without naming an existing fi
 ## TSK-013 Risks and assumptions tracked
 see: STR-033
 after: TSK-012
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-cli/tests/risks.rs, se/dareo.md
 
 An open high risk with no mitigation, and an assumption relied on after the gate that depends on the assumption, are each reported. Risks and assumptions are items in se/dareo.md (RSK with severity and mitigation, ASM with its confirm method). `se check` must report a live RSK whose severity is high and whose mitigation is empty, and must report a live ASM that a named gate still relies on when the gate has passed and the assumption is unconfirmed (record the reliance as an attribute on the ASM, e.g. `relied-on-after: <gate>`; add it to se's own ASM-001 if that is true today, with a change record if needed). Tests run the se binary on fixture projects covering each report and the clean case; one test runs `se check` on this repository and expects success.

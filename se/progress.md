@@ -11,3 +11,4 @@
 - TSK-010 done: Name the tests that verify the interfaces
 - TSK-011 done: Name the tests for the JSON and allowlist constraints
 - TSK-012 done: Systemic defects close with a check
+- TSK-013 done: Risks and assumptions tracked
