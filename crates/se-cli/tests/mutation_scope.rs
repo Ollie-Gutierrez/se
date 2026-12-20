@@ -213,6 +213,30 @@ fn test_STR_006_outside_the_scope_runs_no_mutation() {
 }
 
 #[test]
+fn test_STR_006_empty_scope_section_means_the_default() {
+    let root = project("empty", "x");
+    write(&root, "se/project-plan.md", &format!("{SEMP}\n## Mutation scope\n\n"));
+    let a = step(&root, "TSK-002");
+    write(&root, "tests/test_STR_002_sub.sh", SUB_TEST);
+    report(&root, &a);
+    let r = implement(&root, "TSK-002", "src/sub.sh", SUB_IMPL);
+    assert!(read(&root, "mutate.ran").contains("src/sub.sh"), "key item is mutation tested by default: {r}");
+    assert!(has(&r, "failures", "surviving mutants"), "{r}");
+}
+
+#[test]
+fn test_STR_006_unloadable_plan_is_reported_during_a_run() {
+    let root = project("unloadable", "src/**");
+    honest_writer(&root);
+    let a = step(&root, "TSK-001");
+    write(&root, "src/add.sh", ADD_IMPL);
+    std::fs::write(root.join("se/project-plan.md"), [0xffu8, 0xfe, 0x00]).unwrap();
+    let r = report(&root, &a);
+    assert_ne!(r["phase"], "done", "{r}");
+    assert!(r.to_string().contains("project-plan.md"), "the unreadable plan is reported: {r}");
+}
+
+#[test]
 fn test_STR_006_the_scope_overrides_the_key_default() {
     let root = project("override", "src/add.sh");
     let a = step(&root, "TSK-002");

@@ -240,6 +240,51 @@ fn test_STR_030_plan_without_a_row_for_a_process_fails_the_check() {
     set_plan(&root, "# SEMP\n\n## Environments\n\n| Name | Description |\n|---|---|\n| ref | Reference machine |\n");
     let (code, out) = se(&root, &["check"]);
     assert_ne!(code, 0, "a plan with no Tailoring table must fail the check: {out}");
+    for r in &rows {
+        assert!(
+            out.to_lowercase().contains(&r[0].trim().to_lowercase()),
+            "the no-table message names the process {}: {out}",
+            r[0]
+        );
+    }
+}
+
+/// STR-030: an extra non-default N/A row without a reason fails; two default
+/// N/A rows without reasons are both named.
+#[test]
+fn test_STR_030_extra_and_duplicate_na_rows_without_reasons_fail() {
+    let root = project("extra-na");
+    dareo(&root);
+    let (header, rows) = tailoring();
+    assert!(rows.len() > 1);
+    let extra = vec!["Zzz custom process".to_owned(), "N/A".to_owned(), String::new()];
+    let mut with_extra = rows.clone();
+    with_extra.push(extra);
+    set_plan(&root, &plan_with(&header, &with_extra));
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("Zzz custom process"), "the extra N/A row is named: {out}");
+
+    let mut dup = rows.clone();
+    dup[0] = na_row(&rows[0], "");
+    dup.insert(1, na_row(&rows[0], ""));
+    set_plan(&root, &plan_with(&header, &dup));
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.to_lowercase().contains(&rows[0][0].trim().to_lowercase()), "{out}");
+    assert!(out.to_lowercase().contains("reason"), "{out}");
+}
+
+/// STR-030: the plan is on the session deny list even without a Tailoring table.
+#[test]
+fn test_STR_030_plan_is_denied_without_a_tailoring_table() {
+    let root = session_project("deny", "");
+    let (code, out) = se(&root, &["step", "--task", "TSK-001", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let a: Value = serde_json::from_str(out.trim()).unwrap();
+    let run = a["run_id"].as_str().unwrap();
+    let (code, out) = se(&root, &["allowed", "--run", run, "se/project-plan.md"]);
+    assert_eq!(code, 1, "the plan is always denied: {out}");
 }
 
 /// STR-030: an N/A row without a reason fails the check, and the message names
