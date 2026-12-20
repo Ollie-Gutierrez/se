@@ -1,9 +1,12 @@
 //! Design decisions from alternatives (STR-026).
 //!
-//! A DEC without a class must carry at least two candidates, criteria,
-//! owner-approved weights (`approved:`) and a `chosen:` option, else
-//! `se check` rejects it. A DEC with `class: policy` or `class: scope`
-//! is exempt, but must give its reason in `derivation:`.
+//! A DEC without a class must carry at least two different candidates,
+//! criteria, owner-approved weights (`approved:` whose first word is
+//! exactly `yes`) and a `chosen:` option that is one of the candidates,
+//! else `se check` rejects it with `incomplete-decision` at the DEC
+//! heading line. TBD/TBR placeholders count as missing. A DEC with
+//! `class: policy` or `class: scope` is exempt, but must give its
+//! reason in `derivation:`.
 #![allow(non_snake_case)]
 
 use std::path::{Path, PathBuf};
@@ -123,6 +126,86 @@ class: policy
 No reason given.
 ";
 
+const APPROVED_YESTERDAY: &str = "## DEC-110 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: build cost, diffability
+approved: yesterday: the owner approved the weights yesterday
+chosen: A
+
+The approval line holds a date, not the owner's yes.
+";
+
+const APPROVED_YESMAN: &str = "## DEC-111 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: build cost, diffability
+approved: yesman: the owner is still to approve the weights
+chosen: A
+
+The first word merely starts with `yes`.
+";
+
+const APPROVED_UPPER: &str = "## DEC-112 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: build cost, diffability
+approved: YES: owner approved the weights
+chosen: A
+
+The weights carry the owner's yes, spelled in upper case.
+";
+
+const REPEATED_CANDIDATES: &str = "## DEC-113 Storage format
+source: STK-001
+candidates: A, flat files; A, flat files
+criteria: build cost, diffability
+approved: yes: owner approved the weights
+chosen: A
+
+One alternative is listed twice.
+";
+
+const CHOSEN_NOT_CANDIDATE: &str = "## DEC-114 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: build cost, diffability
+approved: yes: owner approved the weights
+chosen: C
+
+The choice names an option that was never traded.
+";
+
+const PLACEHOLDER_CANDIDATES: &str = "## DEC-115 Storage format
+source: STK-001
+candidates: TBD; TBR
+criteria: build cost, diffability
+approved: yes: owner approved the weights
+chosen: A
+
+The alternatives are still to be decided.
+";
+
+const PLACEHOLDER_CRITERIA: &str = "## DEC-116 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: TBD
+approved: yes: owner approved the weights
+chosen: A
+
+The criteria are still to be decided.
+";
+
+const PLACEHOLDER_CHOSEN: &str = "## DEC-117 Storage format
+source: STK-001
+candidates: A, flat files; B, embedded database
+criteria: build cost, diffability
+approved: yes: owner approved the weights
+chosen: TBR
+
+The choice is still to be made.
+";
+
 #[test]
 fn test_STR_026_complete_decision_passes() {
     let (code, out) = check_with("full", FULL);
@@ -175,6 +258,61 @@ fn test_STR_026_class_without_reason_rejected() {
     let (code, out) = check_with("noreason", POLICY_NO_REASON);
     assert_ne!(code, 0, "{out}");
     assert!(out.contains("DEC-109"), "{out}");
+}
+
+/// The owner's approval is the word `yes`, and only that word: `yesterday`
+/// and `yesman` are not approvals, while `YES` in any case is.
+#[test]
+fn test_STR_026_approved_must_be_exactly_yes() {
+    let (code, out) = check_with("yesterday", APPROVED_YESTERDAY);
+    assert_ne!(code, 0, "`approved: yesterday` must not count as the owner's yes: {out}");
+    assert!(out.contains("DEC-110"), "{out}");
+    assert!(out.contains("incomplete-decision"), "{out}");
+
+    let (code, out) = check_with("yesman", APPROVED_YESMAN);
+    assert_ne!(code, 0, "`approved: yesman` must not count as the owner's yes: {out}");
+    assert!(out.contains("DEC-111"), "{out}");
+    assert!(out.contains("incomplete-decision"), "{out}");
+
+    let (code, out) = check_with("upper", APPROVED_UPPER);
+    assert_eq!(code, 0, "`approved: YES` must count as the owner's yes: {out}");
+}
+
+/// A trade needs two different alternatives; one listed twice is one.
+#[test]
+fn test_STR_026_repeated_candidates_rejected() {
+    let (code, out) = check_with("repeat", REPEATED_CANDIDATES);
+    assert_ne!(code, 0, "candidates that repeat are one alternative, not two: {out}");
+    assert!(out.contains("DEC-113"), "{out}");
+    assert!(out.contains("incomplete-decision"), "{out}");
+    assert!(out.contains("decisions.md:3:"), "must be reported at the DEC heading line: {out}");
+}
+
+/// The chosen option must be one of the candidates.
+#[test]
+fn test_STR_026_chosen_must_be_a_candidate() {
+    let (code, out) = check_with("notcand", CHOSEN_NOT_CANDIDATE);
+    assert_ne!(code, 0, "a chosen option that is not a candidate must be rejected: {out}");
+    assert!(out.contains("DEC-114"), "{out}");
+    assert!(out.contains("incomplete-decision"), "{out}");
+    assert!(out.contains("decisions.md:3:"), "must be reported at the DEC heading line: {out}");
+}
+
+/// TBD/TBR placeholders hold no alternatives, criteria or choice.
+#[test]
+fn test_STR_026_placeholder_trade_attributes_rejected() {
+    let cases = [
+        ("cand", PLACEHOLDER_CANDIDATES, "DEC-115"),
+        ("crit", PLACEHOLDER_CRITERIA, "DEC-116"),
+        ("chosen", PLACEHOLDER_CHOSEN, "DEC-117"),
+    ];
+    for (name, record, id) in cases {
+        let (code, out) = check_with(name, record);
+        assert_ne!(code, 0, "a TBD/TBR trade attribute must be rejected: {out}");
+        assert!(out.contains(id), "{out}");
+        assert!(out.contains("incomplete-decision"), "{out}");
+        assert!(out.contains("decisions.md:3:"), "must be reported at the DEC heading line: {out}");
+    }
 }
 
 #[test]
