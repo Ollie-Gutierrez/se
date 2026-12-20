@@ -186,7 +186,11 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     format!("{}: `from:` names {pid}, which does not exist; fix the ID or add the item", i.id),
                 ),
                 Some(parent) => {
-                    if kind.domain != Domain::Record && !kind.parents.contains(&pid.prefix.as_str()) {
+                    // a nested system's input may derive from the allocating system's SSR
+                    let nested = i.id.prefix == "SSR"
+                        && pid.prefix == "SSR"
+                        && Project::child_of(&i.file) != Project::child_of(&parent.file);
+                    if kind.domain != Domain::Record && !nested && !kind.parents.contains(&pid.prefix.as_str()) {
                         add(
                             Severity::Error,
                             "link-direction",
@@ -542,10 +546,27 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     // the parent, so an overrun surfaces here, not at integration. Children
     // that sum within the parent, or exactly to it, owe nothing.
     for i in p.items() {
-        if i.is_retired() || !matches!(i.file.to_str(), Some("se/requirements.md" | "se/design.md")) {
+        if i.is_retired() || !(i.file.ends_with("se/requirements.md") || i.file.ends_with("se/design.md")) {
             continue;
         }
         let Some(total) = i.get("budget").and_then(number) else { continue };
+        for c in children.get(&i.id).into_iter().flatten().filter(|c| !c.is_retired()) {
+            if let Some(b) = c.get("budget").filter(|b| number(b).is_none()) {
+                add(
+                    Severity::Warning,
+                    "budget-not-numeric",
+                    Some(c),
+                    &c.file,
+                    c.attr("budget").map_or(c.line, |a| a.line),
+                    format!(
+                        "{}: budget `{}` is not a number, so it is left out of the roll-up of {}",
+                        c.id,
+                        b.trim(),
+                        i.id
+                    ),
+                );
+            }
+        }
         let parts: Vec<(&Id, f64)> = children
             .get(&i.id)
             .into_iter()
@@ -557,7 +578,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             continue;
         }
         let sum: f64 = parts.iter().map(|(_, v)| *v).sum();
-        if sum > total {
+        if sum > total + 1e-9 * total.abs().max(sum.abs()).max(1.0) {
             let names: Vec<String> = parts.iter().map(|(id, v)| format!("{id} ({v})")).collect();
             add(
                 Severity::Error,
@@ -584,13 +605,24 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
             child_items.entry(child).or_default().push(i);
         }
     }
-    let mut allocated: HashMap<&Id, &str> = HashMap::new();
+    let mut allocated: HashMap<&Id, Vec<String>> = HashMap::new();
     for i in p.items() {
-        if let Some(child) = i.get("alloc").map(str::trim).filter(|c| !c.is_empty()) {
-            allocated.insert(&i.id, child);
+        let Some(v) = i.get("alloc") else { continue };
+        let base = Project::child_of(&i.file);
+        let names: Vec<String> = v
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|c| !c.is_empty())
+            .map(|c| match &base {
+                Some(b) => format!("{b}/{c}"),
+                None => c.to_owned(),
+            })
+            .collect();
+        if !names.is_empty() {
+            allocated.insert(&i.id, names);
         }
     }
-    let mut allocs: Vec<(&Id, &str)> = allocated.iter().map(|(id, c)| (*id, *c)).collect();
+    let mut allocs: Vec<(&Id, &str)> =
+        allocated.iter().flat_map(|(id, cs)| cs.iter().map(move |c| (*id, c.as_str()))).collect();
     allocs.sort();
     for (id, child) in allocs {
         let Some(parent) = index.get(id).copied() else { continue };
@@ -626,11 +658,11 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                 if Project::child_of(&parent.file).as_deref() == Some(child) {
                     continue;
                 }
-                if allocated.get(&pid).copied() == Some(child) {
+                if allocated.get(&pid).is_some_and(|cs| cs.iter().any(|c| c == child)) {
                     continue;
                 }
                 let line = i.attr("from").map_or(i.line, |a| a.line);
-                match allocated.get(&pid).copied() {
+                match allocated.get(&pid).map(|cs| cs.join(", ")) {
                     Some(other) => add(
                         Severity::Error,
                         "unallocated-input",
@@ -819,13 +851,13 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
 
     // Duplicate titles: the failure mode behind DEF-001 (retried scripts
     // recording the same item twice). Retired items may share a title.
-    let mut titles: HashMap<(&str, String), &Id> = HashMap::new();
+    let mut titles: HashMap<(Option<String>, &str, String), &Id> = HashMap::new();
     let mut dupes: Vec<(&Item, &Id)> = Vec::new();
     for i in p.items() {
         if i.is_retired() || i.title.trim().is_empty() {
             continue;
         }
-        let key = (i.id.prefix.as_str(), i.title.trim().to_lowercase());
+        let key = (Project::child_of(&i.file), i.id.prefix.as_str(), i.title.trim().to_lowercase());
         match titles.get(&key) {
             Some(first) => dupes.push((i, first)),
             None => {

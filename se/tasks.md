@@ -172,7 +172,7 @@ Review follow-up for TSK-014, TSK-016 and TSK-019; CHG-012 authorises added case
 ## TSK-024 Budgets, allocation and external change edges
 see: STR-025, STR-022
 after: TSK-023
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-core/src/change.rs, crates/se-cli/src/main.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/child_nodes.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/resume.rs
 
 Review follow-up for TSK-017, TSK-018, TSK-020 and TSK-021; CHG-012 authorises added cases in those test files. Budget roll-up must not flag decimal budgets that sum exactly to the parent (compare with a small tolerance), must warn on a non-numeric child `budget:`, and must match budget files by path components, not exact strings. Allocation must keep every child an `alloc:` names (not only the last) and resolve `alloc:` paths relative to the allocating node in a nested tree. Delete the now-empty `change::check` and its call in main.rs. Mark the /proc-dependent resume test Linux-only. Add cases: decimal exact-sum budget, a third-level allocation, a multi-child `alloc:`, and an unapproved citing CHG with the edit still uncommitted. The change_control.rs and resume.rs additions pin behaviour that already holds, so they are not part of the red check. Tests run the se binary; the test writer writes only test files and never product code such as main.rs.

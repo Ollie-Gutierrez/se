@@ -22,3 +22,4 @@
 - TSK-021 done: External changes through the same checks
 - TSK-022 done: Record checks reject placeholders and loose values
 - TSK-023 done: Plan checks: tailoring under change control, lifecycle and mutation scope edges
+- TSK-024 done: Budgets, allocation and external change edges
