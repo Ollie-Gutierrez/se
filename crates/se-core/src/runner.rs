@@ -10,7 +10,7 @@ use crate::git;
 use crate::glob;
 use crate::item::{Id, Item};
 use crate::lint::statement;
-use crate::plan::Plan;
+use crate::plan::{PLAN_FILE, Plan};
 use crate::project::Project;
 use crate::vcrm::{self, Status};
 use regex::Regex;
@@ -25,7 +25,7 @@ pub const PROGRESS_FILE: &str = "se/progress.md";
 pub const LEDGER_FILE: &str = "se/reviews/ledger.jsonl";
 /// Written by the core or the executor, never by agents; not part of session diffs.
 const SNAP_EXCLUDES: &[&str] = &["se/.runs", "se/.results"];
-const ALWAYS_DENY: &[&str] = &["se/**", ".git/**", ".maki/**"];
+const ALWAYS_DENY: &[&str] = &["se/**", "se/project-plan.md", ".git/**", ".maki/**"];
 /// Characters per token, for brief size estimates.
 const CHARS_PER_TOKEN: usize = 4;
 /// Failure output kept for feedback; the end is where failures are summarised.
@@ -132,7 +132,7 @@ impl Config {
             review_all: semp.section("Review scope").is_some_and(|b| {
                 b.lines().any(|l| l.trim().trim_start_matches(['-', '*']).trim().eq_ignore_ascii_case("all"))
             }),
-            mutation_scope: globs_in(semp, "Mutation scope"),
+            mutation_scope: globs_in(semp, "Mutation scope").filter(|v| !v.is_empty()),
         }
     }
 
@@ -709,6 +709,12 @@ fn verify_implementer(
                 fail.push(format!("{} is {}: {}", i.id, r.status.label(), detail.join("; ")));
             }
             None => fail.push(format!("{} has no verification row", i.id)),
+        }
+    }
+    if fail.is_empty() {
+        let cfg = Plan::load(root).map(|pl| Config::from_plan(&pl));
+        if let Err(e) = &cfg {
+            fail.push(format!("{PLAN_FILE} cannot be loaded: {e}"));
         }
     }
     if fail.is_empty() {

@@ -63,7 +63,7 @@ impl Plan {
         match std::fs::read_to_string(root.join(PLAN_FILE)) {
             Ok(src) => Ok(Plan { src }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Plan { src: String::new() }),
-            Err(e) => Err(e),
+            Err(e) => Err(std::io::Error::new(e.kind(), format!("{PLAN_FILE} cannot be read: {e}"))),
         }
     }
 
