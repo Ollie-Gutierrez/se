@@ -180,7 +180,7 @@ Review follow-up for TSK-017, TSK-018, TSK-020 and TSK-021; CHG-012 authorises a
 ## TSK-025 Leaf criteria checked by test
 see: DR-006
 after: TSK-024
-status: todo
+status: done
 owns: crates/se-cli/tests/leaf_criteria.rs
 
 CHG-013 moves DR-006 from inspection to test. Write crates/se-cli/tests/leaf_criteria.rs with tests named for DR-006 that run the se binary against this repository: one reads se/project-plan.md and fails unless its `## Leaf criteria` section names EL-001, gives a reason, and states the 20000-token split trigger; one runs `se brief <TSK> --json` (and the default text form if --json lacks a size) for every task in se/tasks.md, for each role, and fails if any brief passes 20000 tokens at four characters per token, naming the task and its size. DR-006 is existing, so these tests pass on arrival; no product code changes.
