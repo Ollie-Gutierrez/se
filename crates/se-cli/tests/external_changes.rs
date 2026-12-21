@@ -1,11 +1,16 @@
 //! External changes through the same checks (STR-040).
 //!
 //! A change made outside se — a commit from a contributor who never runs se —
-//! is judged by the same gate and checks as a task: rejected while no approved
-//! change record cites each changed baselined item, or while a check or the
-//! gate fails, and accepted only when the record is approved and the gate is
-//! green. Each fixture is a git project baselined at the tag `se/root/base`;
-//! the contributor commits directly, never through a se session.
+//! is judged by the same gate, checks and review as a task: rejected while no
+//! approved change record cites each changed baselined item, or while a check
+//! or the gate fails, and accepted only when the record is approved and the
+//! gate is green. A commit since the baseline that changes product or test
+//! paths and carries no `TSK-` task subject — the contributor's commit — is
+//! an external change, and it is also rejected while `se/reviews/ledger.jsonl`
+//! holds no review for it under the key `EXT:<commit>`, or while that review's
+//! latest verdict is fail. Each fixture is a git project baselined at the tag
+//! `se/root/base`; the contributor commits directly, never through a se
+//! session.
 #![allow(non_snake_case)]
 
 use std::path::{Path, PathBuf};
@@ -192,4 +197,144 @@ fn test_STR_040_external_edit_with_failing_gate_or_check_is_rejected() {
     assert_eq!(code, 0, "the change itself is cited and approved: {out}");
     let (code, out) = se(&root, &["gate", "fast"]);
     assert_ne!(code, 0, "an external change passes only through a green gate: {out}");
+}
+
+/// The commit currently checked out: the commit an external-change finding
+/// must name.
+fn head(root: &Path) -> String {
+    let out = Command::new("git").arg("rev-parse").arg("HEAD").current_dir(root).output().unwrap();
+    assert!(out.status.success(), "git rev-parse HEAD");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// The `EXT:<commit>` keys a review of `commit` is recorded under. The key is
+/// the commit with the `EXT:` prefix; the spec fixes prefix and commit, not
+/// the id's length, so the review is recorded under the full id and the short
+/// forms git and se print, and any one of them covers the change.
+fn ext_keys(commit: &str) -> Vec<String> {
+    [commit.to_owned(), commit[..10].to_owned(), commit[..7].to_owned()]
+        .into_iter()
+        .map(|c| format!("EXT:{c}"))
+        .collect()
+}
+
+/// Record review verdicts for `commit` in `se/reviews/ledger.jsonl`, one line
+/// per verdict per key form, in order: the latest verdict for a key decides.
+fn review(root: &Path, commit: &str, verdicts: &[&str]) {
+    let p = root.join("se/reviews/ledger.jsonl");
+    let mut s = std::fs::read_to_string(&p).unwrap_or_default();
+    for v in verdicts {
+        for k in ext_keys(commit) {
+            s.push_str(&format!("{{\"key\":\"{k}\",\"verdict\":\"{v}\"}}\n"));
+        }
+    }
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, s).unwrap();
+}
+
+/// The contributor changes product code, the path the product is built from.
+fn edit_src(root: &Path) {
+    let p = root.join("src/export.rs");
+    let s = std::fs::read_to_string(&p).unwrap();
+    std::fs::write(&p, format!("{s}\npub fn export_fast() {{}}\n")).unwrap();
+}
+
+/// The contributor also changes a test.
+fn edit_test(root: &Path) {
+    let p = root.join("tests/export.rs");
+    let s = std::fs::read_to_string(&p).unwrap();
+    std::fs::write(&p, format!("{s}\n#[test]\nfn test_SYR_001_export_time_faster() {{}}\n")).unwrap();
+}
+
+/// An external change with no review is reported: a commit since the baseline
+/// that changes product or test paths and carries no `TSK-` task subject has
+/// no entry in `se/reviews/ledger.jsonl`, so `se check` names the commit and
+/// documents the `EXT:<commit>` key its review goes under, and `se gate` fails
+/// with it.
+#[test]
+fn test_STR_040_external_change_without_review_is_reported() {
+    let root = baselined("unreviewed");
+    edit_src(&root);
+    edit_test(&root);
+    outside(&root, "pr: speed up the export path");
+    let commit = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "an external change no review covers must fail se check: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the commit: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+    assert!(out.to_lowercase().contains("review"), "the finding must say the change needs a review: {out}");
+    let (code, out) = se(&root, &["gate", "fast"]);
+    assert_ne!(code, 0, "an external change no review covers must fail se gate: {out}");
+}
+
+/// An external change whose latest review verdict is fail stays reported; a
+/// later passing verdict of the same change clears it, because the latest
+/// verdict for the commit decides.
+#[test]
+fn test_STR_040_external_change_with_failing_review_is_reported() {
+    let root = baselined("failed-review");
+    edit_src(&root);
+    outside(&root, "pr: speed up the export path");
+    let commit = head(&root);
+    review(&root, &commit, &["fail"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "an external change whose review failed must fail se check: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the commit: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+
+    // Counter-check: the same change is reviewed again and passes, and the
+    // latest verdict clears the earlier fail.
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "the latest verdict decides, and it passes: {out}");
+}
+
+/// A passing review — pass or pass-with-actions — clears an external change,
+/// which then goes through the same check and gate as a task's change.
+#[test]
+fn test_STR_040_external_change_with_passing_review_is_clean() {
+    let root = baselined("passed-review");
+    edit_src(&root);
+    edit_test(&root);
+    outside(&root, "pr: speed up the export path");
+    let commit = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "before the review the external change is reported: {out}");
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a passing review clears the external change: {out}");
+    let (code, out) = se(&root, &["gate", "full"]);
+    assert_eq!(code, 0, "a reviewed external change passes the gate: {out}");
+
+    // A pass-with-actions verdict clears it too.
+    let root = baselined("actions-review");
+    edit_src(&root);
+    outside(&root, "pr: tidy the export path");
+    review(&root, &head(&root), &["pass-with-actions"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a pass-with-actions review clears the external change: {out}");
+}
+
+/// A task commit — the `TSK-` subject a finished `se run` session leaves — is
+/// never an external change, however it changes product or test paths and
+/// however the review ledger stands.
+#[test]
+fn test_STR_040_task_commit_is_not_external() {
+    let root = baselined("task-commit");
+    edit_src(&root);
+    edit_test(&root);
+    owner(&root, "feat(TSK-001): make the export path faster");
+    let task = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a task commit owes no external review: {out}");
+
+    // Counter-check: the next commit changes the same paths without a task
+    // subject, and only that one is reported.
+    edit_src(&root);
+    outside(&root, "pr: speed up the export path even more");
+    let external = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "the commit without a task subject is an external change: {out}");
+    assert!(out.contains(&external[..7]), "the finding must name the external commit: {out}");
+    assert!(!out.contains(&task[..7]), "the task commit must not be reported: {out}");
 }
