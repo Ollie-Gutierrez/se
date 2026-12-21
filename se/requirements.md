@@ -861,3 +861,14 @@ criteria: `se rewind TASK --to writer|implementer|review` moves a task back to t
 comply: full
 
 se shall let the owner move a task back a phase and re-lock a changed test, only under change control.
+
+## SYR-029 Red check rejects tests that crash before they check
+from: STR-008, STR-007
+derivation: TSK-047's locked tests panicked in fixture setup (a missing directory), and the red check counted that as failing before implementation (CHG-036).
+rationale: A test that crashes before its assertion proves nothing about the criterion, and once locked it blocks every implementer.
+class: functional
+verify: T
+criteria: The writer's red check does not count a failing test whose failure text matches a setup-error pattern (by default unwrap or expect on an Err or None value, No such file or directory, permission denied, failed to spawn or execute, and a JSON or TOML parse error) and fails the report naming the test and the matched text; the plan's `## Red check` section adds patterns; failure text is read from the gate's JUnit failure and error elements (message attribute and body); a test failing on an assertion still counts.
+comply: full
+
+se shall count a test as failing before implementation only when it fails at a check, not in its setup.

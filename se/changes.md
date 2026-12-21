@@ -235,3 +235,9 @@ from: SYR-027, STR-008
 approved: yes: the owner asked to fix the CHG-033 findings; TSK-047 cannot finish while its locked test panics in setup
 
 The locked crates/se-cli/tests/red_base.rs wrote base files with std::fs::write without creating their directories (line 149), so every test panicked in setup and TSK-047's implementer could never pass. The fix uses the file's own `write` helper, which creates them; with it the tests fail on the pre-TSK-047 code at se's own assertions and pass on the implementation. Open finding: the red check counted those setup panics as the tests failing before implementation; it cannot tell a test that fails because the feature is missing from one that crashes. To be decided by the owner.
+
+## CHG-037 Red check rejects setup crashes
+from: SYR-029, STR-008, IF-003
+approved: yes: the owner chose option 1 from CHG-036's open finding (reject failures that match setup-error patterns)
+
+Closes CHG-036's open finding. Evidence records gain the failure text from JUnit (IF-003 gains an optional field; no existing field changes) and the writer red check rejects tests that fail in setup. Defaults cover Rust test output; a plan can add patterns for other languages.
