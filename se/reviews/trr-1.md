@@ -60,3 +60,21 @@ Assessor: read-only.
 Verdict: fail
 
 The baseline is technically green, but the e2e run's evidence lives only in /tmp and nothing mechanically prevents a session from disabling tests, so these two critical actions must close before TRR passes.
+
+## Critical actions closed
+
+- Q1: end to end run 1 recorded durably in se/evidence/e2e-1.md (date, knowledge and adapter trees, work-project commits, result) and signed by the owner as a demonstration of IF-004 (CHG-025).
+- Q3: se/gate fails on any `#[ignore]` marker and runs ignored tests anyway, so a disabled test cannot hide or drop out of the evidence; shown by adding a marker, seeing the gate reject it, and reverting (CHG-025).
+
+## Owner disposition
+
+- Q2 and Q4, IF-004 verifier: IF-004 keeps `verify: T`; se/evidence/e2e-1.md is the release evidence for the real-harness leg, and the end to end run is repeated before acceptance.
+- Q2, DR-006 size measure: the test measures the brief itself because se has no runtime brief-size check; accepted while DR-006 is a design constraint.
+- Q6: the open review actions were closed by TSK-032 (CHG-026); RSK-010 re-rated medium and RSK-011 added (CHG-025).
+- Q4, re-signing: open; the owner asked for a way to stop signed evidence going stale without weakening the guardrails.
+
+Verdict after closure: pass-with-actions.
+
+## Sign-off
+
+TRR 1 signed by STK-001 (the owner). Baseline: tag se/root/trr-1.
