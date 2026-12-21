@@ -31,6 +31,9 @@ pub struct Template {
     /// it) or anything else (the raw transcript). A template that declares no
     /// format and offers no tools is a plain harness: its whole stdout is the
     /// agent's final message, the one transcript a verdict may be read from.
+    /// A plain harness must give the agent no file access of its own: no
+    /// tool to read or write files, since file content could then steer the
+    /// verdict, and the final message is all se can trust.
     #[serde(default)]
     pub output: String,
     #[serde(default)]

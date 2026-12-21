@@ -218,6 +218,70 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     Ok(RedRun { output, unstamped, records: parsed.records })
 }
 
+/// Removes its paths when dropped.
+struct Cleanup(Vec<std::path::PathBuf>);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = std::fs::remove_dir_all(p);
+        }
+    }
+}
+
+/// Exports the current tree (without `se/.runs` and `se/.results`) into `dir`
+/// and removes the declared build output from it, so a tracked or symlinked
+/// target cannot seed the copy. Returns the fingerprint of the exported tree
+/// itself. Removes `dir` on failure.
+fn clean_copy(root: &Path, dir: &Path) -> Result<String, String> {
+    let r = git::snapshot(root, &["se/.runs", "se/.results"]).and_then(|tree| {
+        let fp = git::tree_fingerprint(root, &tree)?;
+        git::export(root, &tree, dir)?;
+        if let Ok(rel) = build_output(root).strip_prefix(root) {
+            let t = dir.join(rel);
+            match std::fs::symlink_metadata(&t) {
+                Ok(m) if m.is_dir() => std::fs::remove_dir_all(&t).map_err(|e| e.to_string())?,
+                Ok(_) => std::fs::remove_file(&t).map_err(|e| e.to_string())?,
+                Err(_) => {}
+            }
+        }
+        Ok(fp)
+    });
+    if r.is_err() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    r
+}
+
+/// Runs `se/gate mutate` with `args` on a clean copy of the current tree.
+pub fn run_mutate(root: &Path, args: &[&std::ffi::OsStr]) -> Result<std::process::Output, String> {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
+    let _guard = Cleanup(vec![dir.clone()]);
+    clean_copy(root, &dir)?;
+    let out = sandboxed(&dir, args, None)?.output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
+    // What the run left in its build output is handed back to the project's.
+    if let Ok(rel) = build_output(root).strip_prefix(root) {
+        copy_files(&dir.join(rel), &build_output(root));
+    }
+    Ok(out)
+}
+
+fn copy_files(from: &Path, to: &Path) {
+    let Ok(rd) = std::fs::read_dir(from) else { return };
+    let _ = std::fs::create_dir_all(to);
+    for e in rd.flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        match e.file_type() {
+            Ok(t) if t.is_dir() => copy_files(&src, &dst),
+            Ok(t) if t.is_file() => {
+                let _ = std::fs::copy(&src, &dst);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if !MODES.contains(&mode) {
         return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
@@ -235,33 +299,14 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
     std::fs::create_dir(&results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
-    let before = match git::fingerprint(root) {
-        Ok(f) => f,
-        Err(e) => {
-            let _ = std::fs::remove_dir_all(&results);
-            return Err(e);
-        }
-    };
-    let copy = if clean {
-        let dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
-        let exported = git::snapshot(root, &["se/.runs", "se/.results"])
-            .and_then(|tree| git::export(root, &tree, &dir))
-            .and_then(|_| git::fingerprint(root))
-            .and_then(|f| {
-                if f == before {
-                    Ok(())
-                } else {
-                    Err("the code tree changed while se exported it; run the gate again".to_owned())
-                }
-            });
-        if let Err(e) = exported {
-            let _ = std::fs::remove_dir_all(&dir);
-            let _ = std::fs::remove_dir_all(&results);
-            return Err(e);
-        }
-        Some(dir)
+    let copy_dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
+    // Removes both directories on every exit, error paths included.
+    let _guard = Cleanup(vec![results.clone(), copy_dir.clone()]);
+    let (before, copy) = if clean {
+        let fp = clean_copy(root, &copy_dir)?;
+        (fp, Some(copy_dir))
     } else {
-        None
+        (git::fingerprint(root)?, None)
     };
     let exec = copy.as_deref().unwrap_or(root);
     // While a session runs the gate, watch the whole tree, `se/` included
@@ -274,8 +319,8 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if let Some(d) = &copy {
         let _ = std::fs::remove_dir_all(d);
     }
-    let out = out?;
     let tampered = watch.check_and_restore();
+    let out = out?;
     let after = git::fingerprint(root)?;
     let mut output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let code = out.status.code().unwrap_or(-1);

@@ -664,11 +664,12 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     // 3. A gate run that changed the tree under this session is tampering
     // (CHG-030): the session's work is not accepted, and the task keeps its
     // phase, so a later session starts again from the same point.
-    let failures = if run.tampered.is_empty() {
+    let mut ledger = None;
+    let mut failures = if run.tampered.is_empty() {
         match run.role {
             Role::TestEngineer => verify_writer(root, &p, &cfg, &t, &mut st, &kept, &mut msgs)?,
             Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
-            Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
+            Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs, &mut ledger)?,
         }
     } else {
         let f: Vec<String> = run
@@ -683,7 +684,16 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     };
     st.log.extend(failures.iter().cloned());
     if st.phase == Phase::Done {
-        finish(root, &t, &mut st, &mut msgs)?;
+        if let Err(e) = finish(root, &t, &mut st, &mut msgs, ledger.as_deref()) {
+            // A refused finish is a failed report: the task goes back to
+            // the implementer to pass the verifying gate again.
+            st.log.push(e.clone());
+            st.feedback = vec![e.clone()];
+            st.phase = Phase::Implementer;
+            failures.push(e);
+        }
+    } else if let Some(line) = &ledger {
+        write_ledger(root, line)?;
     }
     save_state(root, &st)?;
     if st.phase == Phase::Blocked {
@@ -1033,8 +1043,9 @@ fn verify_implementer(
             let mut args: Vec<&std::ffi::OsStr> = vec!["mutate".as_ref()];
             args.extend(product.iter().map(|s| std::ffi::OsStr::new(s.as_str())));
             let watch = gate::Watch::take(root);
-            let out = gate::sandboxed(root, &args, None)?.output().map_err(|e| e.to_string())?;
+            let out = gate::run_mutate(root, &args);
             let tampered = watch.check_and_restore();
+            let out = out?;
             let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             match out.status.code() {
                 _ if tampered => fail.push("tampering: the mutation run changed files outside its build output".into()),
@@ -1128,6 +1139,7 @@ fn verify_review(
     st: &mut TaskState,
     output: Option<&str>,
     msgs: &mut Vec<String>,
+    ledger: &mut Option<String>,
 ) -> Result<Vec<String>, String> {
     let out = output.unwrap_or("");
     // RT-8: the verdict is the review's own final message, so it must carry
@@ -1156,11 +1168,7 @@ fn verify_review(
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let items: Vec<Item> = task_items(&p, t).into_iter().cloned().collect();
     let key = review_key(root, t, &items)?;
-    let path = root.join(LEDGER_FILE);
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let line = json!({"task": t.id.raw, "key": key, "verdict": v}).to_string();
-    let prev = std::fs::read_to_string(&path).unwrap_or_default();
-    std::fs::write(&path, format!("{prev}{line}\n")).map_err(|e| e.to_string())?;
+    *ledger = Some(json!({"task": t.id.raw, "key": key, "verdict": v}).to_string());
     msgs.push(format!("review verdict: {v}"));
     if v == "fail" {
         let f = format!("review failed:\n{}", tail(out, FEEDBACK_LINES));
@@ -1171,11 +1179,27 @@ fn verify_review(
     Ok(vec![])
 }
 
-fn finish(root: &Path, t: &Item, st: &mut TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
+fn write_ledger(root: &Path, line: &str) -> Result<(), String> {
+    let path = root.join(LEDGER_FILE);
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let prev = std::fs::read_to_string(&path).unwrap_or_default();
+    std::fs::write(&path, format!("{prev}{line}\n")).map_err(|e| e.to_string())
+}
+
+fn finish(
+    root: &Path,
+    t: &Item,
+    st: &mut TaskState,
+    msgs: &mut Vec<String>,
+    ledger: Option<&str>,
+) -> Result<(), String> {
     if let Some(v) = &st.verified
         && git::fingerprint(root)? != *v
     {
         return Err("the working tree diverged from the tree that passed the verifying gate; not committed".into());
+    }
+    if let Some(line) = ledger {
+        write_ledger(root, line)?;
     }
     let p = Project::load(root).map_err(|e| e.to_string())?;
     set_status(&p, &t.id, "done")?;

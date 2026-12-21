@@ -126,6 +126,33 @@ pub fn fingerprint(root: &Path) -> Result<String, String> {
     snapshot(root, &["se"])
 }
 
+/// The [`fingerprint`] of a code `tree` (a snapshot tree): the tree without
+/// `se/`, derived from the tree itself and not from the working tree.
+pub fn tree_fingerprint(root: &Path, tree: &str) -> Result<String, String> {
+    let index = std::env::temp_dir().join(format!(
+        "se-index-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+    ));
+    let run = |args: &[&str]| {
+        Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", &index)
+            .output()
+            .map_err(|e| format!("cannot run git: {e}"))
+    };
+    let r = run(&["read-tree", tree])
+        .and_then(|o| ok_stdout(o, "git read-tree"))
+        .and_then(|_| run(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", "se"]))
+        .and_then(|o| ok_stdout(o, "git rm"))
+        .and_then(|_| run(&["write-tree"]))
+        .and_then(|o| ok_stdout(o, "git write-tree"));
+    let _ = std::fs::remove_file(&index);
+    r
+}
+
 /// `git hash-object --stdin` of `content`.
 fn hash_stdin(root: &Path, content: &str) -> Result<String, String> {
     use std::io::Write;
