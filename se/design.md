@@ -93,3 +93,13 @@ existing: yes
 criteria: The Project Plan records the override and its reason, and the element splits when the brief passes 20000 tokens.
 
 The core element shall stay one leaf under an overridden leaf criterion.
+
+## DR-007 Tests leave no temporary projects
+from: SYR-017, DEC-004
+derivation: The gate runs headless and often, so whatever a test leaves behind accumulates with every run.
+rationale: The suite left one temporary project per test per run; /tmp filled during a run and stopped it.
+class: constraint
+verify: T
+criteria: No test file under crates creates a temporary directory except through the shared guard, which removes the directory when the test ends, pass or fail.
+
+Tests shall remove every temporary project they create.
