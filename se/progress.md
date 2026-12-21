@@ -24,3 +24,6 @@
 - TSK-023 done: Plan checks: tailoring under change control, lifecycle and mutation scope edges
 - TSK-024 done: Budgets, allocation and external change edges
 - TSK-025 done: Leaf criteria checked by test
+- TSK-026 done: Baseline control covers design rules, elements and decisions
+- TSK-027 done: Knowledge, leaf criteria and review-action tests
+- TSK-028 done: External changes are reviewed like tasks

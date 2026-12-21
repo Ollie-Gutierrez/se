@@ -188,7 +188,7 @@ CHG-013 moves DR-006 from inspection to test. Write crates/se-cli/tests/leaf_cri
 ## TSK-026 Baseline control covers design rules, elements and decisions
 see: STR-019
 after: TSK-025
-status: todo
+status: done
 owns: crates/se-core/src/baseline.rs, crates/se-core/src/change.rs, crates/se-core/src/check.rs, crates/se-cli/tests/change_control.rs, crates/se-cli/tests/design_change_control.rs
 
 CDR 1 Q4. Change control today compares only STR and SYR text and IF maturity against the latest baseline. Extend it so a DR, EL or DEC item whose content changed since the latest baseline tag, with no approved CHG or DEF citing it, is reported by `se check` exactly as a changed STR is, and is cleared by an approved citing CHG. Tests run the se binary on git fixture projects with a baseline tag: an uncited DR edit, an uncited EL edit and an uncited DEC edit are each reported naming the item; an approved citing CHG clears each; this repository still checks clean. The test writer writes only test files.
@@ -196,7 +196,7 @@ CDR 1 Q4. Change control today compares only STR and SYR text and IF maturity ag
 ## TSK-027 Knowledge, leaf criteria and review-action tests
 see: DR-006
 after: TSK-026
-status: todo
+status: done
 owns: crates/se-cli/tests/leaf_criteria.rs, crates/se-core/tests/knowledge.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/decisions.rs, crates/se-core/src/check.rs, crates/se-cli/tests/knowledge_tools.rs
 
 CDR 1 Q2 and the open TSK-015, TSK-024 and TSK-025 review actions; CHG-020 authorises the locked-file edits. DR-006 is existing, so its tests may pass on arrival; the other additions pin behaviour and are not part of the red check except the budget item below. (1) leaf_criteria.rs: the reason check accepts any reason text in `## Leaf criteria` beyond the element ID and trigger instead of the literal word "cohesive"; add a case where a fixture task whose brief passes 20000 tokens makes the brief-size check fail, so the split trigger is shown to fire; pass `--json` after the subcommand. (2) knowledge.rs and a new crates/se-cli/tests/knowledge_tools.rs: every file under knowledge/prompts is loaded by the brief compiler (compile a brief for each role and check its prompt text appears), and every `se_*` tool a prompt names is registered in adapters/maki/lua/se.lua and listed in knowledge/harnesses/maki.toml provided_tools. (3) budgets.rs and check.rs: a child with a non-numeric `budget:` under a parent whose budget is also non-numeric is warned about; the non-numeric warning test asserts `se check` still exits 0. (4) decisions.rs: the DEC-004 slice in the repository test stops at the next `## ` heading; tests remove the temporary directories they create. Tests run the se binary; the test writer writes only test files and never product code.
@@ -204,7 +204,7 @@ CDR 1 Q2 and the open TSK-015, TSK-024 and TSK-025 review actions; CHG-020 autho
 ## TSK-028 External changes are reviewed like tasks
 see: STR-040
 after: TSK-027
-status: todo
+status: done
 owns: crates/se-core/src/change.rs, crates/se-core/src/check.rs, crates/se-core/src/review.rs, crates/se-cli/tests/external_changes.rs
 
 CDR 1 Q2. STR-040 requires an external change to pass the same gate, checks and review as a task; the tests cover citation, check and gate but not review. A commit since the latest baseline that changes product or test paths and was not made by `se run` (no `TSK-` task subject) is an external change. `se check` reports an external change that has no review entry in se/reviews/ledger.jsonl, or whose latest review verdict for it is fail, naming the commit; a passing or pass-with-actions review clears it. Define the ledger key for an external change as `EXT:<commit>` and document it in the error message. Tests run the se binary on git fixture projects: an external change with no review is reported, one with a fail verdict is reported, one with a pass verdict is clean, and a task commit is never treated as external. The test writer writes only test files.
