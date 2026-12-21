@@ -70,6 +70,34 @@ pub struct Record {
     pub notes: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ts: Option<u64>,
+    /// Failure text of a failed JUnit test: message attribute and body, truncated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+}
+
+const FAILURE_TEXT_MAX: usize = 4096;
+
+/// Default setup-error patterns (case-insensitive regexes).
+const SETUP_PATTERNS: &[&str] = &[
+    r"called .(Result|Option)::unwrap\(\)",
+    r"called .(Result|Option)::expect\(\)",
+    r"No such file or directory",
+    r"Permission denied",
+    r"failed to (spawn|execute)",
+    r"(expected value|EOF while parsing|invalid type).*line \d+ column \d+",
+    r"TOML parse error",
+];
+
+/// The first line of a failure text that matches a setup-error pattern, the
+/// defaults or one of `extra`.
+pub fn setup_error(text: &str, extra: &[String]) -> Option<String> {
+    let res: Vec<regex::Regex> = SETUP_PATTERNS
+        .iter()
+        .map(|s| s.to_string())
+        .chain(extra.iter().cloned())
+        .filter_map(|p| regex::RegexBuilder::new(&p).case_insensitive(true).build().ok())
+        .collect();
+    text.lines().map(str::trim).find(|l| res.iter().any(|r| r.is_match(l))).map(str::to_owned)
 }
 
 impl Record {
@@ -90,6 +118,7 @@ impl Record {
             signed: None,
             notes: None,
             ts: None,
+            failure: None,
         }
     }
 
@@ -260,24 +289,59 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
         }
         (name, if class.is_empty() { String::new() } else { format!("{class}.") })
     };
-    let finish = |name: String, verdict: Verdict, out: &mut Vec<Record>| {
+    let finish = |name: String, verdict: Verdict, text: &str, out: &mut Vec<Record>| {
         // a test name counts for at most one ID
         let ids = ids_in_test_name(&name);
         for id in ids.iter().filter(|_| ids.len() == 1) {
             let mut r = Record::verdict(id, "T", verdict);
             r.source = Some(format!("{file}: {name}"));
+            let t = text.trim();
+            if verdict == Verdict::Fail && !t.is_empty() {
+                r.failure = Some(t.chars().take(FAILURE_TEXT_MAX).collect());
+            }
             out.push(r);
         }
     };
+    let message = |e: &quick_xml::events::BytesStart| -> String {
+        e.attributes()
+            .flatten()
+            .find(|a| a.key.as_ref() == "message")
+            .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok().map(|c| c.into_owned()))
+            .unwrap_or_default()
+    };
+    let mut text = String::new();
+    let mut in_fail = false;
     loop {
-        match reader.read_event().map_err(|e| format!("{file}: invalid XML: {e}"))? {
+        let ev = reader.read_event().map_err(|e| format!("{file}: invalid XML: {e}"))?;
+        if let Event::Start(e) = &ev
+            && current.is_some()
+            && matches!(e.name().as_ref(), "failure" | "error")
+        {
+            in_fail = true;
+        }
+        match ev {
+            Event::Text(t) if in_fail => text.push_str(t.as_ref()),
+            Event::CData(t) if in_fail => text.push_str(t.as_ref()),
+            Event::GeneralRef(r) if in_fail => match r.as_ref() {
+                "lt" => text.push('<'),
+                "gt" => text.push('>'),
+                "amp" => text.push('&'),
+                "quot" => text.push('"'),
+                "apos" => text.push('\''),
+                _ => {}
+            },
+            Event::End(e) if matches!(e.name().as_ref(), "failure" | "error") => {
+                in_fail = false;
+                text.push('\n');
+            }
             Event::Start(e) if e.name().as_ref() == "testcase" => {
                 let (n, c) = attrs(&e);
                 current = Some((format!("{c}{n}"), Verdict::Pass));
+                text.clear();
             }
             Event::Empty(e) if e.name().as_ref() == "testcase" => {
                 let (n, c) = attrs(&e);
-                finish(format!("{c}{n}"), Verdict::Pass, &mut out);
+                finish(format!("{c}{n}"), Verdict::Pass, "", &mut out);
             }
             Event::Start(e) | Event::Empty(e) if current.is_some() => {
                 let v = match e.name().as_ref() {
@@ -285,6 +349,13 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
                     "skipped" => Some(Verdict::Skip),
                     _ => None,
                 };
+                if v == Some(Verdict::Fail) {
+                    let m = message(&e);
+                    if !m.is_empty() {
+                        text.push_str(&m);
+                        text.push('\n');
+                    }
+                }
                 if let (Some(v), Some(cur)) = (v, current.as_mut())
                     && cur.1 != Verdict::Fail
                 {
@@ -293,8 +364,9 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
             }
             Event::End(e) if e.name().as_ref() == "testcase" => {
                 if let Some((n, v)) = current.take() {
-                    finish(n, v, &mut out);
+                    finish(n, v, &text, &mut out);
                 }
+                in_fail = false;
             }
             Event::Eof => break,
             _ => {}

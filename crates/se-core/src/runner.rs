@@ -278,13 +278,15 @@ fn globs_overlap(a: &str, b: &str) -> bool {
 }
 
 static TEST_FN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r#"(?:\bfn|\bdef|\bfunction)\s+([A-Za-z0-9_]+)|\b(?:it|test)\(\s*["'`]([^"'`]+)["'`]"#).unwrap()
+    regex::Regex::new(r#"(?:\bfn|\bdef|\bfunction)\s+([A-Za-z0-9_]+)|\b(?:it|test)\(\s*["'`]([^"'`]+)["'`]|<testcase\s+name="([^"]+)""#).unwrap()
 });
 
 /// Names a test file gives its tests: its file stem and each declared test.
 fn test_names(f: &Path, text: &str) -> Vec<String> {
     let mut v: Vec<String> = f.file_stem().map(|s| s.to_string_lossy().into_owned()).into_iter().collect();
-    v.extend(TEST_FN.captures_iter(text).filter_map(|c| c.get(1).or(c.get(2)).map(|m| m.as_str().to_owned())));
+    v.extend(
+        TEST_FN.captures_iter(text).filter_map(|c| c.get(1).or(c.get(2)).or(c.get(3)).map(|m| m.as_str().to_owned())),
+    );
     v
 }
 
@@ -813,6 +815,29 @@ fn rows_for(root: &Path, p: &Project, fp: Option<&str>) -> Vec<vcrm::Row> {
     vcrm::build(p, &c.records, fp, &envs).rows
 }
 
+/// Failing tests of the task's items whose failure text is a setup error
+/// (SYR-029): they crashed before reaching a check, so they do not count.
+fn setup_crashes(root: &Path, t_items: &[&Item], records: &[evidence::Record]) -> Vec<String> {
+    let extra = Plan::load(root).ok().and_then(|pl| pl.red_check_patterns().ok()).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for r in records {
+        if r.kind != evidence::Kind::Verdict
+            || r.result != Some(evidence::Verdict::Fail)
+            || !t_items.iter().any(|i| i.id.raw == r.item)
+        {
+            continue;
+        }
+        let Some(line) = r.failure.as_deref().and_then(|f| evidence::setup_error(f, &extra)) else { continue };
+        let src = r.source.as_deref().unwrap_or("?");
+        let name = src.split_once(": ").map_or(src, |(_, n)| n);
+        let msg = format!("red check: {name} fails in setup, not at a check: {line}; fix the test's setup");
+        if !out.contains(&msg) {
+            out.push(msg);
+        }
+    }
+    out
+}
+
 /// The red check without a red-base (spec 9.3): the tests must fail on the tree
 /// as it stands, before the task's implementation exists.
 fn red_check_current(root: &Path, p: &Project, t_items: &[&Item]) -> Result<Vec<String>, String> {
@@ -820,6 +845,12 @@ fn red_check_current(root: &Path, p: &Project, t_items: &[&Item]) -> Result<Vec<
     let test = gate::run(root, "test")?;
     if let Some(u) = &test.unstamped {
         fail.push(format!("gate test: {u}"));
+    }
+    let semp = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
+    let setup = setup_crashes(root, t_items, &evidence::collect(root, &semp).records);
+    if !setup.is_empty() {
+        fail.extend(setup);
+        return Ok(fail);
     }
     let rows = rows_for(root, p, test.fingerprint.as_deref());
     for i in t_items {
@@ -882,6 +913,7 @@ fn red_check_base(
                 tail(&run.output, FEEDBACK_LINES)
             ));
         }
+        fail.extend(setup_crashes(root, t_items, &run.records));
         for i in t_items {
             let mine: Vec<&evidence::Record> =
                 run.records.iter().filter(|r| r.kind == evidence::Kind::Verdict && r.item == i.id.raw).collect();

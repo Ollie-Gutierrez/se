@@ -61,7 +61,11 @@ impl Plan {
     /// Missing Project Plan reads as empty, so defaults apply.
     pub fn load(root: &Path) -> std::io::Result<Plan> {
         match std::fs::read_to_string(root.join(PLAN_FILE)) {
-            Ok(src) => Ok(Plan { src }),
+            Ok(src) => {
+                let plan = Plan { src };
+                plan.red_check_patterns().map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                Ok(plan)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Plan { src: String::new() }),
             Err(e) => Err(std::io::Error::new(e.kind(), format!("{PLAN_FILE} cannot be read: {e}"))),
         }
@@ -75,6 +79,25 @@ impl Plan {
     pub fn section(&self, title: &str) -> Option<String> {
         let (_, body) = self.section_lines(title)?;
         Some(body.into_iter().map(|(_, l)| l).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// Extra setup-error patterns from the list items of `## Red check`; an
+    /// invalid regex is an error.
+    pub fn red_check_patterns(&self) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        for l in self.section("Red check").unwrap_or_default().lines() {
+            let l = l.trim();
+            let Some(p) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) else { continue };
+            let p = p.trim().trim_matches('`').to_owned();
+            if p.is_empty() {
+                continue;
+            }
+            if let Err(e) = regex::Regex::new(&p) {
+                return Err(format!("{PLAN_FILE}: invalid pattern '{p}' in `## Red check`: {e}"));
+            }
+            out.push(p);
+        }
+        Ok(out)
     }
 
     /// Line of the `## <title>` heading, when the plan carries the section.

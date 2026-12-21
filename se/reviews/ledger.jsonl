@@ -53,3 +53,4 @@
 {"key":"TSK-047:4e3394f9032a1ba1579f75b9176c817f46417a36:d20d23a0ffc449ca","task":"TSK-047","verdict":"fail"}
 {"key":"TSK-047:ce5301a757ee17fccc29cc0bfba65d796441d8b7:d20d23a0ffc449ca","task":"TSK-047","verdict":"pass-with-actions"}
 {"key":"TSK-048:d7ec8cea6b250c885017e9bbff3cdc67cd999efd:9d3a69bb3e5b61a6","task":"TSK-048","verdict":"pass-with-actions"}
+{"key":"TSK-049:52f4472f5d3b238f616316dc4f9c1492d418f148:79d030b961ddfdca","task":"TSK-049","verdict":"pass-with-actions"}
