@@ -145,3 +145,9 @@ from: STR-040
 approved: yes: the owner approved fixing the TSK-028 review findings
 
 Check: crates/se-cli/tests/external_changes.rs. Authorises added cases for TSK-029: a fresh clone and a fast-forward pull still find external commits, and a commit that only mentions a task id is still external. Existing assertions may be tightened, not weakened or removed.
+
+## CHG-022 External-change detection reports git failures
+from: STR-040
+approved: yes: the owner approved fixing the TSK-029 review findings
+
+Check: crates/se-cli/tests/external_changes.rs. Authorises added cases for TSK-030: a history walk that fails is reported, and a commit whose changed paths cannot be read gets the unreadable-paths message.
