@@ -92,7 +92,7 @@ Returns "green" or "red" with the end of the output. Use this instead of a shell
   })
 
   maki.api.register_tool({
-    name = "se_question",
+    name = "se_ask",
     description = "Raise or list questions, routed per system of interest to the owner or to agents.",
     permission = "run",
     schema = {

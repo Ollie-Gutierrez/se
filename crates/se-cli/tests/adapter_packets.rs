@@ -15,7 +15,7 @@ fn test_STR_032_adapter_routes_questions_by_system() {
         assert!(core.contains(&format!("function M.{f}")), "core.lua lacks {f}");
     }
     let se = adapter("lua/se.lua");
-    assert!(se.contains("name = \"se_question\""), "se.lua registers no se_question tool");
+    assert!(se.contains("name = \"se_ask\""), "se.lua registers no se_ask tool, the question tool the protocol names");
 }
 
 #[test]

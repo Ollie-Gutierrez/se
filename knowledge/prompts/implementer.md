@@ -8,9 +8,10 @@ Rules:
 - Finish with a short summary of what you changed.
 
 # Working rules
+- Stay inside the project directory. Never list or search from the filesystem root or your home directory.
 - Read files before editing them; match the surrounding style and conventions.
-- Use `index` to see a file's structure, then `read` with offset and limit for the part you need. Use `grep` and `glob` to find things.
-- Prefer `edit` over `write` for existing files.
+- Look at a file's structure first, then read only the part you need. Search by name or content to find things.
+- Prefer targeted edits over rewriting whole files.
 - Plan before acting: read what you need in few calls, make the change, then run `se_gate` once. Do not re-run checks after every small edit.
 - Only the tools you were given exist. There is no shell. Run checks with `se_gate`.
 - Writes outside your allowed paths are refused; the refusal says what to do instead.

@@ -97,3 +97,9 @@ from: DR-006
 approved: yes: the owner chose to turn mechanical inspections into tests so signatures do not go stale on unrelated code changes
 
 DR-006 changes from inspection to test and is marked existing, since the override already holds. Check: crates/se-cli/tests/leaf_criteria.rs. The test reads se's own Project Plan and fails unless the `## Leaf criteria` section names the core element, its reason and the 20000-token split trigger, and runs `se brief` for every task in se/tasks.md and fails if any compiled brief passes 20000 tokens (four characters per token). DR-005 stays an owner inspection: the corpus it is checked against is deliberately absent from the repository.
+
+## CHG-014 M7 knowledge review fixes
+from: IF-007, IF-001
+approved: yes: the owner chose to fix the M7 knowledge review findings before approving M7
+
+Owner review of knowledge/ before the M7 approval. knowledge/prompts/test-engineer.md: a test may pass on arrival when the brief marks its item existing. All three role prompts: the working rules describe tool capabilities instead of naming one harness's tools, and tell sessions to stay inside the project directory (a real session searched from the filesystem root). knowledge/prompts/assessor.md: every action cites file:line, and reviews name no models, providers or tiers. adapters/maki/lua/se.lua: the question tool is registered as se_ask, the name the protocol, the core's tool list and the launch template use; it was registered as se_question, so the prompts pointed sessions at a tool that did not exist. Check: crates/se-cli/tests/adapter_packets.rs now asserts the se_ask registration.
