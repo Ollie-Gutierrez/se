@@ -5,12 +5,18 @@
 //! approved change record cites each changed baselined item, or while a check
 //! or the gate fails, and accepted only when the record is approved and the
 //! gate is green. A commit since the baseline that changes product or test
-//! paths and carries no `TSK-` task subject — the contributor's commit — is
-//! an external change, and it is also rejected while `se/reviews/ledger.jsonl`
-//! holds no review for it under the key `EXT:<commit>`, or while that review's
-//! latest verdict is fail. Each fixture is a git project baselined at the tag
-//! `se/root/base`; the contributor commits directly, never through a se
-//! session.
+//! paths and is not a task commit — a task commit is only the exact subject
+//! `se run` writes, `feat(TSK-n): ...` or `test(TSK-n): ...` for a task in
+//! `se/tasks.md`, not any subject `TSK-` merely appears in — the
+//! contributor's commit — is an external change, and it is also rejected
+//! while `se/reviews/ledger.jsonl` holds no review for it under the key
+//! `EXT:<commit>`, or while that review's latest verdict is fail. The commits
+//! since the baseline are found by walking history, the commits reachable
+//! from HEAD and not from the baseline tag, not by reading the reflog, so a
+//! fresh clone, whose reflog records no commits, and a fast-forward pull,
+//! whose reflog lines start `pull:`, report the contributor's commit too.
+//! Each fixture is a git project baselined at the tag `se/root/base`; the
+//! contributor commits directly, never through a se session.
 #![allow(non_snake_case)]
 
 use std::path::{Path, PathBuf};
@@ -69,6 +75,17 @@ fn baselined(name: &str) -> PathBuf {
         &dst,
         "chmod +x se/gate && git init -q && git config user.name owner && git config user.email owner@example.org && git add -A && git commit -qm baseline && git tag se/root/base",
     );
+    dst
+}
+
+/// A fresh `git clone` of `src`: the same history and tags, but a reflog that
+/// records no commit made in `src`, only the clone itself, so external
+/// changes cannot be found by reading the reflog.
+fn fresh_clone(src: &Path, name: &str) -> PathBuf {
+    let dst = std::env::temp_dir().join(format!("se-str040-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dst);
+    let cmd = format!("git clone -q '{}' '{}'", src.display(), dst.display());
+    sh(&std::env::temp_dir(), &cmd);
     dst
 }
 
@@ -337,4 +354,120 @@ fn test_STR_040_task_commit_is_not_external() {
     assert_ne!(code, 0, "the commit without a task subject is an external change: {out}");
     assert!(out.contains(&external[..7]), "the finding must name the external commit: {out}");
     assert!(!out.contains(&task[..7]), "the task commit must not be reported: {out}");
+}
+
+/// A fresh clone reports the contributor's commit. A clone carries the
+/// history and the tags but no reflog for the commits made in the source
+/// repository, so the commits since the baseline must be found by walking
+/// history: `se check` names the unreviewed external commit the clone
+/// checked out, `se gate` fails with it, and a review recorded in the clone
+/// clears it, so the clone goes through the same checks as a task's change.
+#[test]
+fn test_STR_040_fresh_clone_reports_unreviewed_external_commit() {
+    let src = baselined("clone-source");
+    edit_src(&src);
+    edit_test(&src);
+    outside(&src, "pr: speed up the export path");
+    let commit = head(&src);
+
+    let root = fresh_clone(&src, "clone");
+    assert_eq!(head(&root), commit, "the clone must check out the external commit");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "an unreviewed external commit must fail se check in a clone: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the cloned commit: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+    let (code, out) = se(&root, &["gate", "fast"]);
+    assert_ne!(code, 0, "an unreviewed external commit must fail se gate in a clone: {out}");
+
+    // Counter-check: a review recorded in the clone clears it.
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a reviewed external change must pass se check in the clone: {out}");
+    let (code, out) = se(&root, &["gate", "full"]);
+    assert_eq!(code, 0, "a reviewed external change must pass the gate in the clone: {out}");
+}
+
+/// A fast-forward pull reports the pulled commit. `git pull` moves HEAD with
+/// a reflog line that starts `pull:`, not `commit:`, so the commits since the
+/// baseline must again be found by walking history: after the clone pulls the
+/// contributor's commit, `se check` names it, `se gate` fails with it, and a
+/// review recorded after the pull clears it.
+#[test]
+fn test_STR_040_fast_forward_pull_reports_external_commit() {
+    let origin = baselined("pull-origin");
+    let root = fresh_clone(&origin, "pull");
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "the clone at the baseline must pass se check: {out}");
+
+    // The contributor commits in origin; the clone pulls, fast-forwarding.
+    edit_src(&origin);
+    edit_test(&origin);
+    outside(&origin, "pr: speed up the export path");
+    let commit = head(&origin);
+    sh(&root, "git -c pull.rebase=false pull -q");
+    assert_eq!(head(&root), commit, "the pull must fast-forward to the external commit");
+
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "an external commit pulled in a fast-forward must fail se check: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the pulled commit: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+    let (code, out) = se(&root, &["gate", "fast"]);
+    assert_ne!(code, 0, "an external commit pulled in a fast-forward must fail se gate: {out}");
+
+    // Counter-check: a review recorded after the pull clears it.
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a reviewed pulled change must pass se check: {out}");
+}
+
+/// A subject that merely mentions a task id is still an external change.
+/// Only the exact subject `se run` writes — `feat(TSK-n): ...` or
+/// `test(TSK-n): ...` for a task in `se/tasks.md` — is a task commit; a
+/// plain mention, a conventional-commit subject of another type, and a task
+/// id that is no task in `se/tasks.md` all belong to the contributor and owe
+/// a review, while the exact forms stay exempt.
+#[test]
+fn test_STR_040_subject_merely_mentioning_tsk_is_still_external() {
+    // The subject mentions TSK-001, a task, but is not the form se run
+    // writes: the commit is the contributor's and owes a review.
+    let root = baselined("mention");
+    edit_src(&root);
+    outside(&root, "pr: tidy up after TSK-001 landed");
+    let mention = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "a subject merely mentioning TSK-001 is still an external change: {out}");
+    assert!(out.contains(&mention[..7]), "the finding must name the commit that mentions the task: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+    let (code, out) = se(&root, &["gate", "fast"]);
+    assert_ne!(code, 0, "a subject merely mentioning TSK-001 must fail se gate: {out}");
+
+    // A conventional-commit subject of the wrong type is equally external.
+    let root = baselined("wrong-type");
+    edit_src(&root);
+    outside(&root, "fix(TSK-001): reword the export path");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "only feat(TSK-n) and test(TSK-n) are the form se run writes: {out}");
+
+    // A task id that is no task in se/tasks.md is equally external.
+    let root = baselined("no-such-task");
+    edit_src(&root);
+    outside(&root, "feat(TSK-009): claim a task that does not exist");
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "a task id that is no task in se/tasks.md is still external: {out}");
+
+    // Counter-check: the exact forms se run writes stay exempt, so the task
+    // commits a session leaves owe no external review.
+    let root = baselined("exact-feat");
+    edit_src(&root);
+    edit_test(&root);
+    owner(&root, "feat(TSK-001): make the export path faster");
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a feat(TSK-n) task commit stays exempt from the external review: {out}");
+
+    let root = baselined("exact-test");
+    edit_src(&root);
+    edit_test(&root);
+    owner(&root, "test(TSK-001): cover the export path");
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a test(TSK-n) task commit stays exempt from the external review: {out}");
 }
