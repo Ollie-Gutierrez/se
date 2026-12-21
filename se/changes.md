@@ -205,3 +205,9 @@ from: SYR-023, SYR-024, DR-008, SYR-021, STR-002, STR-003, STR-007, STR-008
 approved: yes: the owner approved the red-team fix plan: bubblewrap required on Linux, a clean-copy verifying gate, mutation testing still for key and critical items only
 
 Red-team audit 1 (se/reviews/redteam-1.md) confirmed that code a session writes can, at gate time, rewrite se/**, se/.runs state and git hooks, and forge evidence in se/.results. SYR-023 contains that code, SYR-024 makes se own gate evidence and count it only as test evidence, and DR-008 runs the gate under bubblewrap on Linux; flake.nix adds bubblewrap to the dev shell. Check: crates/se-cli/tests/evidence.rs, crates/se-cli/tests/golden.rs, crates/se-cli/tests/runner.rs, crates/se-cli/tests/mutation_scope.rs, crates/se-cli/tests/guardrail_gaps.rs, crates/se-core/tests/evidence_records.rs. Authorises changing those tests where the new rules change behaviour they pinned: JSON evidence for methods other than T, results read from disk after the gate, test names carrying several requirement IDs (split them so every item keeps a test of its own), and gate runs outside the sandbox. No criterion may be weakened.
+
+## CHG-032 Gate failures from se check reach the session
+from: STR-017, IF-001
+approved: yes: the owner approved fixing the end to end run 2 findings
+
+End to end run 2: every gate in the work project was red because its plan has no `## Tailoring` table (required since TSK-014), but `se gate --json` reported only `"check_errors":8` with an empty tail, and the se_gate tool showed "red" with no reason, so the implementer spent its session asking instead of working. The gate's JSON and the tool output carry the check findings; adapters/maki/e2e/run.sh writes a plan that passes se check. The protocol shape of IF-001 is unchanged: a field is added to the gate result.
