@@ -127,3 +127,9 @@ from: STR-027, STR-033
 approved: yes: the owner approved the CDR 1 plan and risk follow-ups
 
 CDR 1 Q6 and Q7. The Project Plan's gate table gains TRR (test readiness review) with owner sign-off and entry criteria: the end to end run has passed, IF-004 is frozen, `se check --strict` has no gaps and `se vcrm --strict` passes. RSK-009 is re-rated medium with a contingency, since provider limits did stall the run. RSK-010 records that signed evidence goes stale on any code change.
+
+## CHG-019 Underived functions disposed under DEC-002
+from: FN-018, FN-019, FN-020, FN-023, FN-024, FN-026, FN-027, FN-028, FN-029, FN-030, FN-031, FN-032, FN-033, FN-034, FN-035, FN-037, FN-038, FN-039, FN-040, FN-041, FN-042, FN-043, FN-044, FN-045, STR-010
+approved: yes: the owner approved disposing the CDR 1 strict-check gaps
+
+CDR 1 Q1. Each live function from FN-018 to FN-045 (FN-021, FN-022, FN-025 and FN-036 are retired) carries an `unallocated:` reason instead of a derived SYR: its parent STR is a leaf verified directly by tests named for it, so a system requirement would repeat the criteria (DEC-002). FN-041 has no requirement parent and is exercised by the runner tests. STR-010 likewise is verified directly by its own tests. `se check --strict` now reports no gaps, one of the TRR entry criteria.

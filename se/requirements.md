@@ -107,6 +107,7 @@ verify: T
 criteria: A defect record with a systemic cause cannot close without naming an existing file that holds the check for the defect class.
 comply: full
 existing: no
+unallocated: verified directly by its own tests (defect_closure.rs, record_checks.rs); the check lives in se check and needs no separate function or SYR
 
 When a defect with a systemic cause is closed, se shall require the defect record to name the check that detects the defect class.
 
