@@ -241,3 +241,9 @@ from: SYR-029, STR-008, IF-003
 approved: yes: the owner chose option 1 from CHG-036's open finding (reject failures that match setup-error patterns)
 
 Closes CHG-036's open finding. Evidence records gain the failure text from JUnit (IF-003 gains an optional field; no existing field changes) and the writer red check rejects tests that fail in setup. Defaults cover Rust test output; a plan can add patterns for other languages.
+
+## CHG-038 Lock every accepted test
+from: SYR-030, STR-002
+approved: yes: the owner asked to finish the open findings and run end to end; run 3 exposed this
+
+End to end run 3 passed, but its tests reached the implementer unlocked: a test-engineer session rejected for tampering (it wrote the test and ran two gates in the same turn) left the test in the tree, and the next writer session's accepted report locked and committed only its own changes, which were none. The implementer did not touch the test (its transcript shows writes only to src/add.sh). SYR-030 locks what the task wrote, not what the last session wrote. Run 4 repeats the end to end run after the fix.

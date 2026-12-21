@@ -872,3 +872,14 @@ criteria: The writer's red check does not count a failing test whose failure tex
 comply: full
 
 se shall count a test as failing before implementation only when it fails at a check, not in its setup.
+
+## SYR-030 Every accepted test is locked
+from: STR-002, STR-003
+derivation: End to end run 3: the first test-engineer session wrote the test and was rejected for tampering, the second wrote nothing new, and its accepted report locked and committed nothing because only that session's own changes were considered; the implementer then held unlocked tests.
+rationale: A test that passed the red check but is not locked can be changed by the implementer it is meant to judge.
+class: functional
+verify: T
+criteria: When a writer report is accepted, every file under the plan's test paths that changed since the task started is locked and committed in the task's test commit, whichever session of the task wrote it; an accepted writer report that would lock no file while the task has items needing tests fails instead, naming the items.
+comply: full
+
+se shall lock every test a task's writer phase produced once its tests are accepted.
