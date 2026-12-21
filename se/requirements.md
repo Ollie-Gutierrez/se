@@ -794,3 +794,26 @@ criteria: After a baselined requirement changes, each task that depends on the r
 comply: full
 
 se shall keep no task that depends on a changed baselined requirement standing as done until the task agrees with the change.
+
+## SYR-023 Contain session code at gate time
+from: STR-003, STR-002, STR-008
+derivation: Code a session writes runs during gates with the user's access, so protection that only checks afterwards can be raced or forged (red-team audit 1, RT-1, RT-2, RT-4, RT-6, RT-7).
+rationale: A session that can rewrite se's state, the gate or locked tests from inside its own tests defeats every other guardrail.
+class: functional
+verify: T
+criteria: During a session's gate or mutation run, code cannot change any file outside the build output and the run's results; any change outside them, including se/.runs and git hooks, fails the session as tampering; no process the gate started survives it; the report's verifying gate runs on a clean copy of the snapshot with an empty build cache, and se commits exactly the tree that passed; se's own commits run no git hooks.
+comply: full
+
+se shall keep code run at gate time from changing anything outside its build output and results.
+
+## SYR-024 Gate evidence is owned by se and is test evidence only
+from: STR-008, STR-041
+derivation: Result files on disk can be written by any code the gate runs (red-team audit 1, RT-3, RT-5).
+rationale: Evidence se re-reads from disk after the gate is evidence an agent can forge.
+class: functional
+verify: T
+criteria: Gate results are parsed by se inside the gate call from a results directory se creates and discards, and only se-written records count; a result file or fingerprint se did not write in that call satisfies nothing; records from gate adapters count only for method T, so I, D and A come only from signed records; a test name counts as evidence for at most one requirement ID, and an ID only in a comment or a non-test name counts for none.
+comply: full
+
+se shall count only gate results it collected itself in that gate call, and only as test evidence.
+

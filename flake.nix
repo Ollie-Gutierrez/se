@@ -32,6 +32,7 @@
             rust-analyzer
             cargo-nextest
             cargo-mutants
+            bubblewrap
             poppler-utils
             se-stable.packages.${system}.default
             (lua5_4.withPackages (ps: [ ps.luaunit ]))

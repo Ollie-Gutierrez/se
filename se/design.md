@@ -103,3 +103,14 @@ verify: T
 criteria: No test file under crates creates a temporary directory except through the shared guard, which removes the directory when the test ends, pass or fail.
 
 Tests shall remove every temporary project they create.
+
+## DR-008 Gate runs sandboxed on Linux
+from: SYR-023, DEC-004
+derivation: Detection after the fact cannot be airtight against code running with the user's access; an operating-system sandbox makes the boundary structural.
+rationale: Bubblewrap is a small, standard dependency, and user namespaces are available on the target platform.
+class: constraint
+verify: T
+criteria: On Linux, `se gate` and the runner's mutation runs execute se/gate under bubblewrap with the project read-only except the build output, results in an se-owned directory outside the project, no network, and the gate's processes ending with it; `se run` refuses to start on Linux when bubblewrap is unavailable; on other platforms se warns and relies on the SYR-023 detection.
+
+The gate shall run inside an operating-system sandbox on Linux.
+

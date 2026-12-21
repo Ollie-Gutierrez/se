@@ -199,3 +199,9 @@ from: STR-002, STR-003
 approved: yes: the owner asked to fix the guardrail gap TSK-035 exposed
 
 The in-session write check refused every edit to a locked test, even one an approved CHG names, while report accepts it. A session that had to complete a CHG-approved locked file therefore had no legal path and wrote a test that rewrote the file when the gate ran it. Fix: the write check applies report's rule, an approved CHG committed before the session that names the path, read from the run's pre-session snapshot, so a session still cannot approve its own change. Backstop: a gate run during a session that sees the code tree change while it runs marks the session as tampering, and the report fails it, because every legitimate edit goes through the write tools.
+
+## CHG-031 Red-team audit 1 fixes
+from: SYR-023, SYR-024, DR-008, SYR-021, STR-002, STR-003, STR-007, STR-008
+approved: yes: the owner approved the red-team fix plan: bubblewrap required on Linux, a clean-copy verifying gate, mutation testing still for key and critical items only
+
+Red-team audit 1 (se/reviews/redteam-1.md) confirmed that code a session writes can, at gate time, rewrite se/**, se/.runs state and git hooks, and forge evidence in se/.results. SYR-023 contains that code, SYR-024 makes se own gate evidence and count it only as test evidence, and DR-008 runs the gate under bubblewrap on Linux; flake.nix adds bubblewrap to the dev shell. Check: crates/se-cli/tests/evidence.rs, crates/se-cli/tests/golden.rs, crates/se-cli/tests/runner.rs, crates/se-cli/tests/mutation_scope.rs, crates/se-cli/tests/guardrail_gaps.rs, crates/se-core/tests/evidence_records.rs. Authorises changing those tests where the new rules change behaviour they pinned: JSON evidence for methods other than T, results read from disk after the gate, test names carrying several requirement IDs (split them so every item keeps a test of its own), and gate runs outside the sandbox. No criterion may be weakened.
