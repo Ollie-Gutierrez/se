@@ -19,7 +19,8 @@
 //! walk that fails — HEAD on an unborn branch, so `git log se/root/base..HEAD`
 //! errors — is a finding naming the baseline and git's error, never a silent
 //! pass, and a commit whose changed paths git cannot read — a commit on a new
-//! root, with no parent to diff against — is reported with the
+//! root, with no parent to diff against, or a commit whose diff git cannot
+//! run, so `git::changed` itself fails — is reported with the
 //! unreadable-paths message.
 //! Each fixture is a git project baselined at the tag `se/root/base`; the
 //! contributor commits directly, never through a se session.
@@ -526,6 +527,43 @@ fn test_STR_040_commit_with_unreadable_paths_is_reported() {
     review(&root, &commit, &["pass"]);
     let (code, out) = se(&root, &["check"]);
     assert_eq!(code, 0, "a reviewed commit whose paths cannot be read is clear: {out}");
+}
+
+/// A commit whose diff git cannot run — the history walk lists it, but
+/// `git::changed` itself fails — is an external change whose finding says
+/// its changed paths cannot be read, never that it changed product or test
+/// paths. This is the `git::changed` error branch of the unreadable-paths
+/// message, next to the no-parent branch above. The fixture writes a commit
+/// object directly, with a real parent but a tree object no object store
+/// holds: `git log se/root/base..HEAD` walks it, because a log reads no
+/// trees, while `git diff-tree`, which reads the trees, fails on it.
+#[test]
+fn test_STR_040_commit_whose_diff_cannot_run_is_reported_as_unreadable() {
+    let root = baselined("diff-fails");
+    sh(
+        &root,
+        "parent=$(git rev-parse HEAD); \
+         c=$(printf 'tree 0123456789012345678901234567890123456789\\nparent %s\\nauthor contributor \
+         <contributor@example.org> 1700000000 +0000\\ncommitter contributor \
+         <contributor@example.org> 1700000000 +0000\\n\\npr: land a commit whose tree cannot be read\\n' \
+         \"$parent\" | git hash-object -t commit -w --stdin --literally); \
+         git update-ref \"refs/heads/$(git symbolic-ref --short HEAD)\" \"$c\"",
+    );
+    let commit = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "a commit whose diff cannot run must fail se check: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the commit: {out}");
+    assert!(out.contains("cannot be read"), "the finding must be the unreadable-paths message: {out}");
+    assert!(
+        !out.contains("changed product or test paths"),
+        "the finding must not claim paths changed that could not be read: {out}"
+    );
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+
+    // Counter-check: the review that clears any external change clears it.
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a reviewed commit whose diff cannot run is clear: {out}");
 }
 
 /// A history walk that fails is a finding, never a silent pass: a walk that

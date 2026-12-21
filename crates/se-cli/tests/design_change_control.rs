@@ -2,7 +2,9 @@
 //!
 //! A DR, EL or DEC item whose content changed since the latest baseline tag,
 //! with no approved CHG or DEF citing it, is reported by `se check` exactly
-//! as a changed STR is, and an approved CHG citing the item clears it. Each
+//! as a changed STR is — each item's own finding line carries both its ID
+//! and the changed-after-the-baseline wording — and an approved CHG citing
+//! the item clears it. Each
 //! fixture project carries the basic project plus one DR and one DEC, all
 //! committed and tagged as the baseline before anything is edited. The DR
 //! and EL edits sit in the combined tests so the whole set fails until every
@@ -74,6 +76,13 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
     )
 }
 
+/// Whether one line of `out` is the item's own change-control finding: the
+/// line carries both the item's ID and the changed-after-the-baseline
+/// wording, not one of them here and the other on another item's line.
+fn own_finding(out: &str, id: &str) -> bool {
+    out.lines().any(|l| l.contains(id) && l.contains("changed after the baseline"))
+}
+
 /// The contributor rewords DR-001, a baselined design requirement.
 fn edit_dr(root: &Path) {
     let p = root.join("se/design.md");
@@ -130,7 +139,8 @@ fn test_STR_019_uncited_DEC_edit_is_reported() {
 }
 
 /// An uncited DR, EL or DEC edit is each reported naming the item, exactly
-/// as a changed STR is.
+/// as a changed STR is: each item's own finding line carries both its ID and
+/// the changed-after-the-baseline wording.
 #[test]
 fn test_STR_019_uncited_design_edits_are_each_reported() {
     let root = baselined("reported");
@@ -141,10 +151,9 @@ fn test_STR_019_uncited_design_edits_are_each_reported() {
     edit_dec(&root);
     let (code, out) = se(&root, &["check"]);
     assert_ne!(code, 0, "uncited changes to baselined design items must fail the check: {out}");
-    assert!(out.contains("DR-001"), "the finding must name the changed design rule: {out}");
-    assert!(out.contains("EL-001"), "the finding must name the changed element: {out}");
-    assert!(out.contains("DEC-001"), "the finding must name the changed decision: {out}");
-    assert!(out.contains("changed after the baseline"), "the report must read like a changed STR: {out}");
+    assert!(own_finding(&out, "DR-001"), "DR-001's own finding line must carry its ID and the change wording: {out}");
+    assert!(own_finding(&out, "EL-001"), "EL-001's own finding line must carry its ID and the change wording: {out}");
+    assert!(own_finding(&out, "DEC-001"), "DEC-001's own finding line must carry its ID and the change wording: {out}");
 }
 
 /// Each changed design item is cleared by an approved CHG citing it, and
@@ -157,9 +166,18 @@ fn test_STR_019_approved_chg_clears_design_edits_and_repo_stays_clean() {
     edit_dec(&root);
     let (code, out) = se(&root, &["check"]);
     assert_ne!(code, 0, "uncited changes to baselined design items must fail the check: {out}");
-    assert!(out.contains("DR-001"), "the uncited design rule must be reported before it is cleared: {out}");
-    assert!(out.contains("EL-001"), "the uncited element must be reported before it is cleared: {out}");
-    assert!(out.contains("DEC-001"), "the uncited decision must be reported before it is cleared: {out}");
+    assert!(
+        own_finding(&out, "DR-001"),
+        "the uncited design rule must be reported on its own line before it is cleared: {out}"
+    );
+    assert!(
+        own_finding(&out, "EL-001"),
+        "the uncited element must be reported on its own line before it is cleared: {out}"
+    );
+    assert!(
+        own_finding(&out, "DEC-001"),
+        "the uncited decision must be reported on its own line before it is cleared: {out}"
+    );
     add_chgs(&root);
     let (code, out) = se(&root, &["check"]);
     assert_eq!(code, 0, "an approved CHG citing each item clears the change: {out}");

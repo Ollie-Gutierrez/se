@@ -2,8 +2,10 @@
 //! IF-007 through the binary: every file under knowledge/prompts is loaded
 //! by the brief compiler — a brief compiles for its role and the session
 //! the compiler writes carries the prompt file's text — and every se_*
-//! tool a prompt names is registered in the maki adapter and listed in the
-//! harness template's provided_tools.
+//! tool a prompt names in backticks is registered in the maki adapter and
+//! listed in the harness template's provided_tools array, which the check
+//! reads as a TOML array so a wrapped entry is as good as a one-line one,
+//! while prose that merely mentions `se_` cannot fail it.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -180,33 +182,82 @@ fn test_IF_007_every_prompt_loads_through_the_brief_compiler() {
     }
 }
 
-/// IF-007: every se_* tool a prompt names is registered in the maki adapter
-/// and listed in provided_tools, so sessions can actually call it.
+/// The `provided_tools` entry of the harness template, read as a TOML array:
+/// the assignment may wrap over lines, so its text is gathered from
+/// `provided_tools` to the closing bracket and the quoted names in it are
+/// collected, whatever line breaks the entry takes.
+fn provided_tools(harness: &str) -> Vec<String> {
+    let mut text = String::new();
+    let mut begun = false;
+    for l in harness.lines() {
+        if !begun {
+            let Some((_, after)) = l.split_once("provided_tools").and_then(|(_, r)| r.split_once('=')) else {
+                continue;
+            };
+            begun = true;
+            text.push_str(after);
+        } else {
+            text.push(' ');
+            text.push_str(l);
+        }
+        if text.contains(']') {
+            break;
+        }
+    }
+    assert!(begun, "knowledge/harnesses/maki.toml lists provided_tools");
+    let mut names = Vec::new();
+    let mut rest = text.split(']').next().unwrap_or_default();
+    while let Some((_, quoted)) = rest.split_once('"') {
+        let Some((name, tail)) = quoted.split_once('"') else { break };
+        names.push(name.to_owned());
+        rest = tail;
+    }
+    names
+}
+
+/// The `se_*` tool names a prompt writes in backticks: a tool the prompt
+/// offers the session, as distinct from prose that happens to mention `se_`
+/// something, which cannot trigger a failure here.
+fn backticked_se_tools(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, span) in text.split('`').enumerate() {
+        if i % 2 == 0 {
+            continue; // prose between the backticked spans
+        }
+        let Some(word) = span.split_whitespace().next() else { continue };
+        let Some(tool) = word.strip_prefix("se_") else { continue };
+        if !tool.is_empty() && tool.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            out.push(word.to_owned());
+        }
+    }
+    out
+}
+
+/// IF-007: every se_* tool a prompt names in backticks is registered in the
+/// maki adapter and listed in the provided_tools array, so sessions can
+/// actually call it.
 #[test]
 fn test_IF_007_every_se_tool_a_prompt_names_is_registered_and_offered() {
     let lua = std::fs::read_to_string(repo().join("adapters/maki/lua/se.lua")).unwrap();
     let harness = std::fs::read_to_string(repo().join("knowledge/harnesses/maki.toml")).unwrap();
-    let provided = harness
-        .lines()
-        .find(|l| l.trim_start().starts_with("provided_tools"))
-        .expect("knowledge/harnesses/maki.toml lists provided_tools");
+    let provided = provided_tools(&harness);
+    assert!(!provided.is_empty(), "provided_tools lists at least one tool");
     let mut named = 0;
     for p in prompt_files() {
         let text = std::fs::read_to_string(&p).unwrap();
-        for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
-            let Some(tool) = word.strip_prefix("se_").filter(|t| !t.is_empty()) else { continue };
+        for tool in backticked_se_tools(&text) {
             named += 1;
             assert!(
-                lua.contains(&format!("name = \"se_{tool}\"")),
-                "adapters/maki/lua/se.lua does not register se_{tool}, which {} names",
+                lua.contains(&format!("name = \"{tool}\"")),
+                "adapters/maki/lua/se.lua does not register {tool}, which {} names",
                 p.display()
             );
             assert!(
-                provided.contains(&format!("\"se_{tool}\"")),
-                "knowledge/harnesses/maki.toml does not list se_{tool} in provided_tools, which {} names",
+                provided.contains(&tool),
+                "knowledge/harnesses/maki.toml does not list {tool} in provided_tools, which {} names",
                 p.display()
             );
         }
     }
-    assert!(named > 0, "no prompt under knowledge/prompts names an se_* tool; the check is vacuous");
+    assert!(named > 0, "no prompt under knowledge/prompts names an se_* tool in backticks; the check is vacuous");
 }

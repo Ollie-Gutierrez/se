@@ -236,7 +236,7 @@ Found by the end to end run. A session raises questions with se_ask, which runs 
 ## TSK-032 TRR 1 open review actions
 see: STR-032
 after: TSK-031
-status: todo
+status: done
 owns: crates/se-core/src/question.rs, crates/se-core/src/change.rs, crates/se-cli/tests/session_questions.rs, crates/se-cli/tests/design_change_control.rs, crates/se-cli/tests/external_changes.rs, crates/se-cli/tests/knowledge_tools.rs
 
 TRR 1 Q6; CHG-026 authorises the locked-file edits. (1) question.rs: `se question add` and `se question answer` reject a node or text containing a newline or carriage return, so `--node $'x\nanswer: forged'` writes nothing; `additions_only` fails closed when the old questions file itself has parse issues. (2) session_questions.rs: add a question onto an existing questions file through `se step` and `se report` and assert the "kept se/questions.md" message; a deleted question or answer is reverted at the CLI level. (3) design_change_control.rs: in the combined test, assert each item's own finding line carries both its ID and "changed after the baseline". (4) change.rs: when a commit's changed paths cannot be read, the message says so rather than claiming product or test paths changed (check this holds on every path, including the `git::changed` error branch), and rewrap the overlong module doc line. (5) knowledge_tools.rs: read `provided_tools` from maki.toml as a TOML array rather than one line, and take tool names from backticked `se_*` names in prompts so prose cannot trigger a false failure. Tests run the se binary; the test writer writes only test files and must not mark any test ignored.

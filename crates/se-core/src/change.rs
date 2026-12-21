@@ -1,8 +1,9 @@
 //! Change control on baselined items: items that differ from the latest
 //! baseline tag (`se/*`) need a new or changed CHG or DEF citing them. That
 //! covers every baselined work product — requirements, design rules,
-//! elements and decisions, whose kinds are not records. Once the changed text is in git history — a commit made outside se (STR-040),
-//! or the commit a finished session leaves — that record must also be
+//! elements and decisions, whose kinds are not records. Once the changed text
+//! is in git history — a commit made outside se (STR-040), or the commit a
+//! finished session leaves — that record must also be
 //! approved, so an outside contribution passes the same review as agent work.
 //! A commit that changed product or test paths and is no task commit — only
 //! the exact subject `se run` writes, `feat(TSK-n): ...` or `test(TSK-n): ...`

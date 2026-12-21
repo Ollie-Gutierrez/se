@@ -84,7 +84,8 @@ pub fn questions(root: &Path) -> Vec<Question> {
 
 /// Raise a question in a node; returns its id.
 pub fn add_question(root: &Path, node: &str, text: &str) -> Result<String, String> {
-    if text.trim().is_empty() || text.contains('\n') || node.trim().is_empty() {
+    let multi = |s: &str| s.contains('\n') || s.contains('\r');
+    if text.trim().is_empty() || multi(text) || node.trim().is_empty() || multi(node) {
         return Err("a question needs a node and one line of text".into());
     }
     let mut f = load_file(root);
@@ -106,7 +107,7 @@ pub fn add_question(root: &Path, node: &str, text: &str) -> Result<String, Strin
 
 pub fn answer_question(root: &Path, id: &str, text: &str) -> Result<(), String> {
     let want = Id::parse(id).ok_or_else(|| format!("'{id}' is not a question ID"))?;
-    if text.trim().is_empty() || text.contains('\n') {
+    if text.trim().is_empty() || text.contains('\n') || text.contains('\r') {
         return Err("an answer needs one line of text".into());
     }
     let mut f = load_file(root);
@@ -132,10 +133,10 @@ fn prose(f: &File) -> Vec<String> {
 /// content before a session, or `None` when the file did not exist.
 pub fn additions_only(old: Option<&str>, new: &str) -> bool {
     let parse = |src: &str| File::parse(PathBuf::from(QUESTIONS_FILE), src);
-    let (o, _) = parse(old.unwrap_or("# Questions\n"));
+    let (o, old_issues) = parse(old.unwrap_or("# Questions\n"));
     let (n, issues) = parse(new);
     // Parse issues (such as a duplicate attribute dropped from an item) hide changes.
-    if !issues.is_empty() || prose(&o) != prose(&n) {
+    if !old_issues.is_empty() || !issues.is_empty() || prose(&o) != prose(&n) {
         return false;
     }
     let dup_key = |i: &Item| i.attrs.iter().enumerate().any(|(k, a)| i.attrs[..k].iter().any(|b| b.key == a.key));

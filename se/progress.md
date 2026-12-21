@@ -30,3 +30,4 @@
 - TSK-029 done: External changes found in clones and pulls
 - TSK-030 done: External-change detection never passes silently
 - TSK-031 done: Questions raised in a session are kept
+- TSK-032 done: TRR 1 open review actions
