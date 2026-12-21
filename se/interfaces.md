@@ -41,7 +41,7 @@ Canonical evidence records and the adapters that produce them, each with a fixtu
 between: EL-002, EL-003, EL-004
 provider: EL-004
 consumer: EL-003
-maturity: provisional
+maturity: frozen
 verify: T
 criteria: A template fills from an action and runs a session to completion in a second harness.
 existing: yes

@@ -151,3 +151,9 @@ from: STR-040
 approved: yes: the owner approved fixing the TSK-029 review findings
 
 Check: crates/se-cli/tests/external_changes.rs. Authorises added cases for TSK-030: a history walk that fails is reported, and a commit whose changed paths cannot be read gets the unreadable-paths message.
+
+## CHG-023 Freeze IF-004 after the end to end run
+from: IF-004
+approved: yes: the owner approved freezing IF-004 when the end to end run passes
+
+The end to end run (adapters/maki/e2e/run.sh, 2026-12-21, on the knowledge and adapter after CHG-014) filled the maki template from an action and ran real sessions to completion: tests committed and locked, the implementation committed, TSK-001 done. That meets IF-004's criterion and the plan's freeze point. The run also showed that a question a session raises with se_ask is reverted at report because se/questions.md is under the session deny list; that is a runner defect, not a template one, and TSK-031 fixes it.

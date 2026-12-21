@@ -224,3 +224,11 @@ status: done
 owns: crates/se-core/src/change.rs, crates/se-cli/tests/external_changes.rs
 
 TSK-029 review follow-up; CHG-022 authorises the added cases. In change.rs, a failed history walk (`git::log_since` returning an error) is currently treated as "no external commits", so `se check` passes silently. Report it as a finding instead, naming the baseline and the git error. Add a test for the unreadable-paths message (for example a baseline tag on a commit whose changed paths git cannot list) and one where the history walk fails (for example a baseline tag pointing at an object that is not a commit), each expecting `se check` to fail with its message. Tests run the se binary on git fixture projects; the test writer writes only test files.
+
+## TSK-031 Questions raised in a session are kept
+see: STR-032
+after: TSK-030
+status: todo
+owns: crates/se-core/src/runner.rs, crates/se-core/src/question.rs, crates/se-cli/src/main.rs, crates/se-cli/tests/session_questions.rs
+
+Found by the end to end run. A session raises questions with se_ask, which runs `se question add` and writes se/questions.md. That file is under se/**, which sessions may not change, so at report the runner reverts it as tampering and the question is lost. At report, keep a change to se/questions.md when it only adds new questions (QST items) and leaves every existing question and answer unchanged; revert any other change to the file as tampering, as today. A session cannot answer questions. `se question list` must not create or modify se/questions.md. Tests run the se binary on git fixture projects through `se step` and `se report`: a question added during a session survives the report and is listed; an edit to an existing question or an added answer is reverted; `se question list` on a project with no questions file leaves no file. The test writer writes only test files.
