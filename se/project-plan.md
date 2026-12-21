@@ -87,6 +87,9 @@ from each freeze.
 | SDR | yes |
 | PDR | yes |
 | CDR | yes |
+| TRR | yes |
+
+TRR entry criteria: adapters/maki/e2e/run.sh has passed on the current knowledge and adapter, IF-004 is frozen, `se check --strict` reports no gaps, and `se vcrm --strict` passes.
 
 A gate's review record is `se/reviews/<gate in lower case>-<n>.md`; an owner
 sign-off is a line `<GATE> <n> signed by STK-001`.

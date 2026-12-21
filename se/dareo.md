@@ -105,7 +105,13 @@ mitigation: IF-001 freezes only after the M6 additions pass the fake-executor an
 IF-001 is provisional and extended in M6 (ask, review packets, per-node involvement) while EL-002 and EL-003 build against it.
 
 ## RSK-009 End to end run depends on the model provider
-severity: low
-mitigation: The end to end run is the sole verifier of IF-001's maki leg and IF-004, so it runs on the owner's machine when DEP-002 is available (SCN-004); the headless second-harness test needs no provider and covers the rest of IF-001.
+severity: medium
+mitigation: The end to end run is the sole verifier of IF-001's maki leg and IF-004, so it runs on the owner's machine when DEP-002 is available (SCN-004); the headless second-harness test needs no provider and covers the rest of IF-001. Contingency: the run gives each tier an ordered list of models from different providers so one provider's limit falls through to the next, a stopped run resumes at the interrupted step (STR-039), and TRR cannot be held until the run has passed.
 
 A provider outage or usage limit blocks the only integration evidence for the maki leg.
+
+## RSK-010 Signed evidence goes stale on unrelated code changes
+severity: low
+mitigation: Mechanical inspections are converted to tests where the subject is in the repository (CHG-013 moved DR-006); the inspections that remain (DR-005, against a corpus deliberately kept out of the repository, and STR-044's analysis) are re-signed by the owner after each merged batch, with a fresh scan when their subject changed.
+
+Every signature carries the code fingerprint, so any merged change leaves inspection and analysis evidence stale until the owner signs again, and repeated re-signing invites signing without looking.

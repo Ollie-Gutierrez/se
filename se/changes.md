@@ -121,3 +121,9 @@ from: STR-035
 approved: yes: the owner directed that work products name no model, recorded for CDR 1 Q4
 
 Records the one-line edit made after signature to se/reviews/strr-1.md, sfr-1.md, sdr-1.md and pdr-1.md: each assessor line named a model and now reads `Assessor: read-only.`. The findings, verdicts and sign-off lines are unchanged.
+
+## CHG-018 TRR gate and risk updates after CDR 1
+from: STR-027, STR-033
+approved: yes: the owner approved the CDR 1 plan and risk follow-ups
+
+CDR 1 Q6 and Q7. The Project Plan's gate table gains TRR (test readiness review) with owner sign-off and entry criteria: the end to end run has passed, IF-004 is frozen, `se check --strict` has no gaps and `se vcrm --strict` passes. RSK-009 is re-rated medium with a contingency, since provider limits did stall the run. RSK-010 records that signed evidence goes stale on any code change.
