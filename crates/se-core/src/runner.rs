@@ -12,6 +12,7 @@ use crate::item::{Id, Item};
 use crate::lint::statement;
 use crate::plan::{PLAN_FILE, Plan};
 use crate::project::Project;
+use crate::question;
 use crate::vcrm::{self, Status};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -244,6 +245,31 @@ fn matches_any(path: &Path, globs: &[String]) -> bool {
 
 fn allowed(path: &Path, allow: &[String], deny: &[String]) -> bool {
     matches_any(path, allow) && !matches_any(path, deny)
+}
+
+/// Whether a changed path is the questions file and the change only adds new
+/// questions, so what a session raised through se_ask survives the report.
+fn questions_added(root: &Path, tree: &str, path: &Path) -> bool {
+    if path != Path::new(question::QUESTIONS_FILE) {
+        return false;
+    }
+    // Fail closed: any git or read error means the change is reverted.
+    let listed = git::files_at(root, tree, "se");
+    if listed.is_empty() {
+        return false; // the snapshot could not be read
+    }
+    let old = if listed.iter().any(|p| p == path) {
+        match git::show(root, tree, path) {
+            Some(s) => Some(s),
+            None => return false,
+        }
+    } else {
+        None
+    };
+    let Ok(new) = std::fs::read_to_string(root.join(path)) else {
+        return false; // deleted or unreadable
+    };
+    question::additions_only(old.as_deref(), &new)
 }
 
 /// The literal directory prefix of a glob, for conservative overlap checks.
@@ -548,6 +574,11 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
         let authorised = st.locked.contains_key(&path.display().to_string())
             && crate::change::approves_path_at(root, &run.snapshot, &path.display().to_string());
         if authorised || allowed(&path, &run.write_allow, &deny) {
+            kept.push(path);
+        } else if questions_added(root, &run.snapshot, &path) {
+            // se_ask raises questions through `se question add`, which writes
+            // se/questions.md; additions are that session's own questions.
+            msgs.push(format!("kept {} (questions added)", path.display()));
             kept.push(path);
         } else {
             git::restore(root, &run.snapshot, &path)?;

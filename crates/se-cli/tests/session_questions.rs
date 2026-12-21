@@ -203,7 +203,6 @@ fn has(v: &Value, key: &str, needle: &str) -> bool {
 /// A question the session raises through `se_ask`, which runs
 /// `se question add`, survives the report and is listed afterwards.
 #[test]
-#[ignore]
 fn test_TSK_031_session_question_survives_report_and_is_listed() {
     let root = project("kept", &[]);
     let a = step(&root, "TSK-001");
@@ -225,7 +224,6 @@ fn test_TSK_031_session_question_survives_report_and_is_listed() {
 /// A question added in one session survives the report of a later session,
 /// which reverts only that session's edit of it.
 #[test]
-#[ignore]
 fn test_TSK_031_edited_question_is_reverted_in_a_later_session() {
     // The test writer raises a question and writes its test.
     let root = project("edited", &[]);
@@ -280,7 +278,9 @@ fn test_TSK_031_added_question_with_answered_existing_is_reverted() {
     se_ok(&root, &["question", "answer", "QST-1", "Any integer."]);
     let r = report(&root, &a);
     assert_eq!(r["phase"], "implementer", "the session's own work is judged as usual: {r}");
+    assert!(has(&r, "messages", "reverted se/questions.md"), "mixed tampering is reverted: {r}");
     let q = read(&root, "se/questions.md");
+    assert_eq!(q, QUESTIONS, "the whole file is reverted, the riding-along question with it");
     assert!(!q.contains("Any integer."), "the answer is reverted: {q}");
     assert!(q.contains("What range of values?"), "the existing question is unchanged: {q}");
     let o = se_ok(&root, &["question", "list", "--waiting"]);

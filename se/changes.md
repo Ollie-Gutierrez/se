@@ -157,3 +157,9 @@ from: IF-004
 approved: yes: the owner approved freezing IF-004 when the end to end run passes
 
 The end to end run (adapters/maki/e2e/run.sh, 2026-12-21, on the knowledge and adapter after CHG-014) filled the maki template from an action and ran real sessions to completion: tests committed and locked, the implementation committed, TSK-001 done. That meets IF-004's criterion and the plan's freeze point. The run also showed that a question a session raises with se_ask is reverted at report because se/questions.md is under the session deny list; that is a runner defect, not a template one, and TSK-031 fixes it.
+
+## CHG-024 TSK-031 tests run in the gate
+from: STR-032
+approved: yes: the owner approved fixing the TSK-031 review findings
+
+Check: crates/se-cli/tests/session_questions.rs. The test writer marked test_TSK_031_session_question_survives_report_and_is_listed and test_TSK_031_edited_question_is_reverted_in_a_later_session `#[ignore]`, so the gate skipped the task's main criterion; the markers are removed and both pass. test_TSK_031_added_question_with_answered_existing_is_reverted now asserts the revert message and that the whole file is restored.
