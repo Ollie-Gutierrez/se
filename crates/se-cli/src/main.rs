@@ -180,6 +180,17 @@ enum Command {
         #[arg(long, default_value = "implementer")]
         role: String,
     },
+    /// Move a task back to a phase (owner command; refused inside a session)
+    #[command(hide = true)] // owner-only: not part of the executor-facing command surface (IF-001)
+    Rewind {
+        task: String,
+        /// The phase the task goes back to
+        #[arg(long, value_parser = ["writer", "implementer", "review"])]
+        to: String,
+        /// Move a changed locked test's hash forward under an approved CHG
+        #[arg(long)]
+        relock: bool,
+    },
 }
 
 #[derive(Args)]
@@ -411,6 +422,12 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             } else {
                 outln!("{b}");
             }
+            Ok(0)
+        }
+        Command::Rewind { task, to, relock } => {
+            let id = parse_ids(&p, &[task])?.remove(0);
+            let r = runner::rewind(&p.root, &id, &to, relock).map_err(usage)?;
+            outln!("{}", if j { r.to_string() } else { serde_json::to_string_pretty(&r)? });
             Ok(0)
         }
         Command::Lint { ids } => cmd_lint(&p, &ids, j),

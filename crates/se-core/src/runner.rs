@@ -694,6 +694,100 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
         "messages": msgs, "failures": failures, "reason": st.reason}))
 }
 
+/// `--relock`: each locked test whose blob differs from its lock hash moves
+/// the hash to the changed content, but only when a CHG the owner approved
+/// and committed after the lock names the file: the CHG-030 rule `report`
+/// applies, read at HEAD and at the tree the lock was taken on, so a record
+/// that stood before the lock authorises nothing. Anything else refuses the
+/// rewind naming the file (STR-002).
+fn relock_locked(root: &Path, st: &mut TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
+    let base = st.locked_tree.clone();
+    let mut updates: Vec<(String, Option<String>)> = Vec::new();
+    for (path, hash) in &st.locked {
+        let now = git::blob_hash(root, &PathBuf::from(path));
+        if now.as_deref() == Some(hash.as_str()) {
+            continue;
+        }
+        let approved = crate::change::approves_path_at(root, "HEAD", path)
+            && !base.as_deref().map(|b| crate::change::approves_path_at(root, b, path)).unwrap_or(true);
+        if !approved {
+            return Err(format!(
+                "locked test {path} differs from its lock; record a CHG the owner approves, naming {path}, commit it after the lock, then rewind with --relock"
+            ));
+        }
+        updates.push((path.clone(), now));
+    }
+    for (path, now) in updates {
+        match now {
+            Some(h) => {
+                st.locked.insert(path.clone(), h);
+                msgs.push(format!("relocked {path} under an approved CHG"));
+            }
+            None => {
+                st.locked.remove(&path);
+                msgs.push(format!("unlocked {path}: an approved CHG removes it"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SYR-028 (CHG-034): the owner moves a task back to a phase, clearing the
+/// blocked reason, the current run and the target phase's failure counter,
+/// and may re-lock a changed test under change control. An owner command, not
+/// part of the executor protocol (IF-001 unchanged): it refuses to run inside
+/// a session, while one of the task's sessions is open, and `--to review`
+/// unless the code still equals the tree the verifying gate passed.
+pub fn rewind(root: &Path, task: &Id, to: &str, relock: bool) -> Result<Value, String> {
+    if std::env::var_os("SE_ACTION").is_some() {
+        return Err("rewind is an owner command; it cannot run inside a session".into());
+    }
+    let phase = match to {
+        "writer" => Phase::Writer,
+        "implementer" => Phase::Implementer,
+        "review" => Phase::Review,
+        other => return Err(format!("--to must be writer, implementer or review, not {other}")),
+    };
+    let mut st = load_state(root, &task.raw).ok_or_else(|| format!("no state for {}", task.raw))?;
+    if let Some(r) = &st.run {
+        return Err(format!("a session of {} is running ({}); report it first", st.task, r.id));
+    }
+    // Review is re-entered only on the tree that passed the verifying gate;
+    // anything else needs an implementer session again.
+    if phase == Phase::Review {
+        let fp = git::fingerprint(root)?;
+        if st.verified.as_deref() != Some(fp.as_str()) {
+            return Err(
+                "the code no longer equals the tree that passed the verifying gate; rewind to implementer instead"
+                    .into(),
+            );
+        }
+    }
+    let mut msgs = Vec::new();
+    if relock {
+        relock_locked(root, &mut st, &mut msgs)?;
+    }
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let t = p.get(task).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{task} is not a task"))?;
+    st.phase = phase;
+    st.reason = None;
+    st.run = None;
+    match phase {
+        Phase::Writer => st.writer_failures = 0,
+        Phase::Implementer => st.impl_failures = 0,
+        Phase::Review => st.review_failures = 0,
+        _ => {}
+    }
+    set_status(&p, &t.id, "doing")?;
+    st.log.push(format!("owner rewound the task to {to}"));
+    st.log.extend(msgs.iter().cloned());
+    let prog = root.join(PROGRESS_FILE);
+    let prev = std::fs::read_to_string(&prog).unwrap_or_default();
+    std::fs::write(&prog, format!("{prev}- {} rewound to {to}: {}\n", t.id, t.title)).map_err(|e| e.to_string())?;
+    save_state(root, &st)?;
+    Ok(json!({"schema": 1, "task": st.task, "phase": st.phase, "messages": msgs}))
+}
+
 fn gate_failure(r: &gate::GateRun, mode: &str) -> Option<String> {
     if let Some(u) = &r.unstamped {
         return Some(format!("gate {mode}: {u}"));
