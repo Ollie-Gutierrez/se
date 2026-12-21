@@ -26,7 +26,7 @@ const TASKS: &str = "# Tasks\n\n## TSK-001 Add\nsee: STR-001\nstatus: todo\nowns
 const TEST: &str = "[ \"$(sh src/add.sh 2 3)\" = 5 ]\n";
 const TPATH: &str = "tests/test_STR_001_add.sh";
 
-const GATE_BODY: &str = r#"fast() { grep -q strict lint.conf; }
+const GATE_BODY: &str = r#"fast() { sleep 1; grep -q strict lint.conf; }
 tests() {
   out="$SE_RESULTS/junit.xml"; echo '<testsuite>' > "$out"; rc=0
   for f in tests/*.sh; do
@@ -121,11 +121,23 @@ fn test_SYR_030_a_test_written_in_an_earlier_session_is_locked_and_committed() {
     // Session 1 writes the test; its own gate run changes the tree: tampering.
     let a = step(&root);
     assert_eq!(a["role"], "test-engineer", "{a}");
-    write(&root, TPATH, TEST);
     let run_id = a["run_id"].as_str().unwrap();
     let action_file = root.join(format!("se/.runs/{run_id}/action.json"));
     std::fs::write(&action_file, a.to_string()).unwrap();
-    se(&root, &["gate", "fast"], Some(&action_file));
+    // The test is written while the session's gate runs, as in end to end run 3.
+    let mut gate = Command::new(env!("CARGO_BIN_EXE_se"))
+        .args(["gate", "fast"])
+        .current_dir(&root)
+        .env_remove("SE_ROOT")
+        .env("XDG_CONFIG_HOME", root.join("no-global-config"))
+        .env("SE_ACTION", &action_file)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    write(&root, TPATH, TEST);
+    gate.wait().unwrap();
     let r = report(&root, &a);
     assert_eq!(r["ok"], false, "the tampered session is rejected: {r}");
     assert!(r.to_string().contains("tamper"), "{r}");
