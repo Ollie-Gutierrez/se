@@ -319,7 +319,7 @@ CHG-031, red-team RT-1, RT-2, RT-6, RT-7. On Linux, run se/gate (every mode, inc
 ## TSK-041 Verify on a clean copy, commit the tree that passed
 see: SYR-023
 after: TSK-040
-status: blocked
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-core/src/gate.rs, crates/se-core/src/git.rs
 
 CHG-031, red-team RT-1, RT-4, RT-6. `se report`'s verifying gate runs in place after the revert, and finish commits the working tree as it is at commit time (runner.rs:906-924). Instead, export the post-revert snapshot tree to a fresh directory outside the project (no .git), run the verifying gate there, sandboxed as in TSK-040, with an empty build output; when it passes, commit exactly that snapshot tree (git commit-tree from the snapshot, not the working tree), and refuse to commit if the working tree has since diverged. Run every git command se uses for commits with hooks disabled (-c core.hooksPath=/dev/null and --no-verify). Tests run the se binary on git fixture projects: a poisoned file under target/ does not make the verifying gate pass; a change to owned code after the verifying gate passes is not committed and the report fails; a pre-commit hook installed in the fixture does not run on se's commit. The test writer writes only clean_verify.rs and must not mark any test ignored.

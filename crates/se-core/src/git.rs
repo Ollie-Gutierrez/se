@@ -4,7 +4,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
-    Command::new("git").args(args).current_dir(root).output().map_err(|e| format!("cannot run git: {e}"))
+    Command::new("git")
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(args)
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))
 }
 
 fn ok_stdout(o: Output, what: &str) -> Result<String, String> {
@@ -26,6 +31,7 @@ pub fn snapshot(root: &Path, excludes: &[&str]) -> Result<String, String> {
     ));
     let run = |args: &[String]| {
         Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
             .args(args)
             .current_dir(root)
             .env("GIT_INDEX_FILE", &index)
@@ -44,6 +50,29 @@ pub fn snapshot(root: &Path, excludes: &[&str]) -> Result<String, String> {
         .and_then(|_| run(&["write-tree".into()]));
     let _ = std::fs::remove_file(&index);
     ok_stdout(tree?, "git write-tree")
+}
+
+/// Writes the files of `tree` into the new directory `dir` (no .git).
+pub fn export(root: &Path, tree: &str, dir: &Path) -> Result<(), String> {
+    let index = dir.with_extension("index");
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut prefix = std::ffi::OsString::from("--prefix=");
+    prefix.push(dir.as_os_str());
+    prefix.push("/");
+    let run = |args: &[&std::ffi::OsStr]| {
+        let o = Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", &index)
+            .output()
+            .map_err(|e| format!("cannot run git: {e}"))?;
+        ok_stdout(o, "git export")
+    };
+    let r = run(&["read-tree".as_ref(), tree.as_ref()])
+        .and_then(|_| run(&["checkout-index".as_ref(), "-a".as_ref(), prefix.as_os_str()]));
+    let _ = std::fs::remove_file(&index);
+    r.map(|_| ())
 }
 
 /// Content fingerprint of the code tree (everything outside `se/`). Evidence
@@ -137,23 +166,87 @@ fn with_paths<'a>(head: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
 /// Commits exactly `paths` (additions, changes and deletions) with `msg`.
 /// Returns None when they have no changes.
 pub fn commit(root: &Path, paths: &[PathBuf], msg: &str) -> Result<Option<String>, String> {
+    commit_from(root, paths, msg, None)
+}
+
+/// Like [`commit`], but every path outside `se/` is taken from the code tree
+/// `code` (a [`fingerprint`] tree) when given, not from the working tree, so
+/// the commit holds exactly the code that passed. Built with `commit-tree` in
+/// a throwaway index; no git hooks run.
+pub fn commit_from(root: &Path, paths: &[PathBuf], msg: &str, code: Option<&str>) -> Result<Option<String>, String> {
     if paths.is_empty() {
         return Ok(None);
     }
-    let ps: Vec<String> = paths
-        .iter()
-        .filter(|p| root.join(p).exists() || is_tracked(root, p))
-        .map(|p| p.display().to_string())
-        .collect();
-    if ps.is_empty() {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let index = std::env::temp_dir().join(format!("se-commit-index-{}-{nanos}", std::process::id()));
+    let r = commit_in(root, paths, msg, code, &index);
+    let _ = std::fs::remove_file(&index);
+    r
+}
+
+fn commit_in(
+    root: &Path,
+    paths: &[PathBuf],
+    msg: &str,
+    code: Option<&str>,
+    index: &Path,
+) -> Result<Option<String>, String> {
+    let run = |args: &[&str]| {
+        Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", index)
+            .output()
+            .map_err(|e| format!("cannot run git: {e}"))
+    };
+    let head = git(root, &["rev-parse", "-q", "--verify", "HEAD"])?;
+    let head = head.status.success().then(|| String::from_utf8_lossy(&head.stdout).trim().to_owned());
+    match &head {
+        Some(h) => ok_stdout(run(&["read-tree", h])?, "git read-tree")?,
+        None => ok_stdout(run(&["read-tree", "--empty"])?, "git read-tree")?,
+    };
+    for p in paths {
+        let rel = p.display().to_string();
+        let from_code = code.filter(|_| !(rel == "se" || rel.starts_with("se/")));
+        if let Some(tree) = from_code {
+            let entry = ok_stdout(git(root, &["ls-tree", "-z", tree, "--", &rel])?, "git ls-tree")?;
+            let entry = entry.trim_end_matches('\0');
+            if let Some((meta, _)) = entry.split_once('\t') {
+                let f: Vec<&str> = meta.split_whitespace().collect();
+                if f.len() == 3 && f[1] == "blob" {
+                    let info = format!("{},{},{rel}", f[0], f[2]);
+                    ok_stdout(run(&["update-index", "--add", "--cacheinfo", &info])?, "git update-index")?;
+                    continue;
+                }
+            }
+            ok_stdout(run(&["update-index", "--force-remove", "--", &rel])?, "git update-index")?;
+        } else if root.join(p).is_file() {
+            ok_stdout(run(&["add", "-f", "--", &rel])?, "git add")?;
+        } else {
+            ok_stdout(run(&["update-index", "--force-remove", "--", &rel])?, "git update-index")?;
+        }
+    }
+    let tree = ok_stdout(run(&["write-tree"])?, "git write-tree")?;
+    if let Some(h) = &head
+        && ok_stdout(git(root, &["rev-parse", &format!("{h}^{{tree}}")])?, "git rev-parse")? == tree
+    {
         return Ok(None);
     }
-    ok_stdout(git(root, &with_paths(&["add", "-A", "--"], &ps))?, "git add")?;
-    if git(root, &with_paths(&["diff", "--cached", "--quiet", "--"], &ps))?.status.success() {
-        return Ok(None);
+    let mut args = vec!["-c", "core.hooksPath=/dev/null", "commit-tree", &tree, "-m", msg];
+    if let Some(h) = &head {
+        args.extend(["-p", h.as_str()]);
     }
-    ok_stdout(git(root, &with_paths(&["commit", "-q", "-m", msg, "--"], &ps))?, "git commit")?;
-    ok_stdout(git(root, &["rev-parse", "HEAD"])?, "git rev-parse").map(Some)
+    let c = ok_stdout(git(root, &args)?, "git commit-tree")?;
+    let mut upd = vec!["-c", "core.hooksPath=/dev/null", "update-ref", "-m", msg, "HEAD", &c];
+    if let Some(h) = &head {
+        upd.push(h.as_str());
+    }
+    ok_stdout(git(root, &upd)?, "git update-ref")?;
+    // Bring the real index in line with the new commit for these paths.
+    let ps: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    let _ = git(root, &with_paths(&["-c", "core.hooksPath=/dev/null", "reset", "-q", "--"], &ps));
+    Ok(Some(c))
 }
 
 /// `git config user.name`, if set.

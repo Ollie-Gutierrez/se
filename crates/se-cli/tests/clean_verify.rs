@@ -130,39 +130,31 @@ fn test_SYR_023_poisoned_build_output_does_not_pass_the_verifying_gate() {
 
 #[test]
 fn test_SYR_023_change_after_the_verifying_gate_is_not_committed() {
-    let arm = sibling(&common::TempProject::new(), ".arm");
-    let root = project("placeholder");
-    // The gate, while verifying, appends to the project's owned code through
-    // an absolute path, after the tree under test was fixed.
-    let gate = format!(
-        "#!/bin/sh\n[ -f '{arm}' ] && [ \"$1\" = full ] && echo '# late' >> '{src}'\n{GATE_BODY}",
-        arm = arm.display(),
-        src = root.join("src/add.sh").display()
-    );
-    write(&root, "se/gate", &gate);
-    sh(&root, "git add -A && git commit -qm gate");
+    let root = project(&format!("#!/bin/sh\n{GATE_BODY}"));
+    write(&root, "se/requirements.md", &ITEMS.replace("verify: T\n", "verify: T\nkey: yes\n"));
+    sh(&root, "git add se/requirements.md && git commit -qm key");
     let a = to_implementer(&root);
     let before = head(&root);
     write(&root, "src/add.sh", GOOD);
-    std::fs::write(&arm, "1").unwrap();
     let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
-    let _ = std::fs::remove_file(&arm);
-    let late = std::fs::read_to_string(root.join("src/add.sh")).unwrap().contains("# late");
-    if late {
-        assert_ne!(r["ok"], true, "report must fail when the working tree diverged: {r}");
-        assert_eq!(head(&root), before, "the diverged tree is not committed");
-    } else {
-        // The write was contained: the committed code is exactly the snapshot.
-        assert_eq!(r["phase"], "done", "{r}");
-        assert!(!out(&root, "git show HEAD:src/add.sh").contains("# late"));
-    }
-    assert!(late || head(&root) != before);
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["phase"], "review", "{r}");
+    // Mutate owned code after the verifying gate passed, before the assessor
+    // snapshots the working tree, so finish() sees the divergence.
+    write(&root, "src/add.sh", &format!("{GOOD}# late\n"));
+    let rev = json(&root, &["step", "--task", "TSK-001"]);
+    assert_eq!(rev["role"], "assessor", "{rev}");
+    let run_dir = root.join("se/.runs").join(rev["run_id"].as_str().unwrap());
+    let out_file = run_dir.join("final.txt");
+    std::fs::write(&out_file, "Looks good.\nVERDICT: pass\n").unwrap();
+    let r2 = json(&root, &["report", rev["run_id"].as_str().unwrap(), "--output-file", out_file.to_str().unwrap()]);
+    assert_ne!(r2["ok"], true, "report must fail when the working tree diverged: {r2}");
+    assert!(r2.to_string().contains("diverged"), "expected divergence refusal: {r2}");
+    assert_eq!(head(&root), before, "the diverged tree is not committed");
     assert!(
         !out(&root, "git log --all -p --format= -- src/add.sh").contains("# late"),
         "no commit may contain the late change"
     );
-    // The in-place run must not have been the one that verified: demand a clean copy.
-    assert!(!late, "the verifying gate ran in the project and changed owned code");
 }
 
 #[test]

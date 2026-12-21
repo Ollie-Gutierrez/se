@@ -40,3 +40,4 @@
 - TSK-038 done: se owns gate evidence, test evidence only
 - TSK-039 done: A test counts for one requirement
 - TSK-040 done: Gate runs sandboxed and watched
+- TSK-041 done: Verify on a clean copy, commit the tree that passed

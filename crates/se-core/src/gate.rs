@@ -164,11 +164,30 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
     std::fs::create_dir(&results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
-    let before = git::fingerprint(root)?;
+    let before = match git::fingerprint(root) {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&results);
+            return Err(e);
+        }
+    };
     let copy = if clean {
-        let tree = git::snapshot(root, &["se/.runs", "se/.results"])?;
         let dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
-        git::export(root, &tree, &dir)?;
+        let exported = git::snapshot(root, &["se/.runs", "se/.results"])
+            .and_then(|tree| git::export(root, &tree, &dir))
+            .and_then(|_| git::fingerprint(root))
+            .and_then(|f| {
+                if f == before {
+                    Ok(())
+                } else {
+                    Err("the code tree changed while se exported it; run the gate again".to_owned())
+                }
+            });
+        if let Err(e) = exported {
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&results);
+            return Err(e);
+        }
         Some(dir)
     } else {
         None
