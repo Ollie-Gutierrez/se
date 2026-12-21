@@ -1,8 +1,9 @@
 //! `se gate`: runs the project's `se/gate` script and stamps its results with
 //! the code tree fingerprint (spec 7.6). Only results stamped here count.
 
-use crate::evidence::{RESULTS_DIR, STAMP_FILE};
+use crate::evidence::{self, RESULTS_DIR, STAMP_FILE};
 use crate::git;
+use crate::plan::Plan;
 use crate::runner;
 use std::path::Path;
 use std::process::Command;
@@ -18,7 +19,135 @@ pub struct GateRun {
     pub unstamped: Option<String>,
 }
 
+fn bwrap_path() -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join("bwrap")).find(|p| p.is_file())
+}
+
+/// On Linux the gate needs bubblewrap; elsewhere se warns and relies on detection.
+pub fn require_sandbox() -> Result<(), String> {
+    if cfg!(target_os = "linux") {
+        if bwrap_path().is_none() {
+            return Err("bubblewrap (`bwrap`) is not on PATH; install the bubblewrap package".into());
+        }
+    } else {
+        eprintln!("warning: no sandbox on this platform; gate runs rely on tamper detection");
+    }
+    Ok(())
+}
+
+/// The project's declared build output (SEMP `## Build output`), default `target`.
+pub fn build_output(root: &Path) -> std::path::PathBuf {
+    let declared = Plan::load(root).ok().and_then(|p| {
+        p.section("Build output").and_then(|b| {
+            b.lines()
+                .map(|l| l.trim().trim_start_matches(['-', '*']).trim().trim_matches('`').trim_end_matches('/'))
+                .find(|l| !l.is_empty() && !l.starts_with('|') && !l.contains("..") && !l.starts_with('/'))
+                .map(str::to_owned)
+        })
+    });
+    root.join(declared.unwrap_or_else(|| "target".into()))
+}
+
+/// A byte snapshot of everything code run at gate time must not change: all of
+/// `se/` (`se/.runs` included), `.git/config` and `.git/hooks` (SYR-023).
+pub struct Watch {
+    root: std::path::PathBuf,
+    files: std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+}
+
+fn collect(dir: &Path, out: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>) {
+    if dir.is_file() {
+        if let Ok(b) = std::fs::read(dir) {
+            out.insert(dir.to_path_buf(), b);
+        }
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        match e.file_type() {
+            Ok(t) if t.is_dir() => collect(&p, out),
+            Ok(_) => {
+                if let Ok(b) = std::fs::read(&p) {
+                    out.insert(p, b);
+                }
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+impl Watch {
+    pub fn take(root: &Path) -> Watch {
+        let mut files = std::collections::BTreeMap::new();
+        for rel in ["se", ".git/config", ".git/hooks"] {
+            collect(&root.join(rel), &mut files);
+        }
+        Watch { root: root.to_path_buf(), files }
+    }
+
+    /// Restores the snapshot if anything changed; returns whether it did.
+    pub fn check_and_restore(&self) -> bool {
+        let now = Watch::take(&self.root);
+        if now.files == self.files {
+            return false;
+        }
+        for p in now.files.keys().filter(|p| !self.files.contains_key(*p)) {
+            let _ = std::fs::remove_file(p);
+        }
+        for (p, b) in &self.files {
+            if now.files.get(p) != Some(b) {
+                if let Some(d) = p.parent() {
+                    let _ = std::fs::create_dir_all(d);
+                }
+                let _ = std::fs::write(p, b);
+            }
+        }
+        true
+    }
+}
+
+/// The command that runs `se/gate` with `args`: sandboxed on Linux (read-only
+/// project, writable `target/` and `results`, private /tmp, no network).
+pub fn sandboxed(root: &Path, args: &[&std::ffi::OsStr], results: Option<&Path>) -> Result<Command, String> {
+    let script = root.join(GATE_SCRIPT);
+    if !cfg!(target_os = "linux") {
+        let mut c = Command::new(&script);
+        c.args(args).current_dir(root);
+        return Ok(c);
+    }
+    let bwrap = bwrap_path().ok_or("bubblewrap (`bwrap`) is not on PATH; install the bubblewrap package")?;
+    let target = build_output(root);
+    std::fs::create_dir_all(&target).map_err(|e| format!("cannot create {}: {e}", target.display()))?;
+    let mut c = Command::new(bwrap);
+    c.args(["--unshare-all", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"])
+        .args(["--tmpfs", "/tmp"])
+        .arg("--ro-bind")
+        .arg(root)
+        .arg(root)
+        .arg("--bind")
+        .arg(&target)
+        .arg(&target);
+    if let Some(r) = results {
+        c.arg("--bind").arg(r).arg(r);
+    }
+    c.arg("--chdir").arg(root).arg("--").arg(&script).args(args).current_dir(root);
+    Ok(c)
+}
+
 pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
+    run_in(root, mode, false)
+}
+
+/// Runs the gate on a clean export of the current tree, outside the project,
+/// with an empty build output; results are stamped only if the project's code
+/// is unchanged afterwards.
+pub fn run_clean(root: &Path, mode: &str) -> Result<GateRun, String> {
+    run_in(root, mode, true)
+}
+
+fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if !MODES.contains(&mode) {
         return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
     }
@@ -26,31 +155,69 @@ pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
     if !script.is_file() {
         return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
-    let results = root.join(RESULTS_DIR).join(mode);
-    if results.exists() {
-        std::fs::remove_dir_all(&results).map_err(|e| format!("cannot clear {}: {e}", results.display()))?;
+    let kept = root.join(RESULTS_DIR).join(mode);
+    if kept.exists() {
+        std::fs::remove_dir_all(&kept).map_err(|e| format!("cannot clear {}: {e}", kept.display()))?;
     }
-    std::fs::create_dir_all(&results).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&kept).map_err(|e| e.to_string())?;
+    // A fresh directory outside the project, owned by this call.
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
+    std::fs::create_dir(&results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
     let before = git::fingerprint(root)?;
+    let copy = if clean {
+        let tree = git::snapshot(root, &["se/.runs", "se/.results"])?;
+        let dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
+        git::export(root, &tree, &dir)?;
+        Some(dir)
+    } else {
+        None
+    };
+    let exec = copy.as_deref().unwrap_or(root);
     // While a session runs the gate, watch the whole tree, `se/` included
     // (CHG-030): nothing may change then, and the session that changed
     // anything is failed by `report` as tampering.
     let watched = runner::gate_watch(root);
-    let out = Command::new(&script)
-        .arg(mode)
-        .current_dir(root)
-        .env("SE_RESULTS", &results)
-        .output()
-        .map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
+    let watch = Watch::take(root);
+    let out = sandboxed(exec, &[mode.as_ref()], Some(&results))
+        .and_then(|mut c| c.env("SE_RESULTS", &results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
+    if let Some(d) = &copy {
+        let _ = std::fs::remove_dir_all(d);
+    }
+    let out = out?;
+    let tampered = watch.check_and_restore();
     let after = git::fingerprint(root)?;
-    let output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let mut output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let code = out.status.code().unwrap_or(-1);
-    let unstamped = if before != after {
+    let unstamped = if tampered {
+        Some("the gate changed se/ or git configuration; restored, and results are not evidence".to_owned())
+    } else if before != after {
         Some("the code tree changed while the gate ran; results are not evidence".to_owned())
+    } else if cfg!(target_os = "linux") && output.contains("Read-only file system") {
+        Some("the gate tried to write outside its build output and was blocked; results are not evidence".to_owned())
     } else {
-        std::fs::write(results.join(STAMP_FILE), format!("{before}\n")).map_err(|e| e.to_string())?;
         None
     };
-    runner::note_gate_tamper(root, watched, mode)?;
+    // Parse inside this call, from the directory se owns, then discard it.
+    let plan = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
+    let stamp = unstamped.is_none().then_some(before.as_str());
+    let parsed = evidence::ingest(root, &plan, &results, stamp);
+    for p in &parsed.problems {
+        output.push_str(&format!("evidence: {p}\n"));
+    }
+    evidence::store(root, mode, &parsed.records)?;
+    if let Ok(rd) = std::fs::read_dir(&results) {
+        for e in rd.flatten().filter(|e| e.path().is_file()) {
+            let name = e.file_name();
+            if name != evidence::RECORDS_FILE && name != STAMP_FILE {
+                let _ = std::fs::copy(e.path(), kept.join(&name));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&results);
+    if unstamped.is_none() {
+        std::fs::write(kept.join(STAMP_FILE), format!("{before}\n")).map_err(|e| e.to_string())?;
+    }
+    runner::note_gate_tamper(root, watched, mode, tampered)?;
     Ok(GateRun { code, fingerprint: unstamped.is_none().then_some(before), output, unstamped })
 }

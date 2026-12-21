@@ -181,14 +181,17 @@ pub fn adapters(plan: &Plan) -> Result<Vec<AdapterDef>, String> {
 }
 
 pub fn run_adapter(root: &Path, a: &Adapter, file: &Path) -> Result<Vec<Record>, String> {
-    let full = root.join(file);
+    run_at(root, a, &root.join(file), &file.display().to_string())
+}
+
+fn run_at(root: &Path, a: &Adapter, full: &Path, label: &str) -> Result<Vec<Record>, String> {
     match a {
         Adapter::Junit => {
-            let src = std::fs::read_to_string(&full).map_err(|e| e.to_string())?;
-            junit(&src, &file.display().to_string())
+            let src = std::fs::read_to_string(full).map_err(|e| e.to_string())?;
+            junit(&src, label)
         }
         Adapter::Json => {
-            let src = std::fs::read_to_string(&full).map_err(|e| e.to_string())?;
+            let src = std::fs::read_to_string(full).map_err(|e| e.to_string())?;
             json_lines(&src)
         }
         Adapter::Command(argv) => {
@@ -196,7 +199,7 @@ pub fn run_adapter(root: &Path, a: &Adapter, file: &Path) -> Result<Vec<Record>,
             let prog_path = if prog.contains('/') { root.join(prog).display().to_string() } else { prog.clone() };
             let out = Command::new(&prog_path)
                 .args(args)
-                .arg(&full)
+                .arg(full)
                 .current_dir(root)
                 .output()
                 .map_err(|e| format!("cannot run adapter '{prog}': {e}"))?;
@@ -228,7 +231,7 @@ static TEST_ID: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(?:^|[^A-Za-z0-9])([A-Z][A-Z0-9]*)[-_](\d+)").unwrap());
 
 /// IDs of declared item types named in a test name; `_` and `-` both match.
-fn ids_in_test_name(s: &str) -> Vec<String> {
+pub fn ids_in_test_name(s: &str) -> Vec<String> {
     let mut v: Vec<String> = TEST_ID
         .captures_iter(s)
         .filter(|c| schema::kind(&c[1]).is_some())
@@ -258,8 +261,10 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
         (name, if class.is_empty() { String::new() } else { format!("{class}.") })
     };
     let finish = |name: String, verdict: Verdict, out: &mut Vec<Record>| {
-        for id in ids_in_test_name(&name) {
-            let mut r = Record::verdict(&id, "T", verdict);
+        // a test name counts for at most one ID
+        let ids = ids_in_test_name(&name);
+        for id in ids.iter().filter(|_| ids.len() == 1) {
+            let mut r = Record::verdict(id, "T", verdict);
             r.source = Some(format!("{file}: {name}"));
             out.push(r);
         }
@@ -298,29 +303,19 @@ pub fn junit(src: &str, file: &str) -> Result<Vec<Record>, String> {
     Ok(out)
 }
 
-/// The stamp `se gate` wrote in the file's directory or an ancestor within the results dir.
-fn stamp_for(root: &Path, file: &Path) -> Option<String> {
-    let results = Path::new(RESULTS_DIR);
-    let mut dir = file.parent();
-    while let Some(d) = dir {
-        if !d.starts_with(results) {
-            return None;
-        }
-        if let Ok(s) = std::fs::read_to_string(root.join(d).join(STAMP_FILE)) {
-            return Some(s.trim().to_owned());
-        }
-        dir = d.parent();
-    }
-    None
-}
-
 #[derive(Debug, Default)]
 pub struct Collected {
     pub records: Vec<Record>,
     pub problems: Vec<String>,
 }
 
-pub fn collect(root: &Path, plan: &Plan) -> Collected {
+/// File only `se gate` writes: the parsed, stamped records of one gate call.
+pub const RECORDS_FILE: &str = "records.jsonl";
+const GATE_MODES: &[&str] = &["fast", "test", "full"];
+
+/// Parses the results directory `se` owns for one gate call. Only method T
+/// counts from adapters; the stamp comes from `se`, never from the record.
+pub fn ingest(root: &Path, plan: &Plan, dir: &Path, stamp: Option<&str>) -> Collected {
     let mut c = Collected::default();
     let defs = match adapters(plan) {
         Ok(d) => d,
@@ -329,16 +324,24 @@ pub fn collect(root: &Path, plan: &Plan) -> Collected {
             return c;
         }
     };
+    let prefix = format!("{RESULTS_DIR}/");
     for d in &defs {
-        for file in glob::expand(root, &d.input) {
-            if file.file_name().is_some_and(|n| n == STAMP_FILE) {
-                continue;
-            }
-            match run_adapter(root, &d.adapter, &file) {
+        let pattern = d.input.strip_prefix(&prefix).unwrap_or(&d.input);
+        for file in glob::expand(dir, pattern) {
+            match run_at(root, &d.adapter, &dir.join(&file), &file.display().to_string()) {
                 Ok(rs) => {
-                    let stamp = stamp_for(root, &file);
                     for mut r in rs {
-                        r.fingerprint = stamp.clone();
+                        if r.method != "T" {
+                            c.problems.push(format!(
+                                "{} ({}): gate record for {} has method {}; only T counts from the gate",
+                                file.display(),
+                                d.name,
+                                r.item,
+                                r.method
+                            ));
+                            continue;
+                        }
+                        r.fingerprint = stamp.map(str::to_owned);
                         r.signed = None;
                         r.source.get_or_insert_with(|| file.display().to_string());
                         c.records.push(r);
@@ -346,6 +349,34 @@ pub fn collect(root: &Path, plan: &Plan) -> Collected {
                 }
                 Err(e) => c.problems.push(format!("{} ({}): {e}", file.display(), d.name)),
             }
+        }
+    }
+    c
+}
+
+/// Stores the records of a gate call under `se/.results/<mode>/`.
+pub fn store(root: &Path, mode: &str, records: &[Record]) -> Result<(), String> {
+    let dir = root.join(RESULTS_DIR).join(mode);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut s = String::new();
+    for r in records {
+        s.push_str(&serde_json::to_string(r).map_err(|e| e.to_string())?);
+        s.push('\n');
+    }
+    std::fs::write(dir.join(RECORDS_FILE), s).map_err(|e| e.to_string())
+}
+
+pub fn collect(root: &Path, _plan: &Plan) -> Collected {
+    let mut c = Collected::default();
+    for mode in GATE_MODES {
+        let path = root.join(RESULTS_DIR).join(mode).join(RECORDS_FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(src) => match json_lines(&src) {
+                Ok(rs) => c.records.extend(rs.into_iter().filter(|r| r.method == "T" && r.signed.is_none())),
+                Err(e) => c.problems.push(format!("{}: {e}", path.display())),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => c.problems.push(format!("{}: {e}", path.display())),
         }
     }
     match std::fs::read_to_string(root.join(SIGNED_FILE)) {
@@ -448,13 +479,7 @@ mod tests {
         let got: Vec<(&str, Option<Verdict>)> = rs.iter().map(|r| (r.item.as_str(), r.result)).collect();
         assert_eq!(
             got,
-            vec![
-                ("SYR-001", Some(Verdict::Pass)),
-                ("SYR-002", Some(Verdict::Fail)),
-                ("SYR-003", Some(Verdict::Skip)),
-                ("STR-001", Some(Verdict::Pass)),
-                ("SYR-004", Some(Verdict::Pass)),
-            ]
+            vec![("SYR-001", Some(Verdict::Pass)), ("SYR-002", Some(Verdict::Fail)), ("SYR-003", Some(Verdict::Skip)),]
         );
     }
 

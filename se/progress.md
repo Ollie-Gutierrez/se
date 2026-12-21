@@ -36,3 +36,7 @@
 - TSK-035 done: Tests remove their temporary projects
 - TSK-036 done: Temp-directory guard covers unit tests
 - TSK-037 done: Approved locked-test edits in-session; no file changes at gate time
+- TSK-043 done: Gate failures from se check reach the session
+- TSK-038 done: se owns gate evidence, test evidence only
+- TSK-039 done: A test counts for one requirement
+- TSK-040 done: Gate runs sandboxed and watched

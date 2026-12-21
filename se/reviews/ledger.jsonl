@@ -36,3 +36,9 @@
 {"key":"TSK-036:329534169c65c410613598e62ca94e858fa1bef5:55c3010a6ca3ea3","task":"TSK-036","verdict":"pass-with-actions"}
 {"key":"TSK-037:599cd0ded6350769054779d89067099ad374ead8:e1b9d58dba2fa2df","task":"TSK-037","verdict":"pass-with-actions"}
 {"key":"EXT:f8be4fc1ec10aa2f11cbec76a4daaa882f727c23","task":"EXT","verdict":"pass"}
+{"key":"TSK-038:3e83f6a5a88d7adf418c7f7cf123a264ce9e9556:6bb71388f0687090","task":"TSK-038","verdict":"pass-with-actions"}
+{"key":"TSK-039:ba959b46f468349bf0867526d3211873c1894314:6bb71388f0687090","task":"TSK-039","verdict":"pass-with-actions"}
+{"key":"TSK-040:fb1f9b6a26af7bc83921a498b07f173dd4eb01ff:722cd62c651943be","task":"TSK-040","verdict":"fail"}
+{"key":"TSK-040:896912d083d6c5298e7759894aaaf1b1822f2f33:722cd62c651943be","task":"TSK-040","verdict":"pass-with-actions"}
+{"key":"TSK-041:a39f76e11b04520ab2009b9a6d5a5cb13e792d36:b4839a29f39b96c8","task":"TSK-041","verdict":"fail"}
+{"key":"TSK-041:bd166401f3412eb6062875bc0fc0741348c083df:b4839a29f39b96c8","task":"TSK-041","verdict":"fail"}

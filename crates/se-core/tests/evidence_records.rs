@@ -74,6 +74,11 @@ fn test_IF_003_adapters_validate_records_and_reject_a_broken_one() {
             assert!(r.validate().is_ok(), "a record from {} does not validate: {r:?}", d.name);
         }
     }
+    // se parses a results directory it owns and stores the records
+    let dir = root.join("se/.results/full");
+    let c = evidence::ingest(&root, &plan, &dir, Some("fp"));
+    assert!(c.problems.is_empty(), "{:?}", c.problems);
+    evidence::store(&root, "full", &c.records).unwrap();
     let c = evidence::collect(&root, &plan);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
     let pass = c.records.iter().find(|r| r.item == "STR-001" && r.kind == Kind::Verdict);
@@ -90,7 +95,7 @@ fn test_IF_003_adapters_validate_records_and_reject_a_broken_one() {
         "se/.results/full/broken.jsonl",
         "{\"item\":\"STR-004\",\"method\":\"X\",\"kind\":\"verdict\",\"result\":\"pass\"}\n",
     );
-    let c = evidence::collect(&root, &plan);
+    let c = evidence::ingest(&root, &plan, &dir, Some("fp"));
     assert!(c.records.iter().all(|r| r.item != "STR-004"), "the broken record is dropped: {:?}", c.records);
     assert!(
         c.problems.iter().any(|p| p.contains("method 'X' must be one of")),
