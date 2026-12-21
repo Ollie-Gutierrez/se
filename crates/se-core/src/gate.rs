@@ -3,6 +3,7 @@
 
 use crate::evidence::{RESULTS_DIR, STAMP_FILE};
 use crate::git;
+use crate::runner;
 use std::path::Path;
 use std::process::Command;
 
@@ -31,6 +32,10 @@ pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
     }
     std::fs::create_dir_all(&results).map_err(|e| e.to_string())?;
     let before = git::fingerprint(root)?;
+    // While a session runs the gate, watch the whole tree, `se/` included
+    // (CHG-030): nothing may change then, and the session that changed
+    // anything is failed by `report` as tampering.
+    let watched = runner::gate_watch(root);
     let out = Command::new(&script)
         .arg(mode)
         .current_dir(root)
@@ -46,5 +51,6 @@ pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
         std::fs::write(results.join(STAMP_FILE), format!("{before}\n")).map_err(|e| e.to_string())?;
         None
     };
+    runner::note_gate_tamper(root, watched, mode)?;
     Ok(GateRun { code, fingerprint: unstamped.is_none().then_some(before), output, unstamped })
 }

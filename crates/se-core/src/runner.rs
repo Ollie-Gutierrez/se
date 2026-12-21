@@ -159,6 +159,10 @@ pub struct Run {
     pub snapshot: String,
     pub write_allow: Vec<String>,
     pub action: Value,
+    /// Gate modes whose run changed the tree while this session ran (CHG-030):
+    /// tampering, which `report` fails, naming the mode.
+    #[serde(default)]
+    pub tampered: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -540,7 +544,7 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
         "goal": goal,
         "worktree": Value::Null,
     });
-    st.run = Some(Run { id: run_id, role, snapshot, write_allow, action: action.clone() });
+    st.run = Some(Run { id: run_id, role, snapshot, write_allow, action: action.clone(), tampered: vec![] });
     save_state(root, &st)?;
     Ok(action)
 }
@@ -608,10 +612,25 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let t = p.get(&Id::parse(task).ok_or("bad task id")?).ok_or_else(|| format!("{task} no longer exists"))?.clone();
     let items: Vec<Item> = task_items(&p, &t).into_iter().cloned().collect();
-    let failures = match run.role {
-        Role::TestEngineer => verify_writer(root, &p, &cfg, &items, &mut st, &kept, &mut msgs)?,
-        Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
-        Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
+    // 3. A gate run that changed the tree under this session is tampering
+    // (CHG-030): the session's work is not accepted, and the task keeps its
+    // phase, so a later session starts again from the same point.
+    let failures = if run.tampered.is_empty() {
+        match run.role {
+            Role::TestEngineer => verify_writer(root, &p, &cfg, &items, &mut st, &kept, &mut msgs)?,
+            Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
+            Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
+        }
+    } else {
+        let f: Vec<String> = run
+            .tampered
+            .iter()
+            .map(|mode| {
+                format!("tamper: the tree changed while gate {mode} ran in this session; its results are not accepted")
+            })
+            .collect();
+        st.feedback = f.clone();
+        f
     };
     st.log.extend(failures.iter().cloned());
     if st.phase == Phase::Done {
@@ -968,13 +987,50 @@ pub fn allowed_write(root: &Path, run_id: &str, path: &str) -> Result<(), String
             rel.display()
         ));
     }
-    if st.locked.contains_key(&rel.display().to_string()) {
+    // A locked test may change only under a CHG the owner approved and
+    // committed before this session began; `report` keeps the same rule, so a
+    // record the session wrote itself never counts (STR-002).
+    let authorised = st.locked.contains_key(&rel.display().to_string())
+        && crate::change::approves_path_at(root, &run.snapshot, &rel.display().to_string());
+    if st.locked.contains_key(&rel.display().to_string()) && !authorised {
         return Err(format!("{} is a locked test; tests cannot change after they are accepted", rel.display()));
     }
-    if !matches_any(&rel, &run.write_allow) {
+    if !authorised && !matches_any(&rel, &run.write_allow) {
         let allow =
             if run.write_allow.is_empty() { "nothing (read-only role)".to_owned() } else { run.write_allow.join(", ") };
         return Err(format!("{} is outside this session's write allowlist: {allow}", rel.display()));
+    }
+    Ok(())
+}
+
+/// The session `SE_ACTION` names, if the state still shows it running, with the
+/// whole tree as it stands (CHG-030). `se gate` watches the tree while a
+/// session runs it: nothing may change then, `se/` included.
+pub(crate) fn gate_watch(root: &Path) -> Option<(String, String)> {
+    let file = std::env::var("SE_ACTION").ok()?;
+    let action: Value = serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?;
+    let run_id = action["run_id"].as_str()?.to_owned();
+    let task = run_id.split('/').next().unwrap_or_default();
+    let st = load_state(root, task)?;
+    st.run.as_ref().filter(|r| r.id == run_id)?;
+    let tree = git::snapshot(root, SNAP_EXCLUDES).ok()?;
+    Some((run_id, tree))
+}
+
+/// Records that the tree changed while gate `mode` ran under the session
+/// `gate_watch` returned (CHG-030): `report` then fails that session as
+/// tampering, so its work is not accepted.
+pub(crate) fn note_gate_tamper(root: &Path, watched: Option<(String, String)>, mode: &str) -> Result<(), String> {
+    let Some((run_id, tree)) = watched else { return Ok(()) };
+    if git::snapshot(root, SNAP_EXCLUDES)? == tree {
+        return Ok(());
+    }
+    let task = run_id.split('/').next().unwrap_or_default();
+    if let Some(mut st) = load_state(root, task)
+        && let Some(r) = st.run.as_mut().filter(|r| r.id == run_id && !r.tampered.contains(&mode.to_owned()))
+    {
+        r.tampered.push(mode.to_owned());
+        save_state(root, &st)?;
     }
     Ok(())
 }
