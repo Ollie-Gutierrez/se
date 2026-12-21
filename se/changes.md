@@ -139,3 +139,9 @@ from: DR-006, IF-007, STR-040, STR-025, STR-026, STR-019
 approved: yes: the owner approved the CDR 1 follow-up batch
 
 Check: crates/se-cli/tests/leaf_criteria.rs, crates/se-core/tests/knowledge.rs, crates/se-cli/tests/external_changes.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/decisions.rs, crates/se-cli/tests/change_control.rs. Authorises added cases and tightened assertions in those files for the CDR 1 non-critical actions and the open TSK-015, TSK-024 and TSK-025 review actions (TSK-026 to TSK-028). Existing assertions may be tightened, not weakened or removed.
+
+## CHG-021 External-change detection test cases
+from: STR-040
+approved: yes: the owner approved fixing the TSK-028 review findings
+
+Check: crates/se-cli/tests/external_changes.rs. Authorises added cases for TSK-029: a fresh clone and a fast-forward pull still find external commits, and a commit that only mentions a task id is still external. Existing assertions may be tightened, not weakened or removed.
