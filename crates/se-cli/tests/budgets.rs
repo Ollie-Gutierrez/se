@@ -249,13 +249,31 @@ fn test_STR_025_decimal_budgets_summing_exactly_are_clean() {
     assert_eq!(code, 0, "0.1 + 0.2 meets 0.3 exactly: {out}");
 }
 
-/// STR-025: a non-numeric child budget is warned about, not silently skipped.
+/// STR-025: a non-numeric child budget is warned about, not silently
+/// skipped, and the warning does not fail the check.
 #[test]
 fn test_STR_025_non_numeric_child_budget_warns() {
     let root = project("nonnumeric");
     let base = text(&root, "se/requirements.md");
     write(&root, "se/requirements.md", &format!("{base}\n{}", decimal_records("0.1", "heavy")));
-    let (_, out) = se(&root, &["check"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a non-numeric budget is a warning, not an error: {out}");
     assert!(out.contains("SSR-011"), "the warning must name the child: {out}");
     assert!(out.to_lowercase().contains("warn"), "a non-numeric budget is a warning: {out}");
+}
+
+/// STR-025: the warning fires even when the parent's own budget is not a
+/// number, so no child budget leaves the roll-up silently.
+#[test]
+fn test_STR_025_non_numeric_child_under_non_numeric_parent_warns() {
+    let root = project("nonnumeric-parent");
+    let base = text(&root, "se/requirements.md");
+    let records = decimal_records("0.1", "heavy").replace("budget: 0.3", "budget: unmeasured");
+    write(&root, "se/requirements.md", &format!("{base}\n{records}"));
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a non-numeric budget is a warning, not an error: {out}");
+    assert!(out.contains("SSR-011"), "the warning must name the child: {out}");
+    assert!(out.contains("SYR-010"), "the warning must name the parent it is left out of: {out}");
+    assert!(out.to_lowercase().contains("warn"), "a non-numeric budget is a warning: {out}");
+    let _ = std::fs::remove_dir_all(&root);
 }

@@ -544,12 +544,13 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
     // requirements.md or design.md is allocated across the children that
     // derive from it through `from:`; the children together may not exceed
     // the parent, so an overrun surfaces here, not at integration. Children
-    // that sum within the parent, or exactly to it, owe nothing.
+    // that sum within the parent, or exactly to it, owe nothing. A child
+    // budget that is not a number is warned about whatever the parent's own
+    // budget holds, so it never leaves the roll-up silently.
     for i in p.items() {
         if i.is_retired() || !(i.file.ends_with("se/requirements.md") || i.file.ends_with("se/design.md")) {
             continue;
         }
-        let Some(total) = i.get("budget").and_then(number) else { continue };
         for c in children.get(&i.id).into_iter().flatten().filter(|c| !c.is_retired()) {
             if let Some(b) = c.get("budget").filter(|b| number(b).is_none()) {
                 add(
@@ -567,6 +568,7 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                 );
             }
         }
+        let Some(total) = i.get("budget").and_then(number) else { continue };
         let parts: Vec<(&Id, f64)> = children
             .get(&i.id)
             .into_iter()

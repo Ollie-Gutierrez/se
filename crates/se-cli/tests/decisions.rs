@@ -44,7 +44,9 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
 fn check_with(name: &str, record: &str) -> (i32, String) {
     let root = project(name);
     std::fs::write(root.join("se/decisions.md"), format!("# Decisions\n\n{record}")).unwrap();
-    se(&root, &["check"])
+    let out = se(&root, &["check"]);
+    let _ = std::fs::remove_dir_all(&root);
+    out
 }
 
 const FULL: &str = "## DEC-101 Storage format
@@ -327,7 +329,12 @@ fn test_STR_026_this_repository_checks_clean_and_classes_recorded() {
         assert!(rec.contains("class: policy") || rec.contains("class: scope"), "{id} lacks a class");
         assert!(rec.contains("derivation:"), "{id} lacks a derivation");
     }
-    let dec4 = &text[text.find("## DEC-004 ").unwrap()..];
+    // The DEC-004 record stops at the next heading, so a later DEC cannot
+    // satisfy its own checks.
+    let start = text.find("## DEC-004 ").unwrap();
+    let rest = &text[start..];
+    let end = rest[3..].find("\n## ").map_or(rest.len(), |i| i + 3);
+    let dec4 = &rest[..end];
     for key in ["candidates:", "criteria:", "approved:", "chosen:"] {
         assert!(dec4.contains(key), "DEC-004 lacks {key}");
     }
