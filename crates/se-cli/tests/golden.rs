@@ -55,7 +55,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 #[test]
-fn test_SYR_017_golden_outputs_covering_SYR_008_009_012_013_014() {
+fn test_SYR_017_golden_outputs() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let mut failures = Vec::new();
     for (project, case, args) in CASES {
@@ -89,6 +89,37 @@ fn test_SYR_017_golden_outputs_covering_SYR_008_009_012_013_014() {
 // The golden case names above credit only the IDs written with a prefix, so
 // each requirement the outputs cover also gets its own test, named
 // `test_SYR_0nn_...`, that asserts its criteria directly.
+
+/// SYR-006: a statement breaking a writing rule is reported with rule and fix.
+#[test]
+fn test_SYR_006_writing_rule_reported() {
+    let (code, out) = se(&fixtures().join("broken"), &["lint"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("error[R18] no \"shall\" in STR-001 statement: state exactly one obligation"), "{out}");
+}
+
+/// SYR-007: a plan-listed solution term is reported.
+#[test]
+fn test_SYR_007_solution_term_reported() {
+    let (code, out) = se(&fixtures().join("broken"), &["lint"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("error[R31] solution term 'database' in NEED-001"), "{out}");
+}
+
+/// SYR-008: an item with `from:` and no derivation is reported.
+#[test]
+fn test_SYR_008_require_derivation() {
+    let root = scratch("derivation");
+    let f = root.join("se/requirements.md");
+    let mut s = std::fs::read_to_string(&f).unwrap();
+    s.push_str(
+        "\n## SYR-099 No reason\nfrom: STR-001\nclass: functional\nverify: T\ncriteria: c\n\nThe system shall do x.\n",
+    );
+    std::fs::write(&f, s).unwrap();
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("SYR-099 has `from:` but no `derivation:`"), "{out}");
+}
 
 /// SYR-009: the tests naming a requirement are listed from the requirement.
 #[test]

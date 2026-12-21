@@ -194,6 +194,9 @@ pub struct TaskState {
     /// open-ended run, committed when the run stops.
     #[serde(default)]
     pub pending: Option<Vec<String>>,
+    /// Code fingerprint the clean-copy verifying gate passed on.
+    #[serde(default)]
+    pub verified: Option<String>,
 }
 
 impl TaskState {
@@ -215,6 +218,7 @@ impl TaskState {
             reason: None,
             dedicated: false,
             pending: None,
+            verified: None,
         }
     }
 }
@@ -245,6 +249,43 @@ fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
 fn matches_any(path: &Path, globs: &[String]) -> bool {
     let s = path.to_string_lossy();
     globs.iter().any(|g| glob::to_regex(g).is_match(&s))
+}
+
+fn seg_overlap(a: &str, b: &str) -> bool {
+    if a == b || a == "*" || b == "*" {
+        return true;
+    }
+    if !a.contains(['*', '?']) && !b.contains(['*', '?']) {
+        return false;
+    }
+    glob::to_regex(a).is_match(b) || glob::to_regex(b).is_match(a) || a.contains(['*', '?']) && b.contains(['*', '?'])
+}
+
+fn segs_overlap(a: &[&str], b: &[&str]) -> bool {
+    match (a.first(), b.first()) {
+        (None, None) => true,
+        (Some(&"**"), _) => segs_overlap(&a[1..], b) || (!b.is_empty() && segs_overlap(a, &b[1..])),
+        (_, Some(&"**")) => segs_overlap(a, &b[1..]) || (!a.is_empty() && segs_overlap(&a[1..], b)),
+        (Some(x), Some(y)) => seg_overlap(x, y) && segs_overlap(&a[1..], &b[1..]),
+        _ => false,
+    }
+}
+
+/// Whether two path globs can match a common path (conservative).
+fn globs_overlap(a: &str, b: &str) -> bool {
+    let (sa, sb): (Vec<&str>, Vec<&str>) = (a.split('/').collect(), b.split('/').collect());
+    segs_overlap(&sa, &sb)
+}
+
+static TEST_FN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r#"(?:\bfn|\bdef|\bfunction)\s+([A-Za-z0-9_]+)|\b(?:it|test)\(\s*["'`]([^"'`]+)["'`]"#).unwrap()
+});
+
+/// Names a test file gives its tests: its file stem and each declared test.
+fn test_names(f: &Path, text: &str) -> Vec<String> {
+    let mut v: Vec<String> = f.file_stem().map(|s| s.to_string_lossy().into_owned()).into_iter().collect();
+    v.extend(TEST_FN.captures_iter(text).filter_map(|c| c.get(1).or(c.get(2)).map(|m| m.as_str().to_owned())));
+    v
 }
 
 fn allowed(path: &Path, allow: &[String], deny: &[String]) -> bool {
@@ -501,6 +542,14 @@ pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String
     let cfg = Config::from_plan(&semp);
     let deny = cfg.deny();
     let task_owns = owns(t);
+    {
+        let clash: Vec<String> =
+            task_owns.iter().filter(|o| cfg.test_paths.iter().any(|tp| globs_overlap(o, tp))).cloned().collect();
+        if !clash.is_empty() {
+            return Ok(json!({"schema": 1, "action": "blocked", "task": st.task,
+                "reason": format!("owned paths overlap the plan's test paths: {}", clash.join(", "))}));
+        }
+    }
     let write_allow: Vec<String> = match role {
         Role::TestEngineer => cfg.test_paths.iter().chain(task_owns.iter()).cloned().collect(),
         Role::Implementer => task_owns.clone(),
@@ -672,15 +721,13 @@ fn verify_writer(
     let mut fail = Vec::new();
     let tests: Vec<PathBuf> =
         git::ls_files(root).unwrap_or_default().into_iter().filter(|f| matches_any(f, &cfg.test_paths)).collect();
-    // A test names an item in its file name or its contents.
-    let texts: Vec<String> = tests
-        .iter()
-        .map(|f| format!("{}\n{}", f.display(), std::fs::read_to_string(root.join(f)).unwrap_or_default()))
-        .collect();
+    // A test names an item in its file name or a test name; a name with
+    // several IDs counts for none.
+    let names: Vec<String> =
+        tests.iter().flat_map(|f| test_names(f, &std::fs::read_to_string(root.join(f)).unwrap_or_default())).collect();
     let t_items: Vec<&Item> = items.iter().filter(|i| needs_tests(i)).collect();
     for i in &t_items {
-        let re = i.id.code_pattern();
-        if !texts.iter().any(|t| re.is_match(t)) {
+        if !names.iter().any(|n| evidence::ids_in_test_name(n) == [i.id.raw.clone()]) {
             fail.push(format!(
                 "no test names {}; name at least one test with the ID, e.g. test_{}_{}",
                 i.id, i.id.prefix, i.id.num
@@ -746,9 +793,12 @@ fn verify_implementer(
     msgs: &mut Vec<String>,
 ) -> Result<Vec<String>, String> {
     let mut fail = Vec::new();
-    let full = gate::run(root, "full")?;
+    let full = gate::run_clean(root, "full")?;
+    st.verified = None;
     if let Some(f) = gate_failure(&full, "full") {
         fail.push(f);
+    } else {
+        st.verified = full.fingerprint.clone();
     }
     let rows = rows_for(root, p, full.fingerprint.as_deref());
     for i in items.iter().filter(|i| i.get("verify").is_some()) {
@@ -786,14 +836,14 @@ fn verify_implementer(
             .collect();
         let scope = cfg.as_ref().ok().and_then(|c| c.mutation_scope.as_deref());
         if !product.is_empty() && items.iter().any(|i| needs_mutation(scope, i, &product)) {
-            let out = std::process::Command::new(root.join(gate::GATE_SCRIPT))
-                .arg("mutate")
-                .args(&product)
-                .current_dir(root)
-                .output()
-                .map_err(|e| e.to_string())?;
+            let mut args: Vec<&std::ffi::OsStr> = vec!["mutate".as_ref()];
+            args.extend(product.iter().map(|s| std::ffi::OsStr::new(s.as_str())));
+            let watch = gate::Watch::take(root);
+            let out = gate::sandboxed(root, &args, None)?.output().map_err(|e| e.to_string())?;
+            let tampered = watch.check_and_restore();
             let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             match out.status.code() {
+                _ if tampered => fail.push("tampering: the mutation run changed files outside its build output".into()),
                 Some(0) => msgs.push("mutation testing passed".into()),
                 Some(3) => {
                     st.phase = Phase::Blocked;
@@ -898,6 +948,11 @@ fn verify_review(
 }
 
 fn finish(root: &Path, t: &Item, st: &mut TaskState, msgs: &mut Vec<String>) -> Result<(), String> {
+    if let Some(v) = &st.verified
+        && git::fingerprint(root)? != *v
+    {
+        return Err("the working tree diverged from the tree that passed the verifying gate; not committed".into());
+    }
     let p = Project::load(root).map_err(|e| e.to_string())?;
     set_status(&p, &t.id, "done")?;
     let prog = root.join(PROGRESS_FILE);
@@ -914,7 +969,8 @@ fn finish(root: &Path, t: &Item, st: &mut TaskState, msgs: &mut Vec<String>) -> 
         }
     }
     if st.dedicated {
-        if let Some(c) = git::commit(root, &paths, &format!("feat({}): {}", t.id, t.title))? {
+        let msg = format!("feat({}): {}", t.id, t.title);
+        if let Some(c) = git::commit_from(root, &paths, &msg, st.verified.as_deref())? {
             msgs.push(format!("committed {}", &c[..c.len().min(10)]));
         }
     } else {
@@ -937,7 +993,9 @@ fn flush_pending(root: &Path, p: &Project) -> Result<(), String> {
         let Some(mut st) = load_state(root, &t.id.raw) else { continue };
         let Some(paths) = st.pending.take() else { continue };
         let ps: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        if let Some(c) = git::commit(root, &ps, &format!("feat({}): {}", t.id, t.title))? {
+        // Commit the code tree that passed the verifying gate, not whatever
+        // the working tree holds now.
+        if let Some(c) = git::commit_from(root, &ps, &format!("feat({}): {}", t.id, t.title), st.verified.as_deref())? {
             st.log.push(format!("committed {}", &c[..c.len().min(10)]));
         }
         save_state(root, &st)?;
@@ -1020,9 +1078,14 @@ pub(crate) fn gate_watch(root: &Path) -> Option<(String, String)> {
 /// Records that the tree changed while gate `mode` ran under the session
 /// `gate_watch` returned (CHG-030): `report` then fails that session as
 /// tampering, so its work is not accepted.
-pub(crate) fn note_gate_tamper(root: &Path, watched: Option<(String, String)>, mode: &str) -> Result<(), String> {
+pub(crate) fn note_gate_tamper(
+    root: &Path,
+    watched: Option<(String, String)>,
+    mode: &str,
+    tampered: bool,
+) -> Result<(), String> {
     let Some((run_id, tree)) = watched else { return Ok(()) };
-    if git::snapshot(root, SNAP_EXCLUDES)? == tree {
+    if !tampered && git::snapshot(root, SNAP_EXCLUDES)? == tree {
         return Ok(());
     }
     let task = run_id.split('/').next().unwrap_or_default();

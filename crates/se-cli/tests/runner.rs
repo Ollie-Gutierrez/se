@@ -814,7 +814,7 @@ esac
 }
 
 #[test]
-fn test_STR_007_scope_all_reviews_a_task_whose_implementer_edited_tests() {
+fn test_STR_007_a_task_owning_test_paths_is_refused() {
     let root = project("review-tests");
     let semp = read(&root, "se/project-plan.md");
     write(&root, "se/project-plan.md", &format!("{semp}\n## Review scope\n\nall\n"));
@@ -843,8 +843,8 @@ esac
         &root,
         &["run", "--task", "TSK-001", "--harness-file", "fake.toml", "--tier", "medium=m/a", "--tier", "strong=m/b"],
     );
-    assert_eq!(code, 0, "{out}");
-    assert!(out.contains("assessor session"), "{out}");
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("overlap"), "{out}");
 }
 
 #[test]
