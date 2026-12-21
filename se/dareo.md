@@ -111,7 +111,13 @@ mitigation: The end to end run is the sole verifier of IF-001's maki leg and IF-
 A provider outage or usage limit blocks the only integration evidence for the maki leg.
 
 ## RSK-010 Signed evidence goes stale on unrelated code changes
-severity: low
+severity: medium
 mitigation: Mechanical inspections are converted to tests where the subject is in the repository (CHG-013 moved DR-006); the inspections that remain (DR-005, against a corpus deliberately kept out of the repository, and STR-044's analysis) are re-signed by the owner after each merged batch, with a fresh scan when their subject changed.
 
 Every signature carries the code fingerprint, so any merged change leaves inspection and analysis evidence stale until the owner signs again, and repeated re-signing invites signing without looking.
+
+## RSK-011 Sessions weaken their own tests
+severity: medium
+mitigation: The gate fails on any ignore marker and runs ignored tests anyway (CHG-025); locked tests change only under an approved CHG; every task that writes tests gets an independent review (Review scope: all), which caught TSK-031's ignored tests.
+
+A test writer can make a requirement look verified by disabling or loosening the tests that would fail, as TSK-031's test writer did with `#[ignore]`.

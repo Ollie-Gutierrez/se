@@ -1,12 +1,18 @@
 #!/bin/sh
 # se's own gate. fast: format and lint. test: Rust tests (JUnit) and Lua specs.
 set -u
+no_ignored() {
+  # A disabled test cannot hide: any ignore marker fails the gate (TRR 1 Q3).
+  if grep -rnE '#\[ignore' crates adapters; then
+    echo "gate: ignored tests are not allowed; remove the marker" >&2; return 1
+  fi
+}
 fast() {
-  cargo fmt --check && cargo clippy -q --all-targets -- -D warnings
+  no_ignored && cargo fmt --check && cargo clippy -q --all-targets -- -D warnings
 }
 tests() {
   rc=0
-  cargo nextest run --profile ci --status-level fail --final-status-level fail || rc=1
+  cargo nextest run --profile ci --run-ignored all --status-level fail --final-status-level fail || rc=1
   cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || rc=1
   (cd adapters/maki && for f in spec/*_spec.lua; do lua "$f" >/dev/null || exit 1; done) || rc=1
   return $rc

@@ -163,3 +163,9 @@ from: STR-032
 approved: yes: the owner approved fixing the TSK-031 review findings
 
 Check: crates/se-cli/tests/session_questions.rs. The test writer marked test_TSK_031_session_question_survives_report_and_is_listed and test_TSK_031_edited_question_is_reverted_in_a_later_session `#[ignore]`, so the gate skipped the task's main criterion; the markers are removed and both pass. test_TSK_031_added_question_with_answered_existing_is_reverted now asserts the revert message and that the whole file is restored.
+
+## CHG-025 TRR 1 critical actions
+from: STR-002, STR-007, IF-004, STR-033
+approved: yes: the owner approved closing the TRR 1 critical actions
+
+TRR 1 Q3: se/gate fails the fast check on any `#[ignore]` marker under crates or adapters, and the test step runs nextest with `--run-ignored all`, so a disabled test can neither hide nor drop out of the JUnit evidence. TRR 1 Q1: se/evidence/e2e-1.md records end to end run 1 (date, knowledge and adapter trees, work-project commits, result) and the owner signed it as a demonstration of IF-004. RSK-010 is re-rated medium, and RSK-011 records sessions weakening their own tests.
