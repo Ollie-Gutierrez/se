@@ -244,7 +244,7 @@ TRR 1 Q6; CHG-026 authorises the locked-file edits. (1) question.rs: `se questio
 ## TSK-033 Signed evidence judged against what it inspected
 see: SYR-022, SYR-021
 after: TSK-032
-status: todo
+status: done
 owns: crates/se-core/src/evidence.rs, crates/se-core/src/vcrm.rs, crates/se-core/src/git.rs, crates/se-core/src/check.rs, crates/se-core/src/schema.rs, crates/se-cli/src/main.rs, crates/se-cli/tests/signed_scope.rs
 
 CHG-027. Today every signed record is stamped with and judged against `git::fingerprint`, all code outside se/. Add an optional `inspects:` attribute (comma-separated glob patterns relative to the project root, which may include se/ files) on any item. `se sign` stamps a record for such an item with a fingerprint of only the matching files' content (for example a hash over sorted path and blob pairs, computed in git.rs, the only module that runs git), and the VCRM judges that record fresh exactly when the same scoped fingerprint still matches. Items without `inspects:` keep today's behaviour, and gate results are never scoped. `se check` reports an error for an `inspects:` pattern that matches no file. Tests run the se binary on git fixture projects: a signed item with `inspects:` stays satisfied after a change to an unrelated code file; it goes stale after a change to an inspected file, including one under se/; an item without `inspects:` still goes stale on any code change; a gate result is unaffected by `inspects:` on its item; a pattern matching nothing fails `se check`. The test writer writes only test files and must not mark any test ignored.

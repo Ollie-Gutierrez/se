@@ -2,6 +2,7 @@
 //! `verify:` against fresh evidence. `se` judges; tests only supply data.
 
 use crate::evidence::{Kind, Record, Verdict};
+use crate::git;
 use crate::item::{Id, Item};
 use crate::predicate::Predicate;
 use crate::project::Project;
@@ -60,7 +61,38 @@ fn fresh(r: &Record, fp: Option<&str>) -> bool {
     r.fingerprint.is_some() && r.fingerprint.as_deref() == fp
 }
 
+/// Fingerprints of the files items name with `inspects:`; None where git
+/// cannot read them. A signed record for such an item is judged against its
+/// scope, and every other record, gate results included, against all code.
+fn scopes(p: &Project) -> HashMap<String, Option<String>> {
+    p.items()
+        .filter(|i| i.get("inspects").is_some_and(|v| !v.trim().is_empty()))
+        .map(|i| (i.id.raw.clone(), git::scoped_fingerprint(&p.root, &i.list("inspects")).ok()))
+        .collect()
+}
+
+/// The code evidence is judged against: all of it, or the `inspects:` scope
+/// of the item a record was signed for.
+struct Trees<'a> {
+    all: Option<&'a str>,
+    scopes: &'a HashMap<String, Option<String>>,
+}
+
+impl<'a> Trees<'a> {
+    /// The fingerprint `r` counts against: the `inspects:` scope of `id` when
+    /// the record is signed and the item names one, all code otherwise, so
+    /// gate results are never scoped.
+    fn of(&self, r: &Record, id: &str) -> Option<&'a str> {
+        match (r.signed.is_some(), self.scopes.get(id).and_then(|s| s.as_deref())) {
+            (true, Some(s)) => Some(s),
+            _ => self.all,
+        }
+    }
+}
+
 pub fn build(p: &Project, records: &[Record], fingerprint: Option<&str>, environments: &[String]) -> Vcrm {
+    let scoped = scopes(p);
+    let trees = Trees { all: fingerprint, scopes: &scoped };
     let mut by_item: HashMap<Id, Vec<&Record>> = HashMap::new();
     let mut orphans = Vec::new();
     for r in records {
@@ -97,7 +129,7 @@ pub fn build(p: &Project, records: &[Record], fingerprint: Option<&str>, environ
     items.sort_by(|a, b| a.id.cmp(&b.id));
     items.sort_by(|a, b| a.id.cmp(&b.id));
     let mut memo = HashMap::new();
-    let rows = items.into_iter().map(|i| row(i, &by_item, fingerprint, environments, &kids, p, &mut memo)).collect();
+    let rows = items.into_iter().map(|i| row(i, &by_item, &trees, environments, &kids, p, &mut memo)).collect();
     Vcrm { fingerprint: fingerprint.map(str::to_owned), rows, orphans }
 }
 
@@ -124,7 +156,7 @@ fn children_map(p: &Project) -> HashMap<Id, Vec<Id>> {
 fn row(
     i: &Item,
     by_item: &HashMap<Id, Vec<&Record>>,
-    fp: Option<&str>,
+    trees: &Trees,
     envs: &[String],
     kids: &HashMap<Id, Vec<Id>>,
     p: &Project,
@@ -135,7 +167,7 @@ fn row(
     }
     let out = if i.get("verify").is_some() {
         let recs = by_item.get(&i.id).map(Vec::as_slice).unwrap_or_default();
-        row_leaf(i, recs, fp, envs)
+        row_leaf(i, recs, trees, envs)
     } else {
         // Verified through children (DEC-002): verification lives on the leaf
         // requirements and closes upward through the trace chain.
@@ -150,7 +182,7 @@ fn row(
             .collect();
         children.sort_by(|a, b| a.id.cmp(&b.id));
         for c in &children {
-            let cr = row(c, by_item, fp, envs, kids, p, memo);
+            let cr = row(c, by_item, trees, envs, kids, p, memo);
             status = worst(status, cr.status);
             detail.push(format!("{} {}", c.id, cr.status.label()));
         }
@@ -201,7 +233,7 @@ fn has_verifying_descendant(i: &Item, kids: &HashMap<Id, Vec<Id>>, p: &Project) 
     false
 }
 
-fn row_leaf(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Row {
+fn row_leaf(i: &Item, recs: &[&Record], trees: &Trees, envs: &[String]) -> Row {
     let check_src = i.get("check").map(str::to_owned);
     let pred = check_src.as_deref().map(Predicate::parse);
     let methods = i
@@ -209,7 +241,7 @@ fn row_leaf(i: &Item, recs: &[&Record], fp: Option<&str>, envs: &[String]) -> Ro
         .into_iter()
         .map(|m| {
             let mine: Vec<&Record> = recs.iter().copied().filter(|r| r.method == m).collect();
-            let fresh_recs: Vec<&Record> = mine.iter().copied().filter(|r| fresh(r, fp)).collect();
+            let fresh_recs: Vec<&Record> = mine.iter().copied().filter(|r| fresh(r, trees.of(r, &i.id.raw))).collect();
             let mut detail = Vec::new();
             let verdicts: Vec<&Record> = fresh_recs.iter().copied().filter(|r| r.kind == Kind::Verdict).collect();
             let failed = verdicts.iter().filter(|r| r.result == Some(Verdict::Fail)).count();

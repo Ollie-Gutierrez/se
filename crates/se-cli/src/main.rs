@@ -644,7 +644,15 @@ fn cmd_sign(
     r.validate().map_err(usage)?;
     r.signed = Some(by);
     r.notes = notes;
-    r.fingerprint = se_core::git::fingerprint(&p.root).ok();
+    // A record for an item naming `inspects:` files is stamped with the
+    // fingerprint of those files, `se/` included; any other record with all
+    // code's.
+    let inspects: Vec<&str> = p.get(&id).map(|i| i.list("inspects")).filter(|ps| !ps.is_empty()).unwrap_or_default();
+    r.fingerprint = if inspects.is_empty() {
+        se_core::git::fingerprint(&p.root).ok()
+    } else {
+        se_core::git::scoped_fingerprint(&p.root, &inspects).ok()
+    };
     r.ts = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
     let path = p.root.join(evidence::SIGNED_FILE);
     std::fs::create_dir_all(path.parent().expect("signed file has a parent"))?;

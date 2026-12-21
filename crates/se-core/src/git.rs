@@ -52,6 +52,43 @@ pub fn fingerprint(root: &Path) -> Result<String, String> {
     snapshot(root, &["se"])
 }
 
+/// `git hash-object --stdin` of `content`.
+fn hash_stdin(root: &Path, content: &str) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new("git")
+        .args(["hash-object", "--stdin"])
+        .current_dir(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    {
+        let mut stdin = child.stdin.take().expect("stdin is piped");
+        stdin.write_all(content.as_bytes()).map_err(|e| format!("cannot write to git: {e}"))?;
+    }
+    ok_stdout(child.wait_with_output().map_err(|e| format!("cannot run git: {e}"))?, "git hash-object")
+}
+
+/// Content fingerprint of only the files matching `patterns`, paths relative
+/// to `root` and `se/` files included: a hash over the sorted path and blob
+/// pairs of the matching files. Unlike [`fingerprint`], a record signed for
+/// an item naming `inspects:` patterns is judged against this.
+pub fn scoped_fingerprint(root: &Path, patterns: &[&str]) -> Result<String, String> {
+    let mut files: Vec<PathBuf> = patterns.iter().flat_map(|g| crate::glob::expand(root, g)).collect();
+    files.sort();
+    files.dedup();
+    files.retain(|f| root.join(f).is_file());
+    let paths: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
+    let blobs = if paths.is_empty() {
+        String::new()
+    } else {
+        ok_stdout(git(root, &with_paths(&["hash-object", "--"], &paths))?, "git hash-object")?
+    };
+    let pairs: String = files.iter().zip(blobs.lines()).map(|(p, b)| format!("{} {}\n", p.display(), b)).collect();
+    hash_stdin(root, &format!("se scope\n{pairs}"))
+}
+
 /// Paths that differ between two trees.
 pub fn changed(root: &Path, a: &str, b: &str) -> Result<Vec<PathBuf>, String> {
     let out = ok_stdout(git(root, &["diff-tree", "-r", "--name-only", "-z", "--no-renames", a, b])?, "git diff-tree")?;

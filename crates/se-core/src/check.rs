@@ -1,5 +1,6 @@
 //! Structural checks (spec Appendix C "Always", as far as M1 reaches).
 
+use crate::glob;
 use crate::item::{Id, Item, first_word};
 use crate::plan::{self, PLAN_FILE};
 use crate::project::Project;
@@ -473,6 +474,21 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
                     continue;
                 };
                 add(Severity::Error, "enforced-missing", Some(i), &i.file, line_of("enforced"), why);
+            }
+        }
+
+        // `inspects:` names the files a signed record is judged against, so a
+        // pattern matching nothing would pin the signature to no code at all.
+        for pat in i.list("inspects") {
+            if glob::expand(&p.root, pat).is_empty() {
+                add(
+                    Severity::Error,
+                    "inspects-empty",
+                    Some(i),
+                    &i.file,
+                    line_of("inspects"),
+                    format!("{}: `inspects: {pat}` matches no file in the project; name a file that exists", i.id),
+                );
             }
         }
 
