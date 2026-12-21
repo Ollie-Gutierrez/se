@@ -15,6 +15,12 @@
 //! from HEAD and not from the baseline tag, not by reading the reflog, so a
 //! fresh clone, whose reflog records no commits, and a fast-forward pull,
 //! whose reflog lines start `pull:`, report the contributor's commit too.
+//! A walk that cannot run cannot show there are no external commits, so a
+//! walk that fails — HEAD on an unborn branch, so `git log se/root/base..HEAD`
+//! errors — is a finding naming the baseline and git's error, never a silent
+//! pass, and a commit whose changed paths git cannot read — a commit on a new
+//! root, with no parent to diff against — is reported with the
+//! unreadable-paths message.
 //! Each fixture is a git project baselined at the tag `se/root/base`; the
 //! contributor commits directly, never through a se session.
 #![allow(non_snake_case)]
@@ -470,4 +476,91 @@ fn test_STR_040_subject_merely_mentioning_tsk_is_still_external() {
     owner(&root, "test(TSK-001): cover the export path");
     let (code, out) = se(&root, &["check"]);
     assert_eq!(code, 0, "a test(TSK-n) task commit stays exempt from the external review: {out}");
+}
+
+/// The branch HEAD is on, so a test that moves HEAD away can return to it.
+fn git_branch(root: &Path) -> String {
+    let out = Command::new("git").arg("symbolic-ref").arg("--short").arg("HEAD").current_dir(root).output().unwrap();
+    assert!(out.status.success(), "git symbolic-ref HEAD");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// The error `git log <base>..HEAD` prints when the walk fails: what the
+/// finding for a failed history walk must name.
+fn git_log_error(root: &Path, base: &str) -> String {
+    let out = Command::new("git").arg("log").arg(format!("{base}..HEAD")).current_dir(root).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    assert!(!out.status.success(), "the fixture must make the history walk {base}..HEAD fail");
+    assert!(!err.is_empty(), "git must say why the walk failed");
+    err
+}
+
+/// Whether `out` names the git error `err`: the error in full, or any line of
+/// it, since git may print more than one.
+fn names_the_git_error(out: &str, err: &str) -> bool {
+    out.contains(err) || err.lines().map(str::trim).any(|l| !l.is_empty() && out.contains(l))
+}
+
+/// A commit whose changed paths git cannot read is an external change all the
+/// same, and `se check` fails with the unreadable-paths message instead of
+/// claiming it changed product or test paths or passing silently. The fixture
+/// keeps the baseline tag on the first root commit — a commit whose changed
+/// paths git cannot list — and lands the contributor's commit on a new root,
+/// which has no parent to diff against, so the walk `se/root/base..HEAD`
+/// reaches a commit whose changed paths cannot be read.
+#[test]
+fn test_STR_040_commit_with_unreadable_paths_is_reported() {
+    let root = baselined("unreadable-paths");
+    sh(
+        &root,
+        "git checkout -q --orphan divergent && git -c user.name=contributor -c user.email=contributor@example.org commit -aqm 'pr: land a commit on a new root'",
+    );
+    let commit = head(&root);
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "a commit whose paths cannot be read must fail se check: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the commit: {out}");
+    assert!(out.contains("cannot be read"), "the finding must be the unreadable-paths message: {out}");
+    assert!(out.contains("EXT:"), "the finding must document the EXT:<commit> ledger key: {out}");
+
+    // Counter-check: the review that clears any external change clears it.
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a reviewed commit whose paths cannot be read is clear: {out}");
+}
+
+/// A history walk that fails is a finding, never a silent pass: a walk that
+/// cannot run cannot show there are no external commits. The contributor's
+/// commit is on the branch, but HEAD is moved to an unborn branch, so the
+/// walk `git log se/root/base..HEAD` fails, and `se check` reports the
+/// baseline and git's error instead of treating the failure as "no external
+/// commits"; `se gate` fails with it. Back on the born branch the walk runs
+/// again, and the commit goes through the ordinary external-change path.
+#[test]
+fn test_STR_040_failed_history_walk_is_reported_not_passed_silently() {
+    let root = baselined("walk-fails");
+    let branch = git_branch(&root);
+    edit_src(&root);
+    outside(&root, "pr: speed up the export path");
+    let commit = head(&root);
+    // HEAD is moved to an unborn branch: the walk has no HEAD to walk from.
+    sh(&root, "git checkout -q --orphan unborn");
+    let err = git_log_error(&root, "se/root/base");
+
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "a failed history walk must fail se check: {out}");
+    assert!(out.contains("se/root/base"), "the finding must name the baseline: {out}");
+    let error_named = names_the_git_error(&out, &err);
+    assert!(error_named, "the finding must name the git error ({err}): {out}");
+    let (code, out) = se(&root, &["gate", "fast"]);
+    assert_ne!(code, 0, "a failed history walk must fail se gate: {out}");
+
+    // Counter-check: back on the born branch the walk runs again, and the
+    // contributor's commit is reported and cleared by a review like any other.
+    sh(&root, &format!("git checkout -q {branch}"));
+    let (code, out) = se(&root, &["check"]);
+    assert_ne!(code, 0, "with the walk running, the external commit is reported again: {out}");
+    assert!(out.contains(&commit[..7]), "the finding must name the external commit: {out}");
+    review(&root, &commit, &["pass"]);
+    let (code, out) = se(&root, &["check"]);
+    assert_eq!(code, 0, "a reviewed external change passes once the walk runs: {out}");
 }
