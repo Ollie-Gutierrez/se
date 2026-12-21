@@ -883,3 +883,14 @@ criteria: When a writer report is accepted, every file under the plan's test pat
 comply: full
 
 se shall lock every test a task's writer phase produced once its tests are accepted.
+
+## SYR-031 The gate watch sees only what code could tamper with
+from: STR-003, STR-002, STR-008
+derivation: Read-only assessor sessions were failed as tampering: the watch compares all of se/, including the running session's transcript that se run appends to while the agent's gate runs, and two gates started in the same turn change each other's results (CHG-040).
+rationale: A watch that fails honest sessions at random trains everyone to ignore it, and its restore damages the transcript it rewrites.
+class: functional
+verify: T
+criteria: A gate run during a session is not failed as tampering, and nothing is restored, for changes to that session's own run directory under se/.runs or to results se itself writes during the gate; a change by gate-time code to any other file under se/ (including another run's state), .git/config or .git/hooks still fails the session and is restored; two gates started at the same time in one project run one after the other, and neither is failed as tampering because of the other.
+comply: full
+
+se shall flag as tampering only changes that code run at gate time could have made.

@@ -50,3 +50,4 @@
 - TSK-047 done: Red check against a base commit
 - TSK-048 done: Gate and review hardening follow-ups
 - TSK-049 done: Red check rejects setup crashes
+- TSK-050 rewound to implementer: Lock every accepted test
