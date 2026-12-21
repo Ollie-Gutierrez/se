@@ -13,7 +13,10 @@
 //! reachable from HEAD and not from the baseline tag, not by reading the
 //! reflog, so a fresh clone, whose reflog records no commits, and a
 //! fast-forward pull, whose reflog lines start `pull:`, report the
-//! contributor's commit too.
+//! contributor's commit too. A walk that fails — HEAD on an unborn branch,
+//! so `git log <base>..HEAD` errors — cannot show there are no external
+//! commits, so it is a finding naming the baseline and git's error, never a
+//! silent pass.
 
 use crate::check::{Finding, Severity};
 use crate::git;
@@ -118,8 +121,9 @@ pub fn approves_path(p: &Project, path: &str) -> bool {
 
 /// Change-control findings: a baselined item changed with no record citing
 /// it, a change already in git history whose citing record the owner has
-/// not approved, and an external change whose review in the ledger is
-/// missing or failed. `check::check` runs this, so `se gate` judges a change
+/// not approved, an external change whose review in the ledger is missing
+/// or failed, and a history walk that failed, which cannot show there are
+/// no external changes. `check::check` runs this, so `se gate` judges a change
 /// made outside se through the same findings as `se check` (STR-040).
 pub fn findings(p: &Project) -> Vec<Finding> {
     let mut out = changed(p)
@@ -179,16 +183,32 @@ fn is_task_commit(p: &Project, subject: &str) -> bool {
         .any(|t| ["feat", "test"].iter().any(|k| subject.starts_with(&format!("{k}({}): ", t.id))))
 }
 
+/// The finding message for a history walk that failed: it names the baseline
+/// and git's error, because a walk that cannot run cannot show there are no
+/// external commits (STR-040).
+fn walk_failed(tag: &str, err: &str) -> String {
+    format!(
+        "cannot walk the commits since the baseline {tag}: {err}; a failed walk cannot show there are no external changes, so their reviews in {LEDGER_FILE} cannot be checked"
+    )
+}
+
 /// External changes (STR-040): the commits since the latest baseline that are
 /// no task commits and changed product or test paths, or whose changed paths
 /// cannot be read. Each owes a review like a task's. The commits since the
 /// baseline are found by walking history — those reachable from HEAD and not
 /// from the baseline tag — rather than the reflog, which a fresh clone
-/// records none of and a fast-forward pull records as `pull:` lines.
-fn external_commits(p: &Project) -> Vec<External> {
-    let Some(tag) = git::latest_baseline(&p.root) else { return Vec::new() };
+/// records none of and a fast-forward pull records as `pull:` lines. A walk
+/// that fails cannot show there are no external commits, so it is returned
+/// as the finding message for the failure, never swallowed as "no external
+/// commits".
+fn external_commits(p: &Project) -> (Vec<External>, Option<String>) {
+    let Some(tag) = git::latest_baseline(&p.root) else { return (Vec::new(), None) };
+    let commits = match git::log_since(&p.root, &tag) {
+        Ok(cs) => cs,
+        Err(e) => return (Vec::new(), Some(walk_failed(&tag, &e))),
+    };
     let mut out = Vec::new();
-    for c in git::log_since(&p.root, &tag).unwrap_or_default() {
+    for c in commits {
         if is_task_commit(p, &c.subject) {
             continue;
         }
@@ -205,13 +225,16 @@ fn external_commits(p: &Project) -> Vec<External> {
             Some(_) => {}
         }
     }
-    out
+    (out, None)
 }
 
 /// Review findings for external changes: each is clear only while the ledger
-/// holds a verdict for it that is not fail, under the key `EXT:<commit>`.
+/// holds a verdict for it that is not fail, under the key `EXT:<commit>`. A
+/// history walk that failed is one too: it cannot show there are no external
+/// changes to review, so it is reported instead of passing silently.
 fn review_findings(p: &Project) -> Vec<Finding> {
-    external_commits(p)
+    let (commits, walk_failed) = external_commits(p);
+    let mut out: Vec<Finding> = commits
         .into_iter()
         .filter_map(|c| {
             let short = &c.hash[..c.hash.len().min(10)];
@@ -240,7 +263,18 @@ fn review_findings(p: &Project) -> Vec<Finding> {
                 message,
             })
         })
-        .collect()
+        .collect();
+    if let Some(message) = walk_failed {
+        out.push(Finding {
+            severity: Severity::Error,
+            code: "history-unreadable",
+            item: None,
+            file: PathBuf::from(LEDGER_FILE),
+            line: 1,
+            message,
+        });
+    }
+    out
 }
 
 /// Sets to todo every task that delivers a changed baselined item.

@@ -28,3 +28,4 @@
 - TSK-027 done: Knowledge, leaf criteria and review-action tests
 - TSK-028 done: External changes are reviewed like tasks
 - TSK-029 done: External changes found in clones and pulls
+- TSK-030 done: External-change detection never passes silently

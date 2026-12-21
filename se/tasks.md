@@ -220,7 +220,7 @@ TSK-028 review follow-up; CHG-021 authorises the added cases. External commits a
 ## TSK-030 External-change detection never passes silently
 see: STR-040
 after: TSK-029
-status: todo
+status: done
 owns: crates/se-core/src/change.rs, crates/se-cli/tests/external_changes.rs
 
 TSK-029 review follow-up; CHG-022 authorises the added cases. In change.rs, a failed history walk (`git::log_since` returning an error) is currently treated as "no external commits", so `se check` passes silently. Report it as a finding instead, naming the baseline and the git error. Add a test for the unreadable-paths message (for example a baseline tag on a commit whose changed paths git cannot list) and one where the history walk fails (for example a baseline tag pointing at an object that is not a commit), each expecting `se check` to fail with its message. Tests run the se binary on git fixture projects; the test writer writes only test files.
