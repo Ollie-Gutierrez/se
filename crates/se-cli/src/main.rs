@@ -369,6 +369,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             }
         },
         Command::Run { task, harness, harness_file, tiers, max_sessions, timeout } => {
+            se_core::gate::require_sandbox().map_err(usage)?;
             let template = se_core::harness::Template::load(&harness, harness_file.as_deref()).map_err(usage)?;
             let task = task.map(|t| parse_ids(&p, &[t]).map(|mut v| v.remove(0))).transpose()?;
             let mut mapped = se_core::harness::load_tiers(&p.root, se_core::harness::global_config_dir().as_deref())
@@ -569,7 +570,7 @@ fn cmd_gate(p: &Project, mode: &str, j: bool) -> Res {
         outln!(
             "{}",
             json!({"schema": 1, "ok": ok, "mode": mode, "exit": run.code, "fingerprint": run.fingerprint,
-                "unstamped": run.unstamped, "check_errors": errors, "tail": tail.join("\n")})
+                "unstamped": run.unstamped, "check_errors": errors, "findings": fs, "tail": tail.join("\n")})
         );
     } else {
         for l in tail {

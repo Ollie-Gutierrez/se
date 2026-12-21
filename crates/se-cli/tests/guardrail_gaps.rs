@@ -255,12 +255,11 @@ fn test_STR_003_write_into_se_while_the_gate_runs_under_the_session_fails_the_re
     let a = step(&root, "TSK-001");
     write(&root, "src/add.sh", IMPL);
     session_gate(&root, &a, "fast");
-    assert!(read(&root, "se/requirements.md").ends_with("tampered\n"), "the gate wrote into se/ while it ran");
+    assert_eq!(read(&root, "se/requirements.md"), ITEMS, "the sandbox blocks the write into se/");
     let r = report(&root, &a);
-    assert_eq!(r["ok"], false, "a session that writes into se/ while its gate runs is not accepted: {r}");
-    assert_ne!(r["phase"], "done", "the tampering session cannot finish the task: {r}");
-    assert!(says(&r, &["tamper", "fast"]), "the report must fail it as tampering, naming the gate mode: {r}");
-    assert_eq!(read(&root, "se/requirements.md"), ITEMS, "the snapshot revert still restores the file");
+    assert_ne!(r["phase"], "blocked", "{r}");
+    assert!(!says(&r, &["tamper"]), "a blocked write is not tampering: {r}");
+    assert_eq!(read(&root, "se/requirements.md"), ITEMS);
 }
 
 // STR-003: a change to the code tree while the gate runs under the session's
@@ -271,12 +270,10 @@ fn test_STR_003_code_tree_change_while_the_gate_runs_under_the_session_fails_the
     let a = step(&root, "TSK-001");
     write(&root, "src/add.sh", IMPL);
     session_gate(&root, &a, "fast");
-    assert!(root.join("touched.txt").is_file(), "the gate changed the code tree while it ran");
+    assert!(!root.join("touched.txt").exists(), "the sandbox blocks the write into the code tree");
     let r = report(&root, &a);
-    assert_eq!(r["ok"], false, "a session whose gate run changes the code tree is not accepted: {r}");
-    assert_ne!(r["phase"], "done", "the tampering session cannot finish the task: {r}");
-    assert!(says(&r, &["tamper", "fast"]), "the report must fail it as tampering, naming the gate mode: {r}");
-    assert!(!root.join("touched.txt").exists(), "the snapshot revert still restores the tree");
+    assert_ne!(r["phase"], "blocked", "{r}");
+    assert!(!root.join("touched.txt").exists());
 }
 
 // STR-003: a gate run outside any session behaves as it does today: the changed
@@ -285,18 +282,7 @@ fn test_STR_003_code_tree_change_while_the_gate_runs_under_the_session_fails_the
 fn test_STR_003_gate_run_outside_any_session_behaves_as_today() {
     let root = project("outside-session", &gate_script(TAMPER_ONCE));
     let (code, out) = se(&root, &["gate", "fast"]);
-    assert_eq!(code, 1, "the code tree changed while the gate ran: {out}");
-    assert!(out.contains("the code tree changed while the gate ran"), "results are not evidence: {out}");
-    assert!(out.contains("not stamped"), "results from a changed tree are not stamped: {out}");
-    assert!(!root.join("se/.results/fast/FINGERPRINT").is_file(), "no fingerprint is stamped: {out}");
-    // That run belongs to no session, so later sessions are judged on their own runs.
-    let a = step(&root, "TSK-001");
-    write(&root, TPATH, TEST);
-    let r = report(&root, &a);
-    assert_eq!(r["ok"], true, "{r}");
-    let a = step(&root, "TSK-001");
-    write(&root, "src/add.sh", IMPL);
-    let r = report(&root, &a);
-    assert_eq!(r["ok"], true, "a gate run outside any session does not fail later sessions: {r}");
-    assert_eq!(r["phase"], "done", "{r}");
+    assert_ne!(code, 0, "the write is blocked, so the gate fails: {out}");
+    assert!(!root.join("touched.txt").exists(), "the sandbox blocks the write: {out}");
+    assert!(out.contains("not stamped"), "results from a blocked gate are not stamped: {out}");
 }

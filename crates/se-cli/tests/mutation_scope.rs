@@ -76,7 +76,7 @@ case $1 in
   fast) fast ;;
   test) tests ;;
   full) rc=0; fast || rc=1; tests || rc=1; exit $rc ;;
-  mutate) shift; echo "$*" > mutate.ran; if [ -e mutate.ok ]; then exit 0; fi; echo "surviving mutant in $*" >&2; exit 1 ;;
+  mutate) shift; echo "$*" > target/mutate.ran; if [ -e mutate.ok ]; then exit 0; fi; echo "surviving mutant in $*" >&2; exit 1 ;;
 esac
 "#;
 
@@ -100,7 +100,7 @@ fn project(_name: &str, scope: &str) -> common::TempProject {
         ("se/tasks.md", TASKS),
         ("se/gate", GATE),
         ("lint.conf", "strict\n"),
-        (".gitignore", "se/.results/\nse/.runs/\n"),
+        (".gitignore", "se/.results/\nse/.runs/\ntarget/\n"),
     ] {
         std::fs::write(root.join(p), s).unwrap();
     }
@@ -176,7 +176,7 @@ fn test_STR_006_surviving_mutant_inside_the_scope_is_rejected() {
     assert_eq!(r["ok"], false, "{r}");
     assert!(has(&r, "failures", "surviving mutants"), "{r}");
     assert_eq!(r["phase"], "implementer", "the implementation is rejected: {r}");
-    assert!(read(&root, "mutate.ran").contains("src/add.sh"), "the changed code was mutated: {r}");
+    assert!(read(&root, "target/mutate.ran").contains("src/add.sh"), "the changed code was mutated: {r}");
 
     // A retry that changes nothing still carries the surviving mutant.
     let a = step(&root, "TSK-001");
@@ -194,7 +194,7 @@ fn test_STR_006_in_scope_with_no_surviving_mutant_is_accepted() {
     honest_writer(&root);
     let r = implement(&root, "TSK-001", "src/add.sh", ADD_IMPL);
     assert!(has(&r, "messages", "mutation testing passed"), "{r}");
-    assert!(read(&root, "mutate.ran").contains("src/add.sh"), "the scope names STR-001: {r}");
+    assert!(read(&root, "target/mutate.ran").contains("src/add.sh"), "the scope names STR-001: {r}");
     assert_eq!(r["phase"], "done", "{r}");
     assert!(read(&root, "se/tasks.md").contains("status: done"));
 }
@@ -205,7 +205,7 @@ fn test_STR_006_outside_the_scope_runs_no_mutation() {
     honest_writer(&root);
     let r = implement(&root, "TSK-001", "src/add.sh", ADD_IMPL);
     assert_eq!(r["phase"], "done", "{r}");
-    assert!(!root.join("mutate.ran").exists(), "no mutation run outside the scope: {r}");
+    assert!(!root.join("target/mutate.ran").exists(), "no mutation run outside the scope: {r}");
     assert!(read(&root, "se/tasks.md").contains("status: done"));
 
     // `se/gate mutate` itself fails here; the scope kept it from running.
@@ -221,7 +221,7 @@ fn test_STR_006_empty_scope_section_means_the_default() {
     write(&root, "tests/test_STR_002_sub.sh", SUB_TEST);
     report(&root, &a);
     let r = implement(&root, "TSK-002", "src/sub.sh", SUB_IMPL);
-    assert!(read(&root, "mutate.ran").contains("src/sub.sh"), "key item is mutation tested by default: {r}");
+    assert!(read(&root, "target/mutate.ran").contains("src/sub.sh"), "key item is mutation tested by default: {r}");
     assert!(has(&r, "failures", "surviving mutants"), "{r}");
 }
 
@@ -246,7 +246,7 @@ fn test_STR_006_the_scope_overrides_the_key_default() {
     assert_eq!(report(&root, &a)["phase"], "implementer");
     let r = implement(&root, "TSK-002", "src/sub.sh", SUB_IMPL);
     assert_eq!(r["phase"], "review", "key item, but outside the scope: {r}");
-    assert!(!root.join("mutate.ran").exists(), "no mutation run outside the scope: {r}");
+    assert!(!root.join("target/mutate.ran").exists(), "no mutation run outside the scope: {r}");
     let a = step(&root, "TSK-002");
     assert_eq!(a["role"], "assessor", "{a}");
     let f = root.join("se/.runs/output.txt");
