@@ -343,7 +343,7 @@ CHG-032. `se gate MODE` appends `se check`, and its exit fails when check report
 ## TSK-044 Tests for the assessor and symlink fixes
 see: SYR-025
 after: TSK-042
-status: todo
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-core/src/harness.rs
 
 CHG-033. TSK-042 (82fc83e) changed harness.rs (assessor refused unless stream-json or a plain harness with no declared output and no tools) and runner.rs (exactly one VERDICT line; allowed_write resolves the longest existing prefix and refuses symlinked or escaping paths) with no tests. Tests run the se binary on git fixture projects: an assessor final message with two VERDICT lines fails the review, and with none fails it; an assessor action on a harness template with `output = "text"` and tools is refused before the session runs; `se allowed` refuses a write through a symlinked directory pointing into se/, a symlink pointing outside the project, and allows an ordinary owned path. The test writer writes only crates/se-cli/tests/assessor_and_paths.rs and must not mark any test ignored. The implementer fixes the code only where a test shows it wrong. The review also judges the plain-harness exception and the hand edits listed in CHG-033 (globs_overlap in runner.rs, clean_verify.rs).
