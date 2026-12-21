@@ -247,3 +247,9 @@ from: SYR-030, STR-002
 approved: yes: the owner asked to finish the open findings and run end to end; run 3 exposed this
 
 End to end run 3 passed, but its tests reached the implementer unlocked: a test-engineer session rejected for tampering (it wrote the test and ran two gates in the same turn) left the test in the tree, and the next writer session's accepted report locked and committed only its own changes, which were none. The implementer did not touch the test (its transcript shows writes only to src/add.sh). SYR-030 locks what the task wrote, not what the last session wrote. Run 4 repeats the end to end run after the fix.
+
+## CHG-039 Fix the TSK-050 fixture's tamper simulation
+from: SYR-030, SYR-023
+approved: yes: the owner asked to finish the open findings and run end to end; TSK-050 cannot finish while its locked test cannot produce the case it tests
+
+The locked crates/se-cli/tests/lock_every_test.rs simulated a tampered writer session by writing the test and then running `se gate fast`, but the write came before the gate, so no tampering was seen and the session was accepted; the test failed on any code. The fix makes the fixture's fast gate take a second and writes the test while it runs, as in end to end run 3. With it the tests fail on the pre-TSK-050 code with "locked 0 test file(s)", the run 3 defect, and pass on the implementation. The red check could not catch this: the test failed at an assertion, but about its own setup. Assertion-level checks cannot tell that apart; the independent review remains the guard.
