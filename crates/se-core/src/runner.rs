@@ -919,15 +919,28 @@ fn verify_review(
     msgs: &mut Vec<String>,
 ) -> Result<Vec<String>, String> {
     let out = output.unwrap_or("");
-    let verdict = VERDICT.captures_iter(out).last().map(|c| c[1].to_owned());
-    let Some(v) = verdict else {
-        st.review_failures += 1;
-        let f = "assessor output has no `VERDICT: pass | pass-with-actions | fail` line".to_owned();
-        if st.review_failures >= 2 {
-            st.phase = Phase::Blocked;
-            st.reason = Some(f.clone());
+    // RT-8: the verdict is the review's own final message, so it must carry
+    // exactly one `VERDICT` line; two or more leave it ambiguous which one the
+    // assessor meant, and one of them may have come from a file it read.
+    let found: Vec<String> = VERDICT.captures_iter(out).map(|c| c[1].to_owned()).collect();
+    let v = match found.as_slice() {
+        [v] => v.clone(),
+        found => {
+            st.review_failures += 1;
+            let f = if found.is_empty() {
+                "assessor output has no `VERDICT: pass | pass-with-actions | fail` line".to_owned()
+            } else {
+                format!(
+                    "assessor output has {} `VERDICT` lines; it must end with exactly one `VERDICT: pass | pass-with-actions | fail` line",
+                    found.len()
+                )
+            };
+            if st.review_failures >= 2 {
+                st.phase = Phase::Blocked;
+                st.reason = Some(f.clone());
+            }
+            return Ok(vec![f]);
         }
-        return Ok(vec![f]);
     };
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let items: Vec<Item> = task_items(&p, t).into_iter().cloned().collect();
@@ -1017,6 +1030,25 @@ pub fn brief(root: &Path, id: &Id, role: Role) -> Result<String, String> {
     Ok(compile_brief(&p, t, role, &st, &cfg, &allow))
 }
 
+/// The location `p` points at, relative to `canon_root`: its longest existing
+/// prefix canonicalised, with the remaining components appended. Symlinks in
+/// the path are resolved, so a path through a symlinked directory lands
+/// somewhere other than its lexical location; `None` when it leaves the
+/// project.
+fn resolved_within(canon_root: &Path, p: &Path) -> Option<PathBuf> {
+    let mut prefix = p.to_path_buf();
+    let mut tail = PathBuf::new();
+    while !prefix.as_os_str().is_empty() {
+        if let Ok(c) = prefix.canonicalize() {
+            return c.join(tail).strip_prefix(canon_root).ok().map(|r| r.to_path_buf());
+        }
+        let name = prefix.file_name()?.to_os_string();
+        prefix.pop();
+        tail = PathBuf::from(name).join(tail);
+    }
+    None
+}
+
 /// Whether the current session of `run_id` may write `path` (absolute or
 /// relative to the root). The harness calls this to refuse writes early;
 /// `report` enforces the same rule regardless.
@@ -1027,17 +1059,34 @@ pub fn allowed_write(root: &Path, run_id: &str, path: &str) -> Result<(), String
     let deny = Config::from_plan(&Plan::load(root).map_err(|e| e.to_string())?).deny();
     let p = Path::new(path);
     let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    let rel = if p.is_absolute() {
-        let parent = p.parent().and_then(|d| d.canonicalize().ok()).map(|d| d.join(p.file_name().unwrap_or_default()));
-        match parent.as_deref().unwrap_or(p).strip_prefix(&canon_root) {
-            Ok(r) => r.to_path_buf(),
-            Err(_) => return Err(format!("{path} is outside the project; write only inside it")),
-        }
+    // The path's lexical location inside the project, symlinks unresolved, and
+    // the absolute path it names.
+    let (rel, abs) = if p.is_absolute() {
+        let rel = p
+            .strip_prefix(root)
+            .or_else(|_| p.strip_prefix(&canon_root))
+            .map(|r| r.to_path_buf())
+            .map_err(|_| format!("{path} is outside the project; write only inside it"))?;
+        (rel, p.to_path_buf())
     } else {
-        PathBuf::from(path.trim_start_matches("./"))
+        let rel = PathBuf::from(path.trim_start_matches("./"));
+        (rel.clone(), canon_root.join(&rel))
     };
     if rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
         return Err(format!("{path}: '..' is not allowed in paths"));
+    }
+    // RT-9: resolve symlinks on the longest existing prefix of every path, so a
+    // session cannot reach a place it may not write through a symlinked
+    // directory. The resolved location must stay inside the project and be the
+    // path's own lexical location.
+    let Some(resolved) = resolved_within(&canon_root, &abs) else {
+        return Err(format!("{path} resolves outside the project; write only inside it"));
+    };
+    if resolved != rel {
+        return Err(format!(
+            "{path} goes through a symlink and resolves to {}; write the resolved path itself, symlinks are refused",
+            resolved.display()
+        ));
     }
     if matches_any(&rel, &deny) {
         return Err(format!(

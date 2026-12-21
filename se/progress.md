@@ -41,3 +41,4 @@
 - TSK-039 done: A test counts for one requirement
 - TSK-040 done: Gate runs sandboxed and watched
 - TSK-041 done: Verify on a clean copy, commit the tree that passed
+- TSK-042 done: Assessor output and symlinked paths

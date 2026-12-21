@@ -27,8 +27,11 @@ pub struct Template {
     /// Prefix for a sandbox, e.g. ["bwrap", ...]; recommended when the harness cannot deny shell.
     #[serde(default)]
     pub wrap: Vec<String>,
-    /// `stream-json` (usage and final text parsed from it) or `text`.
-    #[serde(default = "text")]
+    /// Output format: `stream-json` (usage and the final message parsed from
+    /// it) or anything else (the raw transcript). A template that declares no
+    /// format and offers no tools is a plain harness: its whole stdout is the
+    /// agent's final message, the one transcript a verdict may be read from.
+    #[serde(default)]
     pub output: String,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -55,10 +58,6 @@ impl Models {
 
 /// Tier name to its models, in preference order.
 pub type Tiers = BTreeMap<String, Vec<String>>;
-
-fn text() -> String {
-    "text".into()
-}
 
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
@@ -231,6 +230,20 @@ pub fn run_session(
     skip: &[String],
     log: &mut dyn Write,
 ) -> Result<Session, String> {
+    // RT-8: the verdict is read from the session's final message, so an
+    // assessor may run only on a harness that isolates it. stream-json does;
+    // the one other safe shape is a plain harness that declares no output
+    // format and offers no tools, whose whole stdout is the agent's message.
+    // Anything else can put a `VERDICT` line from a file the assessor read
+    // into the transcript, where it would win the review, so the session is
+    // refused before it runs.
+    let plain = t.output.is_empty() && t.list_tools.is_empty() && t.provided_tools.is_empty();
+    if action["role"] == "assessor" && t.output != "stream-json" && !plain {
+        return Err(format!(
+            "the assessor session is refused: the harness output is {} rather than stream-json, so a `VERDICT` line from a file the assessor read could win the verdict",
+            if t.output.is_empty() { "undeclared".to_owned() } else { format!("'{}'", t.output) }
+        ));
+    }
     let run_id = action["run_id"].as_str().ok_or("spawn without run_id")?;
     let dir = root.join(RUNS_DIR).join(run_id);
     let action_file = dir.join("action.json");
