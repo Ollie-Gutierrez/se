@@ -133,3 +133,9 @@ from: FN-018, FN-019, FN-020, FN-023, FN-024, FN-026, FN-027, FN-028, FN-029, FN
 approved: yes: the owner approved disposing the CDR 1 strict-check gaps
 
 CDR 1 Q1. Each live function from FN-018 to FN-045 (FN-021, FN-022, FN-025 and FN-036 are retired) carries an `unallocated:` reason instead of a derived SYR: its parent STR is a leaf verified directly by tests named for it, so a system requirement would repeat the criteria (DEC-002). FN-041 has no requirement parent and is exercised by the runner tests. STR-010 likewise is verified directly by its own tests. `se check --strict` now reports no gaps, one of the TRR entry criteria.
+
+## CHG-020 CDR 1 follow-up tests in locked files
+from: DR-006, IF-007, STR-040, STR-025, STR-026, STR-019
+approved: yes: the owner approved the CDR 1 follow-up batch
+
+Check: crates/se-cli/tests/leaf_criteria.rs, crates/se-core/tests/knowledge.rs, crates/se-cli/tests/external_changes.rs, crates/se-cli/tests/budgets.rs, crates/se-cli/tests/decisions.rs, crates/se-cli/tests/change_control.rs. Authorises added cases and tightened assertions in those files for the CDR 1 non-critical actions and the open TSK-015, TSK-024 and TSK-025 review actions (TSK-026 to TSK-028). Existing assertions may be tightened, not weakened or removed.
