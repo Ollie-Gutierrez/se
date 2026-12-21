@@ -265,7 +265,7 @@ fn test_TSK_031_edited_question_is_reverted_in_a_later_session() {
     write(&root, "src/add.sh", ADD_IMPL);
     write(&root, "se/questions.md", REWORDED);
     let r = report(&root, &a);
-    assert_eq!(r["phase"], "done", "the implementation is judged as usual: {r}");
+    assert_eq!(r["phase"], "review", "the implementation is judged as usual: {r}");
     assert!(has(&r, "messages", "reverted se/questions.md"), "an edit to an existing question is tampering: {r}");
     let q = read(&root, "se/questions.md");
     assert!(q.contains("Which export format?"), "the question the earlier session raised survives: {q}");

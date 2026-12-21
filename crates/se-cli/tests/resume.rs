@@ -85,10 +85,12 @@ case $task in
       : > se/.runs/TSK-001/.kept
       kill -9 "$(awk '{print $4}' /proc/$$/stat 2>/dev/null || echo "${PPID:-}")"
       exit 9 ;;
+    assessor) echo "VERDICT: pass" ;;
   esac ;;
   TSK-002) case $role in
     test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
     implementer) printf 'echo $(($1 - $2))\n' > src/sub.sh ;;
+    assessor) echo "VERDICT: pass" ;;
   esac ;;
 esac
 "#;
@@ -115,7 +117,7 @@ fn project(_name: &str) -> common::TempProject {
         std::fs::write(root.join(p), s).unwrap();
     }
     let toml = format!(
-        "command = [\"sh\", \"{}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{{action_file}}\"\n",
+        "command = [\"sh\", \"{}/fake-agent.sh\"]\ndenies_shell = true\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n[env]\nSE_ACTION = \"{{action_file}}\"\n",
         root.display()
     );
     write(&root, "fake.toml", &toml);

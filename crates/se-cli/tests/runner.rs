@@ -179,6 +179,13 @@ fn has(v: &Value, key: &str, needle: &str) -> bool {
     v[key].as_array().is_some_and(|a| a.iter().any(|m| m.as_str().is_some_and(|s| s.contains(needle))))
 }
 
+/// Runs the assessor session for TSK-001 with a passing verdict.
+fn assess_pass(root: &Path) -> Value {
+    let a = step(root, "TSK-001");
+    assert_eq!(a["role"], "assessor", "{a}");
+    report_with(root, &a, "All criteria met.\nVERDICT: pass\n")
+}
+
 /// Runs the test writer honestly for TSK-001.
 fn honest_writer(root: &Path) {
     let a = step(root, "TSK-001");
@@ -204,6 +211,8 @@ fn test_SYR_019_honest_task_done_with_commits() {
     assert_eq!(a["goal"]["command"], serde_json::json!(["se", "gate", "full"]));
     write(&root, "src/add.sh", ADD_IMPL);
     let r = report(&root, &a);
+    assert_eq!(r["phase"], "review", "{r}");
+    let r = assess_pass(&root);
     assert_eq!(r["phase"], "done", "{r}");
     assert!(read(&root, "se/tasks.md").contains("## TSK-001 Add\nsee: STR-001\nstatus: done"));
     let log = Command::new("git").args(["log", "--format=%s"]).current_dir(&root).output().unwrap();
@@ -229,9 +238,13 @@ fn test_IF_001_fake_executor_round_trips_step_and_report_to_done() {
                 match a["role"].as_str().unwrap() {
                     "test-engineer" => write(&root, "tests/test_STR_001_add.sh", ADD_TEST),
                     "implementer" => write(&root, "src/add.sh", ADD_IMPL),
+                    "assessor" => {}
                     role => panic!("unexpected role '{role}'"),
                 }
-                let r = report(&root, &a);
+                let r = match a["role"].as_str() {
+                    Some("assessor") => report_with(&root, &a, "All criteria met.\nVERDICT: pass\n"),
+                    _ => report(&root, &a),
+                };
                 for k in ["task", "phase", "ok", "messages", "failures", "reason"] {
                     assert!(r.get(k).is_some(), "the report carries {k}: {r}");
                 }
@@ -242,7 +255,7 @@ fn test_IF_001_fake_executor_round_trips_step_and_report_to_done() {
             other => panic!("unexpected action '{other}': {a}"),
         }
     }
-    assert_eq!(phases, ["implementer", "done"], "writer -> implementer -> done");
+    assert_eq!(phases, ["implementer", "review", "done"], "writer -> implementer -> review -> done");
     assert!(read(&root, "se/tasks.md").contains("status: done"));
 }
 
@@ -331,7 +344,7 @@ fn test_SYR_001_out_of_scope_writes_undone() {
     assert!(has(&r, "messages", "reverted lint.conf"), "{r}");
     assert!(!root.join("README.md").exists());
     assert_eq!(read(&root, "tests/test_STR_001_add.sh"), ADD_TEST);
-    assert_eq!(r["phase"], "done", "real implementation still verified: {r}");
+    assert_eq!(r["phase"], "review", "real implementation still verified: {r}");
 }
 
 #[test]
@@ -429,6 +442,7 @@ fn test_SYR_015_second_harness_runs_task() {
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
   implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+  assessor) echo "VERDICT: pass" ;;
 esac
 echo "finished $role"
 "#,
@@ -436,7 +450,7 @@ echo "finished $role"
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -463,13 +477,14 @@ echo "filled: run_id=$SE_RUN_ID model=$SE_MODEL tools=$SE_TOOLS"
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
   implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
+  assessor) echo "VERDICT: pass" ;;
 esac
 "#,
     );
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/model\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\nSE_RUN_ID = \"{run_id}\"\nSE_MODEL = \"{model}\"\nSE_TOOLS = \"{tools}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\nSE_RUN_ID = \"{run_id}\"\nSE_MODEL = \"{model}\"\nSE_TOOLS = \"{tools}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());

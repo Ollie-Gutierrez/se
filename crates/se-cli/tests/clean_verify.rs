@@ -112,6 +112,16 @@ fn to_implementer(root: &Path) -> Value {
     json(root, &["step", "--task", "TSK-001"])
 }
 
+/// Runs the assessor session with a passing verdict; returns its report.
+fn assess_pass(root: &Path) -> Value {
+    let rev = json(root, &["step", "--task", "TSK-001"]);
+    assert_eq!(rev["role"], "assessor", "{rev}");
+    let id = rev["run_id"].as_str().unwrap();
+    let out_file = root.join("se/.runs").join(id).join("final.txt");
+    std::fs::write(&out_file, "Looks good.\nVERDICT: pass\n").unwrap();
+    json(root, &["report", id, "--output-file", out_file.to_str().unwrap()])
+}
+
 fn head(root: &Path) -> String {
     out(root, "git rev-parse HEAD")
 }
@@ -168,6 +178,8 @@ fn test_SYR_023_se_commits_run_no_git_hooks() {
     let before = head(&root);
     write(&root, "src/add.sh", GOOD);
     let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["phase"], "review", "{r}");
+    let r = assess_pass(&root);
     let ran = marker.exists();
     let _ = std::fs::remove_file(&marker);
     assert!(!ran, "the pre-commit hook ran on se's commit");

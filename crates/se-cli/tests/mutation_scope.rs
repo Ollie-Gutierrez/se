@@ -187,6 +187,15 @@ fn test_STR_006_surviving_mutant_inside_the_scope_is_rejected() {
     assert!(!read(&root, "se/tasks.md").contains("status: done"));
 }
 
+/// Runs the assessor session for `task` with a passing verdict.
+fn assess_pass(root: &Path, task: &str) -> Value {
+    let a = step(root, task);
+    assert_eq!(a["role"], "assessor", "{a}");
+    let f = root.join("se/.runs/output.txt");
+    std::fs::write(&f, "All criteria met.\nVERDICT: pass\n").unwrap();
+    json(root, &["report", a["run_id"].as_str().unwrap(), "--output-file", f.to_str().unwrap()])
+}
+
 #[test]
 fn test_STR_006_in_scope_with_no_surviving_mutant_is_accepted() {
     let root = project("killed", "STR-001");
@@ -195,6 +204,8 @@ fn test_STR_006_in_scope_with_no_surviving_mutant_is_accepted() {
     let r = implement(&root, "TSK-001", "src/add.sh", ADD_IMPL);
     assert!(has(&r, "messages", "mutation testing passed"), "{r}");
     assert!(read(&root, "target/mutate.ran").contains("src/add.sh"), "the scope names STR-001: {r}");
+    assert_eq!(r["phase"], "review", "{r}");
+    let r = assess_pass(&root, "TSK-001");
     assert_eq!(r["phase"], "done", "{r}");
     assert!(read(&root, "se/tasks.md").contains("status: done"));
 }
@@ -204,6 +215,8 @@ fn test_STR_006_outside_the_scope_runs_no_mutation() {
     let root = project("outside", "STR-002, other/**");
     honest_writer(&root);
     let r = implement(&root, "TSK-001", "src/add.sh", ADD_IMPL);
+    assert_eq!(r["phase"], "review", "{r}");
+    let r = assess_pass(&root, "TSK-001");
     assert_eq!(r["phase"], "done", "{r}");
     assert!(!root.join("target/mutate.ran").exists(), "no mutation run outside the scope: {r}");
     assert!(read(&root, "se/tasks.md").contains("status: done"));
@@ -247,10 +260,6 @@ fn test_STR_006_the_scope_overrides_the_key_default() {
     let r = implement(&root, "TSK-002", "src/sub.sh", SUB_IMPL);
     assert_eq!(r["phase"], "review", "key item, but outside the scope: {r}");
     assert!(!root.join("target/mutate.ran").exists(), "no mutation run outside the scope: {r}");
-    let a = step(&root, "TSK-002");
-    assert_eq!(a["role"], "assessor", "{a}");
-    let f = root.join("se/.runs/output.txt");
-    std::fs::write(&f, "All criteria met.\nVERDICT: pass\n").unwrap();
-    let r = json(&root, &["report", a["run_id"].as_str().unwrap(), "--output-file", f.to_str().unwrap()]);
+    let r = assess_pass(&root, "TSK-002");
     assert_eq!(r["phase"], "done", "{r}");
 }
