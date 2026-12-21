@@ -817,3 +817,14 @@ comply: full
 
 se shall count only gate results it collected itself in that gate call, and only as test evidence.
 
+
+## SYR-025 Review verdicts and session writes cannot be steered by repository content
+from: STR-007, STR-003
+derivation: The verdict was the last VERDICT line of a raw transcript, and relative write paths were not resolved through symlinks (red-team audit 1, RT-8, RT-9).
+rationale: A review that a file in the repository can answer, or a write check a symlink can route around, is no guardrail.
+class: functional
+verify: T
+criteria: An assessor session is refused on a harness whose output is not stream-json, unless the harness declares no output format and offers no tools; a review whose final message carries zero or more than one VERDICT line fails; a session write through a symlink, or to a path that resolves outside the project, is refused.
+comply: full
+
+se shall take a review verdict only from the assessor's own final message and check session writes against the resolved path.
