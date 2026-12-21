@@ -4,7 +4,7 @@
 between: EL-001, EL-002, EL-003
 provider: EL-001
 consumer: EL-002,EL-003
-maturity: provisional
+maturity: frozen
 verify: T
 criteria: The step and report messages in docs/protocol.md round-trip: a fake executor drives a task to done through them.
 key: yes
@@ -75,7 +75,7 @@ The Rust library boundary between the core and the command line.
 between: EL-004, EL-001, EL-002
 provider: EL-004
 consumer: EL-001,EL-002
-maturity: provisional
+maturity: frozen
 verify: T
 criteria: Word lists parse, prompts are plain text files the brief compiler reads, and templates fill from an action.
 

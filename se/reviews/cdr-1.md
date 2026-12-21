@@ -64,3 +64,18 @@ Assessor: read-only.
 Verdict: fail
 
 The work since PDR 1 is substantive and well tested, but IF-001 and IF-007 are still provisional even though IF-001's freeze condition has passed and M7 1 records IF-007 as frozen; the gate cannot pass until those freezes are recorded.
+
+## Critical action closed
+
+- Q3: IF-001 and IF-007 recorded as frozen in se/interfaces.md (CHG-016). IF-004 stays provisional until the end-to-end run passes.
+
+## Owner disposition
+
+- Q4, signed records edited after signature: the edit removed model names from the assessor lines at the owner's direction; recorded in CHG-017.
+- Non-critical actions are taken up by TSK-026 to TSK-028 (strict-check gaps, test coverage, baseline control of DR, EL and DEC, open task-review actions) and by Project Plan and risk updates (RSK-009 re-rated, a risk for stale signed evidence, a TRR gate whose entry criteria include the end-to-end run).
+
+Verdict after closure: pass-with-actions.
+
+## Sign-off
+
+CDR 1 signed by STK-001 (the owner). Baseline: tag se/root/cdr-1.

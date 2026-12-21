@@ -109,3 +109,15 @@ from: STR-027
 approved: yes: the owner asked for the next gate review after PDR
 
 The Project Plan's gate table gains CDR (critical design review) with owner sign-off. CDR judges the build delivered since PDR (TSK-012 to TSK-025, CHG-008 to CHG-014, M7) against the baselined requirements and design before the remaining interface freezes.
+
+## CHG-016 Freeze IF-001 and IF-007
+from: IF-001, IF-007
+approved: yes: the owner approved closing the CDR 1 critical action
+
+CDR 1 critical action (Q3). IF-001 freezes: its freeze condition in the Project Plan is met, since the M6 protocol additions pass test_IF_001_fake_executor_round_trips_step_and_report_to_done and test_SYR_015_second_harness_runs_task. IF-007 freezes at the owner's M7 approval (se/reviews/m7-1.md). Both now change only through an approved CHG (STR-024). IF-004 stays provisional until adapters/maki/e2e/run.sh passes.
+
+## CHG-017 Model names removed from signed gate records
+from: STR-035
+approved: yes: the owner directed that work products name no model, recorded for CDR 1 Q4
+
+Records the one-line edit made after signature to se/reviews/strr-1.md, sfr-1.md, sdr-1.md and pdr-1.md: each assessor line named a model and now reads `Assessor: read-only.`. The findings, verdicts and sign-off lines are unchanged.
