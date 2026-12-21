@@ -106,7 +106,6 @@ pub fn build(p: &Project, records: &[Record], fingerprint: Option<&str>, environ
     // Matrix membership: leaf requirements carry verification; their ancestors
     // are verified through them, so they appear with a rolled-up status.
     let kids = children_map(p);
-    let _leaf: Vec<&Item> = Vec::new();
     let in_matrix = |i: &Item| {
         let mut seen = vec![i.id.clone()];
         let mut frontier = vec![i.id.clone()];

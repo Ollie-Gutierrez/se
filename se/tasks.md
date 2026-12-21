@@ -252,7 +252,7 @@ CHG-027. Today every signed record is stamped with and judged against `git::fing
 ## TSK-034 An inspects: scope must name files
 see: SYR-022
 after: TSK-033
-status: todo
+status: done
 owns: crates/se-core/src/check.rs, crates/se-core/src/git.rs, crates/se-core/src/vcrm.rs, crates/se-cli/tests/signed_scope_files.rs
 
 TSK-033 review follow-up. An `inspects:` pattern that matches only directories gives a scoped fingerprint over no files, which never changes, so the signature can never go stale; `se check` (check.rs:483) expands the pattern without the file filter git.rs:83-89 applies, so it does not report this. `se check` must report an `inspects:` pattern that matches no file, counting files only, with the same expansion the fingerprint uses; share one function between them so they cannot drift. Remove the unused `_leaf` binding at vcrm.rs:109. Tests run the se binary on fixture projects: a pattern matching only a directory fails `se check` naming the pattern; a pattern like `dir/**` that reaches files passes. The test writer writes only test files and must not mark any test ignored.

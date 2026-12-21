@@ -70,15 +70,24 @@ fn hash_stdin(root: &Path, content: &str) -> Result<String, String> {
     ok_stdout(child.wait_with_output().map_err(|e| format!("cannot run git: {e}"))?, "git hash-object")
 }
 
+/// The files matching `patterns`, paths relative to `root` and `se/` files
+/// included, sorted and deduped, counting only what is a file: the expansion
+/// behind [`scoped_fingerprint`], shared with the `inspects:` check so a
+/// pattern naming only a directory or a name that is no file matches no file.
+pub fn scoped_files(root: &Path, patterns: &[&str]) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = patterns.iter().flat_map(|g| crate::glob::expand(root, g)).collect();
+    files.sort();
+    files.dedup();
+    files.retain(|f| root.join(f).is_file());
+    files
+}
+
 /// Content fingerprint of only the files matching `patterns`, paths relative
 /// to `root` and `se/` files included: a hash over the sorted path and blob
 /// pairs of the matching files. Unlike [`fingerprint`], a record signed for
 /// an item naming `inspects:` patterns is judged against this.
 pub fn scoped_fingerprint(root: &Path, patterns: &[&str]) -> Result<String, String> {
-    let mut files: Vec<PathBuf> = patterns.iter().flat_map(|g| crate::glob::expand(root, g)).collect();
-    files.sort();
-    files.dedup();
-    files.retain(|f| root.join(f).is_file());
+    let files = scoped_files(root, patterns);
     let paths: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
     let blobs = if paths.is_empty() {
         String::new()

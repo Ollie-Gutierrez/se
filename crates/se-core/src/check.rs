@@ -1,6 +1,6 @@
 //! Structural checks (spec Appendix C "Always", as far as M1 reaches).
 
-use crate::glob;
+use crate::git;
 use crate::item::{Id, Item, first_word};
 use crate::plan::{self, PLAN_FILE};
 use crate::project::Project;
@@ -478,9 +478,12 @@ pub fn check(p: &Project, strict: bool) -> Vec<Finding> {
         }
 
         // `inspects:` names the files a signed record is judged against, so a
-        // pattern matching nothing would pin the signature to no code at all.
+        // pattern matching no file would pin the signature to no code at all.
+        // Only a file counts, by the same expansion the scoped fingerprint
+        // uses, so a pattern naming a directory or a name that is no file
+        // matches nothing.
         for pat in i.list("inspects") {
-            if glob::expand(&p.root, pat).is_empty() {
+            if git::scoped_files(&p.root, &[pat]).is_empty() {
                 add(
                     Severity::Error,
                     "inspects-empty",
