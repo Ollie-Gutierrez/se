@@ -6,19 +6,6 @@ use std::process::Command;
 
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn scratch(_name: &str) -> common::TempProject {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/basic");
     let dst = common::TempProject::new();

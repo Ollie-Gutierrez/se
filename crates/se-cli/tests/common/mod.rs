@@ -2,7 +2,8 @@
 //!
 //! DR-007 / CHG-028: every test builds its scratch project through
 //! [`TempProject`], which removes the directory when it is dropped, so a
-//! panicking test cleans up its temporary project too.
+//! panicking test cleans up its temporary project too. CHG-029: the guard
+//! derefs to its path, so tests pass it wherever a path is expected.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,6 +38,21 @@ impl TempProject {
 impl Drop for TempProject {
     /// Removes the directory the guard owns: the test ends, pass or fail.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        if let Err(e) = std::fs::remove_dir_all(&self.path) {
+            eprintln!("cannot remove {}: {e}", self.path.display());
+        }
+    }
+}
+
+impl std::ops::Deref for TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
     }
 }

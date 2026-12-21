@@ -7,19 +7,6 @@ use std::process::Command;
 
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn sh(dir: &Path, cmd: &str) {
     let ok = Command::new("sh").arg("-c").arg(cmd).current_dir(dir).status().unwrap().success();
     assert!(ok, "{cmd}");

@@ -36,6 +36,8 @@ impl TempProject {
 impl Drop for TempProject {
     /// Removes the directory the guard owns: the test ends, pass or fail.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        if let Err(e) = std::fs::remove_dir_all(&self.path) {
+            eprintln!("cannot remove {}: {e}", self.path.display());
+        }
     }
 }

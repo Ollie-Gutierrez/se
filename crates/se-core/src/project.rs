@@ -6,6 +6,7 @@ use crate::schema::{NON_ITEM_DIRS, NON_ITEM_FILES};
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const SE_DIR: &str = "se";
 
@@ -156,9 +157,61 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
+/// A fresh unique path under the environment temporary directory, named
+/// `se-<prefix>-<stamp>-<pid>` so concurrent callers never collide: the
+/// crate's unit tests build their scratch projects in it, and `git.rs`
+/// builds its throwaway index the same way.
+pub fn scratch_dir(prefix: &str) -> PathBuf {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("unix clock").as_nanos();
+    std::env::temp_dir().join(format!("se-{prefix}-{stamp}-{id}-{}", std::process::id()))
+}
+
+/// The unit tests' counterpart of the guard `tests/common` gives the
+/// integration tests: unit tests cannot reach `tests/common`, so the crate
+/// carries the guard itself (DR-007).
+#[cfg(test)]
+pub(crate) mod test_common {
+    use std::path::{Path, PathBuf};
+
+    /// Owns a fresh unique directory under the environment temporary
+    /// directory; `Drop` removes it, nested files and directories included,
+    /// when the test ends, pass or fail, so a panicking test leaves nothing
+    /// behind.
+    pub(crate) struct TempProject {
+        path: PathBuf,
+    }
+
+    impl TempProject {
+        /// Creates a fresh unique directory named after `prefix`.
+        pub(crate) fn new(prefix: &str) -> Self {
+            let path = super::scratch_dir(prefix);
+            std::fs::create_dir_all(&path).expect("unique test directory");
+            Self { path }
+        }
+
+        /// Path of the directory the guard owns.
+        pub(crate) fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempProject {
+        /// Removes the directory the guard owns: the test ends, pass or fail.
+        fn drop(&mut self) {
+            if let Err(e) = std::fs::remove_dir_all(&self.path) {
+                eprintln!("cannot remove {}: {e}", self.path.display());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use super::test_common::TempProject;
 
     #[test]
     fn node_names_from_paths() {
@@ -176,12 +229,11 @@ mod tests {
 
     #[test]
     fn loads_child_systems_of_interest() {
-        let dir = std::env::temp_dir().join(format!("se-systems-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempProject::new("systems");
         for d in ["se", "engine/se/nodes/render", "engine/pump/se", "bus/se", "src"] {
-            std::fs::create_dir_all(dir.join(d)).unwrap();
+            std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
-        let file = |p: &str, src: &str| std::fs::write(dir.join(p), src).unwrap();
+        let file = |p: &str, src: &str| std::fs::write(dir.path().join(p), src).unwrap();
         file("se/requirements.md", "# R\n\n## SYR-001 Parent\nfrom: STR-001\nclass: functional\n");
         file("engine/se/requirements.md", "# R\n\n## SSR-001 Engine input\nfrom: SYR-001\n");
         file("engine/se/nodes/render/design.md", "# D\n\n## DR-001 Render\nfrom: SYR-001\n");
@@ -189,11 +241,10 @@ mod tests {
         file("bus/se/requirements.md", "# R\n\n## SSR-003 Bus input\nfrom: SYR-001\n");
         file("src/main.rs", "fn main() {}\n");
 
-        let p = Project::load(&dir).unwrap();
+        let p = Project::load(dir.path()).unwrap();
         let nodes: Vec<String> = p.items().map(|i| Project::node_of(&i.file)).collect();
         assert_eq!(nodes, ["bus", "engine/pump", "engine/render", "engine", "root"].map(str::to_owned));
         assert!(p.get(&Id::parse("SSR-001").unwrap()).is_some());
         assert!(p.get(&Id::parse("SSR-003").unwrap()).is_some());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

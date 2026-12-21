@@ -34,3 +34,5 @@
 - TSK-033 done: Signed evidence judged against what it inspected
 - TSK-034 done: An inspects: scope must name files
 - TSK-035 done: Tests remove their temporary projects
+- TSK-036 done: Temp-directory guard covers unit tests
+- TSK-037 done: Approved locked-test edits in-session; no file changes at gate time

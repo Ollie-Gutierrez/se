@@ -42,19 +42,6 @@ const GATE: &str = "#!/bin/sh\nexit 0\n";
 
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn project(_name: &str) -> common::TempProject {
     let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();

@@ -136,19 +136,6 @@ The system shall save the inspected file and name.
 
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn project(_name: &str, items: &str) -> common::TempProject {
     let root = common::TempProject::new();
     for d in ["se", "src/lib", "guides"] {

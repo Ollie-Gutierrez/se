@@ -73,19 +73,6 @@ fn plan_src(extra: &str) -> String {
 /// A committed git project whose plan is clean, tagged as baseline se/root/base.
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn git_project(_name: &str) -> common::TempProject {
     let dst = common::TempProject::new();
     copy(&repo().join("tests/fixtures/projects/basic"), &dst);

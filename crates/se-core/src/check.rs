@@ -975,20 +975,21 @@ fn dfs(
 mod tests {
     use super::*;
 
-    fn project(files: &[(&str, &str)]) -> Project {
-        let dir = std::env::temp_dir().join(format!("se-dup-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("se")).unwrap();
+    use crate::project::test_common::TempProject;
+
+    fn project(files: &[(&str, &str)]) -> (Project, TempProject) {
+        let dir = TempProject::new("dup");
+        std::fs::create_dir_all(dir.path().join("se")).unwrap();
         for (name, src) in files {
-            std::fs::write(dir.join(format!("se/{name}")), src).unwrap();
+            std::fs::write(dir.path().join(format!("se/{name}")), src).unwrap();
         }
-        Project::load(&dir).unwrap()
+        (Project::load(dir.path()).unwrap(), dir)
     }
 
     #[test]
     #[allow(non_snake_case)]
     fn test_DEF_001_duplicate_titles_rejected() {
-        let p = project(&[(
+        let (p, _dir) = project(&[(
             "requirements.md",
             "# R
 
@@ -1012,7 +1013,7 @@ The system shall also add.
         let fs = check(&p, false);
         assert!(fs.iter().any(|f| f.code == "duplicate-title" && f.item.as_deref() == Some("STR-002")), "{fs:?}");
 
-        let p = project(&[(
+        let (p, _dir) = project(&[(
             "requirements.md",
             "# R
 
@@ -1034,7 +1035,6 @@ The system shall join.
 ",
         )]);
         assert!(!check(&p, false).iter().any(|f| f.code == "duplicate-title"));
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("se-dup-{}", std::process::id())));
     }
 
     /// STR-010: a systemic defect closes only with `enforced:` naming an
@@ -1042,14 +1042,13 @@ The system shall join.
     #[test]
     #[allow(non_snake_case)]
     fn test_STR_010_systemic_defect_closes_only_with_a_named_check() {
-        let dir = std::env::temp_dir().join(format!("se-str010-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("se")).unwrap();
-        std::fs::create_dir_all(dir.join("tests")).unwrap();
-        std::fs::write(dir.join("tests/export.rs"), "").unwrap();
+        let dir = TempProject::new("str010");
+        std::fs::create_dir_all(dir.path().join("se")).unwrap();
+        std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+        std::fs::write(dir.path().join("tests/export.rs"), "").unwrap();
         let load = |src: &str| {
-            std::fs::write(dir.join("se/changes.md"), src).unwrap();
-            Project::load(&dir).unwrap()
+            std::fs::write(dir.path().join("se/changes.md"), src).unwrap();
+            Project::load(dir.path()).unwrap()
         };
         let flags = |p: &Project| {
             check(p, false).into_iter().filter(|f| f.item.as_deref() == Some("DEF-001")).collect::<Vec<_>>()
@@ -1084,8 +1083,6 @@ The system shall join.
         assert!(fs.is_empty(), "a retired systemic defect owes no check: {fs:?}");
         let fs = flags(&load("# Changes\n\n## DEF-001 Label typo in one export\n\nA one-off defect.\n"));
         assert!(fs.is_empty(), "a one-off defect owes no check: {fs:?}");
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// STR-033: a live high risk closes only by naming its mitigation, and a
@@ -1094,12 +1091,11 @@ The system shall join.
     #[test]
     #[allow(non_snake_case)]
     fn test_STR_033_risks_and_assumptions_track_to_closure() {
-        let dir = std::env::temp_dir().join(format!("se-str033-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("se")).unwrap();
+        let dir = TempProject::new("str033");
+        std::fs::create_dir_all(dir.path().join("se")).unwrap();
         let load = |src: &str| {
-            std::fs::write(dir.join("se/dareo.md"), src).unwrap();
-            Project::load(&dir).unwrap()
+            std::fs::write(dir.path().join("se/dareo.md"), src).unwrap();
+            Project::load(dir.path()).unwrap()
         };
         let flags = |p: &Project, id: &str| {
             check(p, false).into_iter().filter(|f| f.item.as_deref() == Some(id)).collect::<Vec<_>>()
@@ -1181,7 +1177,5 @@ The system shall join.
             "ASM-001",
         );
         assert!(fs.is_empty(), "a retired assumption owes no confirmation: {fs:?}");
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

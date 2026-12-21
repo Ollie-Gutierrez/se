@@ -35,19 +35,6 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
 
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn scratch(_name: &str) -> common::TempProject {
     let src = fixtures().join("basic");
     let dst = common::TempProject::new();

@@ -145,19 +145,6 @@ node: engine
 /// file the owner already keeps, or an `engine` child system of interest).
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn project(_name: &str, extra: &[(&str, &str)]) -> common::TempProject {
     let root = common::TempProject::new();
     let mut files: Vec<(&str, &str)> = vec![

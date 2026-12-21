@@ -89,19 +89,6 @@ const SUB_IMPL: &str = "echo $(($1 - $2))\n";
 /// or file glob, as the `## Mutation scope` section allows).
 mod common;
 
-impl std::ops::Deref for common::TempProject {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.path()
-    }
-}
-
-impl AsRef<Path> for common::TempProject {
-    fn as_ref(&self) -> &Path {
-        self.path()
-    }
-}
-
 fn project(_name: &str, scope: &str) -> common::TempProject {
     let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
