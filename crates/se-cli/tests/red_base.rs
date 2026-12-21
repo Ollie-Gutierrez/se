@@ -53,13 +53,13 @@ The calculator shall print the difference of two integers.
 const GATE: &str = r#"#!/bin/sh
 fast() { grep -q strict lint.conf; }
 tests() {
-  out="$SE_RESULTS/junit.xml"; echo '<testsuite>' > "$out"; rc=0
+  out="$SE_RESULTS/junit.xml"; echo '<testsuite>' > "$out"; trc=0
   for f in tests/*.sh; do
     [ -e "$f" ] || continue; n=$(basename "$f" .sh)
     if sh "$f" >/dev/null 2>&1; then echo "<testcase name=\"$n\"/>" >> "$out"
-    else echo "<testcase name=\"$n\"><failure/></testcase>" >> "$out"; rc=1; fi
+    else echo "<testcase name=\"$n\"><failure/></testcase>" >> "$out"; trc=1; fi
   done
-  echo '</testsuite>' >> "$out"; return $rc
+  echo '</testsuite>' >> "$out"; return $trc
 }
 case $1 in
   fast) fast ;;
