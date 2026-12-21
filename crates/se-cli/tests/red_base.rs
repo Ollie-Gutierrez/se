@@ -146,7 +146,7 @@ fn shipped(
     ];
     files.extend_from_slice(base_files);
     for (p, s) in &files {
-        std::fs::write(root.join(p), s).unwrap();
+        write(&root, p, s);
     }
     sh(
         &root,
