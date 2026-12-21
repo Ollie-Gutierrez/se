@@ -45,3 +45,7 @@
 - TSK-044 done: Tests for the assessor and symlink fixes
 - TSK-045 done: Review every code change
 - TSK-046 done: Owner rewinds a task
+- TSK-047 rewound to implementer: Red check against a base commit
+- TSK-047 rewound to implementer: Red check against a base commit
+- TSK-047 done: Red check against a base commit
+- TSK-048 done: Gate and review hardening follow-ups

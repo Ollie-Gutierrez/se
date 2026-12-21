@@ -50,3 +50,6 @@
 {"key":"TSK-045:70fcfc0c4624ab7daa4867cf36567e99555e7fb2:aee7ebe4ecb5e541","task":"TSK-045","verdict":"pass-with-actions"}
 {"key":"TSK-046:62a6b5fe9289307d5b8658baee04635287786e95:dc27d0a28fbbe4f4","task":"TSK-046","verdict":"pass-with-actions"}
 {"key":"EXT:8776290f9e437ddf133d71cc54ac52624cdeaefc","task":"EXT","verdict":"pass-with-actions"}
+{"key":"TSK-047:4e3394f9032a1ba1579f75b9176c817f46417a36:d20d23a0ffc449ca","task":"TSK-047","verdict":"fail"}
+{"key":"TSK-047:ce5301a757ee17fccc29cc0bfba65d796441d8b7:d20d23a0ffc449ca","task":"TSK-047","verdict":"pass-with-actions"}
+{"key":"TSK-048:d7ec8cea6b250c885017e9bbff3cdc67cd999efd:9d3a69bb3e5b61a6","task":"TSK-048","verdict":"pass-with-actions"}

@@ -666,7 +666,7 @@ pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, 
     // phase, so a later session starts again from the same point.
     let failures = if run.tampered.is_empty() {
         match run.role {
-            Role::TestEngineer => verify_writer(root, &p, &cfg, &items, &mut st, &kept, &mut msgs)?,
+            Role::TestEngineer => verify_writer(root, &p, &cfg, &t, &mut st, &kept, &mut msgs)?,
             Role::Implementer => verify_implementer(root, &p, &t, &items, &mut st, &kept, &mut msgs)?,
             Role::Assessor => verify_review(root, &t, &mut st, output, &mut msgs)?,
         }
@@ -803,15 +803,121 @@ fn rows_for(root: &Path, p: &Project, fp: Option<&str>) -> Vec<vcrm::Row> {
     vcrm::build(p, &c.records, fp, &envs).rows
 }
 
+/// The red check without a red-base (spec 9.3): the tests must fail on the tree
+/// as it stands, before the task's implementation exists.
+fn red_check_current(root: &Path, p: &Project, t_items: &[&Item]) -> Result<Vec<String>, String> {
+    let mut fail = Vec::new();
+    let test = gate::run(root, "test")?;
+    if let Some(u) = &test.unstamped {
+        fail.push(format!("gate test: {u}"));
+    }
+    let rows = rows_for(root, p, test.fingerprint.as_deref());
+    for i in t_items {
+        match rows.iter().find(|r| r.id == i.id.raw).map(|r| r.status) {
+            Some(Status::Failed) => {}
+            Some(Status::Satisfied) => fail.push(format!(
+                "red check: the tests for {} pass before implementation, so they do not test its criteria",
+                i.id
+            )),
+            _ => fail.push(format!("red check: no failing test result names {}; the tests must run and fail", i.id)),
+        }
+    }
+    Ok(fail)
+}
+
+/// CHG-034 (SYR-027): the red check of a task naming `red-base: <commit>`, for
+/// code that shipped before its tests. The current tree with the task's owned
+/// product files taken from that commit (absent there: removed) is exported and
+/// the `test` gate run on the clean copy, sandboxed as any gate run (TSK-041);
+/// each item's tests must fail there, and pass on the current tree through a
+/// clean `test` run. The base results are never evidence: they judged code
+/// that is not the current code (STR-008).
+fn red_check_base(
+    root: &Path,
+    p: &Project,
+    t: &Item,
+    cfg: &Config,
+    t_items: &[&Item],
+    base: &str,
+) -> Result<Vec<String>, String> {
+    let mut fail = Vec::new();
+    // Owned product files only: the plan's test paths are the writer's to
+    // change, never rolled back with the code.
+    let tree = git::snapshot(root, SNAP_EXCLUDES)?;
+    let product: Vec<PathBuf> = {
+        let owned = owns(t);
+        let patterns: Vec<&str> = owned.iter().map(String::as_str).collect();
+        // Paths owned in the current snapshot or at the base: a file deleted
+        // or renamed since the base is restored from it too.
+        let mut files = git::scoped_files(root, &patterns);
+        files.extend(
+            git::files_at(root, &tree, ".")
+                .into_iter()
+                .chain(git::files_at(root, base, "."))
+                .filter(|f| matches_any(f, &owned)),
+        );
+        files.sort();
+        files.dedup();
+        files.retain(|f| !matches_any(f, &cfg.test_paths));
+        files
+    };
+    let red = git::tree_at(root, &tree, base, &product)?;
+    let run = gate::run_red(root, "test", &red)?;
+    if let Some(u) = &run.unstamped {
+        fail.push(format!("gate test at red-base {base}: {u}"));
+    } else {
+        if run.records.is_empty() {
+            fail.push(format!(
+                "gate test at red-base {base} produced no test results:\n{}",
+                tail(&run.output, FEEDBACK_LINES)
+            ));
+        }
+        for i in t_items {
+            let mine: Vec<&evidence::Record> =
+                run.records.iter().filter(|r| r.kind == evidence::Kind::Verdict && r.item == i.id.raw).collect();
+            if mine.iter().any(|r| r.result != Some(evidence::Verdict::Fail)) {
+                fail.push(format!(
+                    "red check: the tests for {} do not fail at red-base {base}, so they do not test its criteria",
+                    i.id
+                ));
+            } else if mine.is_empty() {
+                fail.push(format!(
+                    "red check: no failing test result names {} at red-base {base}; the tests must run and fail there",
+                    i.id
+                ));
+            }
+        }
+    }
+    if run.unstamped.is_some() {
+        return Ok(fail);
+    }
+    // The tests must pass on the current tree: the code they test has shipped.
+    let now = gate::run_clean(root, "test")?;
+    if let Some(u) = &now.unstamped {
+        fail.push(format!("gate test: {u}"));
+    }
+    let rows = rows_for(root, p, now.fingerprint.as_deref());
+    for i in t_items {
+        if rows.iter().find(|r| r.id == i.id.raw).map(|r| r.status) != Some(Status::Satisfied) {
+            fail.push(format!(
+                "red check: the tests for {} must pass on the current tree; the code they test has shipped",
+                i.id
+            ));
+        }
+    }
+    Ok(fail)
+}
+
 fn verify_writer(
     root: &Path,
     p: &Project,
     cfg: &Config,
-    items: &[Item],
+    t: &Item,
     st: &mut TaskState,
     kept: &[PathBuf],
     msgs: &mut Vec<String>,
 ) -> Result<Vec<String>, String> {
+    let items: Vec<&Item> = task_items(p, t);
     let mut fail = Vec::new();
     let tests: Vec<PathBuf> =
         git::ls_files(root).unwrap_or_default().into_iter().filter(|f| matches_any(f, &cfg.test_paths)).collect();
@@ -819,7 +925,7 @@ fn verify_writer(
     // several IDs counts for none.
     let names: Vec<String> =
         tests.iter().flat_map(|f| test_names(f, &std::fs::read_to_string(root.join(f)).unwrap_or_default())).collect();
-    let t_items: Vec<&Item> = items.iter().filter(|i| needs_tests(i)).collect();
+    let t_items: Vec<&Item> = items.into_iter().filter(|i| needs_tests(i)).collect();
     for i in &t_items {
         if !names.iter().any(|n| evidence::ids_in_test_name(n) == [i.id.raw.clone()]) {
             fail.push(format!(
@@ -833,22 +939,16 @@ fn verify_writer(
         fail.push(format!("tests must pass lint and type checks: {f}"));
     }
     if fail.is_empty() {
-        let test = gate::run(root, "test")?;
-        if let Some(u) = &test.unstamped {
-            fail.push(format!("gate test: {u}"));
-        }
-        let rows = rows_for(root, p, test.fingerprint.as_deref());
-        for i in &t_items {
-            match rows.iter().find(|r| r.id == i.id.raw).map(|r| r.status) {
-                Some(Status::Failed) => {}
-                Some(Status::Satisfied) => fail.push(format!(
-                    "red check: the tests for {} pass before implementation, so they do not test its criteria",
-                    i.id
-                )),
-                _ => {
-                    fail.push(format!("red check: no failing test result names {}; the tests must run and fail", i.id))
-                }
-            }
+        // CHG-034 (SYR-027): a task naming `red-base: <commit>` shipped its
+        // code before its tests, so the red check judges the tests against the
+        // code before it shipped; without it, against the tree as it stands.
+        match t.get("red-base").map(str::trim).filter(|b| !b.is_empty()) {
+            Some(base) => match git::is_ancestor(root, base) {
+                Ok(true) => fail.extend(red_check_base(root, p, t, cfg, &t_items, base)?),
+                Ok(false) => fail.push(format!("red-base {base} is not an ancestor of HEAD")),
+                Err(e) => fail.push(e),
+            },
+            None => fail.extend(red_check_current(root, p, &t_items)?),
         }
     }
     if fail.is_empty() {

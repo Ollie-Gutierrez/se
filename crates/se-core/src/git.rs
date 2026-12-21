@@ -75,6 +75,51 @@ pub fn export(root: &Path, tree: &str, dir: &Path) -> Result<(), String> {
     r.map(|_| ())
 }
 
+/// The tree `tree` with `paths` taken from commit `rev` instead: each path's
+/// blob at that commit, or no entry when the commit lacks it (CHG-034). Built
+/// in a throwaway index, so the real index is untouched.
+pub fn tree_at(root: &Path, tree: &str, rev: &str, paths: &[PathBuf]) -> Result<String, String> {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let index = std::env::temp_dir().join(format!("se-red-index-{}-{nanos}", std::process::id()));
+    let r = tree_at_in(root, tree, rev, paths, &index);
+    let _ = std::fs::remove_file(&index);
+    r
+}
+
+fn tree_at_in(root: &Path, tree: &str, rev: &str, paths: &[PathBuf], index: &Path) -> Result<String, String> {
+    let run = |args: &[&str]| {
+        Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", index)
+            .output()
+            .map_err(|e| format!("cannot run git: {e}"))
+    };
+    ok_stdout(run(&["read-tree", tree])?, "git read-tree")?;
+    // Remove every path first, so a file replaced by a directory (or the
+    // reverse) at `rev` cannot clash with the current entries.
+    for p in paths {
+        let rel = p.display().to_string();
+        ok_stdout(run(&["update-index", "--force-remove", "--", &rel])?, "git update-index")?;
+    }
+    for p in paths {
+        let rel = p.display().to_string();
+        // The path's entry at `rev`, mode kept; anything else (absent there,
+        // or not a blob) leaves the red tree without it.
+        let entry = ok_stdout(git(root, &["ls-tree", "-z", rev, "--", &rel])?, "git ls-tree")?;
+        let entry = entry.trim_end_matches('\0');
+        if let Some((meta, _)) = entry.split_once('\t') {
+            let f: Vec<&str> = meta.split_whitespace().collect();
+            if f.len() == 3 && f[1] == "blob" {
+                let info = format!("{},{},{rel}", f[0], f[2]);
+                ok_stdout(run(&["update-index", "--add", "--replace", "--cacheinfo", &info])?, "git update-index")?;
+            }
+        }
+    }
+    ok_stdout(run(&["write-tree"])?, "git write-tree")
+}
+
 /// Content fingerprint of the code tree (everything outside `se/`). Evidence
 /// only counts against this fingerprint.
 pub fn fingerprint(root: &Path) -> Result<String, String> {
@@ -317,6 +362,20 @@ pub fn log_since(root: &Path, base: &str) -> Result<Vec<Commit>, String> {
         .collect();
     commits.reverse();
     Ok(commits)
+}
+
+/// Whether `rev` names a commit that is an ancestor of HEAD: the red-base a
+/// task names must be a commit the current code shipped from (CHG-034).
+pub fn is_ancestor(root: &Path, rev: &str) -> Result<bool, String> {
+    if rev.is_empty() || rev.starts_with('-') {
+        return Err(format!("red-base {rev:?} is not a commit"));
+    }
+    let o = git(root, &["merge-base", "--is-ancestor", rev, "HEAD"])?;
+    match o.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(format!("red-base {rev} is not a commit: {}", String::from_utf8_lossy(&o.stderr).trim())),
+    }
 }
 
 /// Whether git tracks `path` (relative to `root`).

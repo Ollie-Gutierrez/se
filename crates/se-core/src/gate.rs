@@ -19,6 +19,18 @@ pub struct GateRun {
     pub unstamped: Option<String>,
 }
 
+/// A red-base gate run (CHG-034, SYR-027): the gate in one mode on a clean
+/// export of a tree that is the current tree with a task's owned product files
+/// taken from its red-base commit, sandboxed like any gate run (TSK-041). The
+/// records it parsed come back for the caller to judge the tests against that
+/// code; they are neither stored nor stamped, so they are not evidence: they
+/// judged a tree that is not the current code (STR-008).
+pub struct RedRun {
+    pub output: String,
+    pub unstamped: Option<String>,
+    pub records: Vec<evidence::Record>,
+}
+
 fn bwrap_path() -> Option<std::path::PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|d| d.join("bwrap")).find(|p| p.is_file())
@@ -145,6 +157,65 @@ pub fn run(root: &Path, mode: &str) -> Result<GateRun, String> {
 /// is unchanged afterwards.
 pub fn run_clean(root: &Path, mode: &str) -> Result<GateRun, String> {
     run_in(root, mode, true)
+}
+
+/// Runs the gate in `mode` on a clean export of `tree`, the current tree with
+/// a task's owned product files taken from its red-base commit (see
+/// [`RedRun`]). Sandbox and tamper detection are those of any gate run.
+pub fn run_red(root: &Path, mode: &str, tree: &str) -> Result<RedRun, String> {
+    if !MODES.contains(&mode) {
+        return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
+    }
+    if !root.join(GATE_SCRIPT).is_file() {
+        return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("se-red-{}-{nanos}", std::process::id()));
+    let r = red_in(root, mode, tree, &dir, &results);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&results);
+    r
+}
+
+fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Result<RedRun, String> {
+    std::fs::create_dir(results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
+    let before = git::fingerprint(root)?;
+    git::export(root, tree, dir)?;
+    // Nothing may change the project while the gate judges its tests, `se/`
+    // included (CHG-030), even though the gate runs on a copy of it.
+    let watched = runner::gate_watch(root);
+    let watch = Watch::take(root);
+    let out = sandboxed(dir, &[mode.as_ref()], Some(results))
+        .and_then(|mut c| c.env("SE_RESULTS", results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
+    let out = match out {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = watch.check_and_restore();
+            return Err(e);
+        }
+    };
+    let tampered = watch.check_and_restore();
+    let after = git::fingerprint(root)?;
+    let mut output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let unstamped = if tampered {
+        Some("the gate changed se/ or git configuration; restored, and results are not evidence".to_owned())
+    } else if before != after {
+        Some("the code tree changed while the gate ran; results are not evidence".to_owned())
+    } else if cfg!(target_os = "linux") && output.contains("Read-only file system") {
+        Some("the gate tried to write outside its build output and was blocked; results are not evidence".to_owned())
+    } else {
+        None
+    };
+    // Parsed here, never stored: the records judged a tree that is not the
+    // current code, so they carry no fingerprint and are not evidence.
+    let plan = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
+    let parsed = evidence::ingest(root, &plan, results, None);
+    for p in &parsed.problems {
+        output.push_str(&format!("evidence: {p}\n"));
+    }
+    runner::note_gate_tamper(root, watched, mode, tampered)?;
+    Ok(RedRun { output, unstamped, records: parsed.records })
 }
 
 fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
