@@ -229,3 +229,9 @@ from: SYR-026, STR-007
 approved: yes: the owner asked to fix the CHG-033 findings; TSK-045 cannot finish while fixtures pin the old no-review path
 
 TSK-045's implementation of SYR-026 is right, but eleven existing tests expect a task that changes code to reach done straight after the implementer, with no review; SYR-026 now sends it to review. The implementer cannot change tests (its writable paths are its owned code), so these files are changed outside a session: where a test checks that the implementation was accepted, it now expects review; where it needs the task done (commits, resume, rounds), it finishes an assessor step with a single `VERDICT: pass`. No assertion about tampering, mutation, locking or evidence is weakened. Files: crates/se-cli/tests/runner.rs, crates/se-cli/tests/resume.rs, crates/se-cli/tests/mutation_scope.rs, crates/se-cli/tests/clean_verify.rs, crates/se-cli/tests/session_questions.rs. Reviewed as EXT in se/reviews/ledger.jsonl.
+
+## CHG-036 Fix the TSK-047 fixture; red check accepts panicking tests
+from: SYR-027, STR-008
+approved: yes: the owner asked to fix the CHG-033 findings; TSK-047 cannot finish while its locked test panics in setup
+
+The locked crates/se-cli/tests/red_base.rs wrote base files with std::fs::write without creating their directories (line 149), so every test panicked in setup and TSK-047's implementer could never pass. The fix uses the file's own `write` helper, which creates them; with it the tests fail on the pre-TSK-047 code at se's own assertions and pass on the implementation. Open finding: the red check counted those setup panics as the tests failing before implementation; it cannot tell a test that fails because the feature is missing from one that crashes. To be decided by the owner.
