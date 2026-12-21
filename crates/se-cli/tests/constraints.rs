@@ -3,7 +3,7 @@
 //! allowlist is computed by the core, never by an adapter (DR-004).
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SEMP: &str = "# SEMP
@@ -40,9 +40,23 @@ owns: src/add.sh
 
 const GATE: &str = "#!/bin/sh\nexit 0\n";
 
-fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-constraints-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for (p, s) in [

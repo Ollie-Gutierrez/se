@@ -99,9 +99,23 @@ esac
 const ADD_TEST: &str = "[ \"$(sh src/add.sh 2 3)\" = 5 ]\n";
 const ADD_IMPL: &str = "echo $(($1 + $2))\n";
 
-fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-runner-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for (p, s) in [
@@ -512,7 +526,7 @@ case $role in
 esac
 "#;
 
-fn key_setup(name: &str) -> PathBuf {
+fn key_setup(name: &str) -> common::TempProject {
     let root = project(name);
     write(&root, "mutate.ok", "");
     write(&root, "fake-agent.sh", KEY_AGENT);
@@ -526,7 +540,7 @@ fn key_setup(name: &str) -> PathBuf {
     root
 }
 
-fn key_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+fn key_task(name: &str, tiers: &[&str]) -> (common::TempProject, i32, String) {
     let root = key_setup(name);
     let mut args = vec!["run", "--task", "TSK-002", "--harness-file", "fake.toml"];
     for t in tiers {
@@ -705,7 +719,7 @@ fn test_STR_007_reviewer_takes_the_next_model_in_its_tier() {
     assert_eq!((model_of("implementer").as_str(), model_of("assessor").as_str()), ("m/a", "m/b"));
 }
 
-fn limited_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
+fn limited_task(name: &str, tiers: &[&str]) -> (common::TempProject, i32, String) {
     limited_task_with(
         name,
         tiers,
@@ -714,7 +728,12 @@ fn limited_task(name: &str, tiers: &[&str]) -> (PathBuf, i32, String) {
     )
 }
 
-fn limited_task_with(name: &str, tiers: &[&str], bad: &str, timeout: Option<&str>) -> (PathBuf, i32, String) {
+fn limited_task_with(
+    name: &str,
+    tiers: &[&str],
+    bad: &str,
+    timeout: Option<&str>,
+) -> (common::TempProject, i32, String) {
     let root = project(name);
     write(&root, "mutate.ok", "");
     write(

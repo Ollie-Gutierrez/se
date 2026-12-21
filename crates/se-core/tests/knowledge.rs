@@ -1,6 +1,8 @@
 #![allow(non_snake_case)]
 //! IF-007: the files knowledge provides load in the shapes their consumers need.
 
+mod common;
+
 use se_core::harness::Template;
 use se_core::item::{Attr, Id, Item};
 use se_core::lint::{SolutionTerms, lint_item};
@@ -12,9 +14,9 @@ fn knowledge() -> PathBuf {
 }
 
 /// A minimal project the brief compiler can compile a brief from.
-fn brief_project() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-if007-brief-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn brief_project() -> common::TempProject {
+    let proj = common::TempProject::new();
+    let root = proj.path();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::write(root.join("se/project-plan.md"), "# SEMP\n\n## Test paths\n\n- tests/**\n").unwrap();
     std::fs::write(
@@ -27,7 +29,7 @@ fn brief_project() -> PathBuf {
         "# Tasks\n\n## TSK-001 Sample task\nsee: STR-001\nstatus: todo\nowns: src/**\n",
     )
     .unwrap();
-    root
+    proj
 }
 
 /// Every file under knowledge/prompts, sorted so failures name one file.
@@ -75,7 +77,8 @@ fn test_IF_007_knowledge_files_load() {
     // Every file under knowledge/prompts is loaded by the brief compiler:
     // each is a plain-text prompt whose stem names a role, and a brief
     // compiles for that role.
-    let fixture = brief_project();
+    let proj = brief_project();
+    let fixture = proj.path().to_path_buf();
     for p in prompt_files() {
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         assert!(!text.trim().is_empty(), "{} is empty", p.display());
@@ -88,7 +91,6 @@ fn test_IF_007_knowledge_files_load() {
         assert!(brief.contains("TSK-001"), "the brief for {stem} carries no task");
         assert!(brief.contains(&format!("Role: {stem}.")), "the brief for {stem} names no role");
     }
-    let _ = std::fs::remove_dir_all(&fixture);
 
     let t = Template::load("maki", Some(&k.join("harnesses/maki.toml"))).expect("template parses");
     assert!(!t.command.is_empty());

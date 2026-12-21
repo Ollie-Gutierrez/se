@@ -1,9 +1,8 @@
 //! Shared helpers for se-cli integration tests.
 //!
-//! STUB for DR-007 / CHG-028: this module scaffolds the guard API the tests
-//! expect. The implementer must complete it: a `Drop` impl that removes the
-//! owned directory, so every test cleans up its temporary project whether it
-//! passes or panics, and then convert the test files to use the guard.
+//! DR-007 / CHG-028: every test builds its scratch project through
+//! [`TempProject`], which removes the directory when it is dropped, so a
+//! panicking test cleans up its temporary project too.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,9 +11,8 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Owns a fresh unique directory under the environment temporary directory.
 ///
-/// STUB: `new` and `path` exist, but the `Drop` impl that removes the
-/// directory (DR-007: tests remove every temporary project they create) is
-/// deliberately missing; the implementer must add it.
+/// DR-007: tests remove every temporary project they create, so the guard
+/// removes its directory when it is dropped.
 pub struct TempProject {
     path: PathBuf,
 }
@@ -33,5 +31,12 @@ impl TempProject {
     /// Path of the directory the guard owns.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+impl Drop for TempProject {
+    /// Removes the directory the guard owns: the test ends, pass or fail.
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
     }
 }

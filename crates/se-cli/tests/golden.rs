@@ -33,10 +33,24 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
     )
 }
 
-fn scratch(name: &str) -> PathBuf {
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn scratch(_name: &str) -> common::TempProject {
     let src = fixtures().join("basic");
-    let dst = std::env::temp_dir().join(format!("se-golden-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+    let dst = common::TempProject::new();
     copy(&src, &dst);
     dst
 }

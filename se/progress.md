@@ -33,3 +33,4 @@
 - TSK-032 done: TRR 1 open review actions
 - TSK-033 done: Signed evidence judged against what it inspected
 - TSK-034 done: An inspects: scope must name files
+- TSK-035 done: Tests remove their temporary projects

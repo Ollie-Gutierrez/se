@@ -47,6 +47,21 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
 fn sh(root: &Path, cmd: &str) {
     let ok = Command::new("sh").arg("-c").arg(cmd).current_dir(root).status().unwrap();
     assert!(ok.success(), "{cmd}");
@@ -69,10 +84,9 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
 
 /// Scratch git project with TSK-001 done, a passing gate script, committed and
 /// tagged as a baseline.
-fn baselined(name: &str) -> PathBuf {
+fn baselined(_name: &str) -> common::TempProject {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/basic");
-    let dst = std::env::temp_dir().join(format!("se-str040-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+    let dst = common::TempProject::new();
     copy(&src, &dst);
     std::fs::write(dst.join("se/gate"), GATE).unwrap();
     let tasks = dst.join("se/tasks.md");
@@ -88,11 +102,10 @@ fn baselined(name: &str) -> PathBuf {
 /// A fresh `git clone` of `src`: the same history and tags, but a reflog that
 /// records no commit made in `src`, only the clone itself, so external
 /// changes cannot be found by reading the reflog.
-fn fresh_clone(src: &Path, name: &str) -> PathBuf {
-    let dst = std::env::temp_dir().join(format!("se-str040-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+fn fresh_clone(src: &Path, _name: &str) -> common::TempProject {
+    let dst = common::TempProject::new();
     let cmd = format!("git clone -q '{}' '{}'", src.display(), dst.display());
-    sh(&std::env::temp_dir(), &cmd);
+    sh(&dst, &cmd);
     dst
 }
 

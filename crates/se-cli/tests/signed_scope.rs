@@ -4,7 +4,7 @@
 //! Gate results are never scoped, and a pattern matching no file is an error.
 //! Every test drives the se binary on a scratch git fixture project.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 fn sh(dir: &Path, cmd: &str) {
@@ -114,9 +114,23 @@ inspects: docs/missing-*.md
 The system shall save a file that does not exist.
 ";
 
-fn project(name: &str, items: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-signed-scope-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str, items: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     for d in ["se", "src"] {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }

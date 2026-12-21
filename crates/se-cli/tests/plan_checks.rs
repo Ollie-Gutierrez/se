@@ -71,9 +71,23 @@ fn plan_src(extra: &str) -> String {
 }
 
 /// A committed git project whose plan is clean, tagged as baseline se/root/base.
-fn git_project(name: &str) -> PathBuf {
-    let dst = std::env::temp_dir().join(format!("se-plancheck-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn git_project(_name: &str) -> common::TempProject {
+    let dst = common::TempProject::new();
     copy(&repo().join("tests/fixtures/projects/basic"), &dst);
     std::fs::write(dst.join("se/dareo.md"), MITIGATED).unwrap();
     std::fs::write(dst.join("se/project-plan.md"), plan_src("")).unwrap();

@@ -37,9 +37,23 @@ fn basic() -> PathBuf {
 }
 
 /// A copy of the basic fixture to run the binary against.
-fn project(name: &str) -> PathBuf {
-    let dst = std::env::temp_dir().join(format!("se-str029-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let dst = common::TempProject::new();
     copy(&basic(), &dst);
     dst
 }

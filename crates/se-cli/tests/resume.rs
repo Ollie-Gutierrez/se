@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SEMP: &str = "# SEMP\n\n## Test paths\n\n- tests/**\n\n## Toolchain files\n\n- lint.conf\n";
@@ -97,9 +97,23 @@ fn sh(root: &Path, cmd: &str) {
     assert!(Command::new("sh").arg("-c").arg(cmd).current_dir(root).status().unwrap().success(), "{cmd}");
 }
 
-fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-str039-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for (p, s) in [
@@ -183,7 +197,7 @@ fn sessions(root: &Path, task: &str, role: &str) -> usize {
 
 /// A run killed mid task: the writer locked and committed its test, the
 /// implementer wrote the product code, and the run died before reporting.
-fn killed(name: &str) -> (PathBuf, Value) {
+fn killed(name: &str) -> (common::TempProject, Value) {
     let root = project(name);
     let (code, out) = se(&root, &["run", "--task", "TSK-001", "--harness-file", "fake.toml"]);
     assert_eq!(code, 137, "the run is killed mid task: {out}");

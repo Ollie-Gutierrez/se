@@ -39,9 +39,23 @@ fn copy(from: &Path, to: &Path) {
 }
 
 /// A copy of the basic fixture to run the binary against.
-fn project(name: &str) -> PathBuf {
-    let dst = std::env::temp_dir().join(format!("se-str030-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let dst = common::TempProject::new();
     copy(&basic(), &dst);
     dst
 }
@@ -183,9 +197,8 @@ fn semp_src(tailoring: &str) -> String {
 }
 
 /// A git project with one open task, its plan carrying `tailoring`.
-fn session_project(name: &str, tailoring: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-str030-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn session_project(_name: &str, tailoring: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     let semp = semp_src(tailoring);

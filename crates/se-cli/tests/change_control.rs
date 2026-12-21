@@ -16,16 +16,30 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
 fn sh(root: &Path, cmd: &str) {
     let ok = Command::new("sh").arg("-c").arg(cmd).current_dir(root).status().unwrap();
     assert!(ok.success(), "{cmd}");
 }
 
 /// Scratch git project with TSK-001 done, committed and tagged as a baseline.
-fn baselined(name: &str) -> PathBuf {
+fn baselined(_name: &str) -> common::TempProject {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/basic");
-    let dst = std::env::temp_dir().join(format!("se-chg-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
+    let dst = common::TempProject::new();
     copy(&src, &dst);
     let tasks = dst.join("se/tasks.md");
     let t = std::fs::read_to_string(&tasks).unwrap().replacen("status: todo", "status: done", 1);

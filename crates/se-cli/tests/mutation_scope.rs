@@ -4,7 +4,7 @@
 //! outside the scope no mutation run is required.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SEMP: &str = "# SEMP
@@ -87,9 +87,23 @@ const SUB_IMPL: &str = "echo $(($1 - $2))\n";
 
 /// A project whose plan scopes mutation testing to `scope` (a requirement ID
 /// or file glob, as the `## Mutation scope` section allows).
-fn project(name: &str, scope: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-str006-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str, scope: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     let semp = format!("{SEMP}\n## Mutation scope\n\n- {scope}\n");

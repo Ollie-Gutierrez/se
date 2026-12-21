@@ -1,6 +1,8 @@
 //! Baselines, volatility, key requirements, interface maturity (STR-047, STR-048, STR-024).
 #![allow(non_snake_case)]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -32,17 +34,17 @@ fn se(root: &Path, args: &[&str]) -> (i32, String) {
 
 const IF_MD: &str = "# Interfaces\n\n## IF-001 Export port\nbetween: EL-001, EL-002\nprovider: EL-001\nconsumer: EL-002\nmaturity: provisional\nverify: T\ncriteria: The port accepts a project.\n\nThe exporter shall provide the port.\n";
 
-fn project(name: &str) -> PathBuf {
+fn project() -> common::TempProject {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/projects/basic");
-    let dst = std::env::temp_dir().join(format!("se-bl-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dst);
-    copy(&src, &dst);
+    let proj = common::TempProject::new();
+    let dst = proj.path();
+    copy(&src, dst);
     std::fs::write(dst.join("se/interfaces.md"), IF_MD).unwrap();
     sh(
-        &dst,
+        dst,
         "git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm one && git tag se/root/one",
     );
-    dst
+    proj
 }
 
 fn append(root: &Path, file: &str, text: &str) {
@@ -57,7 +59,8 @@ fn tag_two(root: &Path) {
 
 #[test]
 fn test_STR_047_volatility_counts_added_changed_removed() {
-    let root = project("str047");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     append(
         &root,
         "se/requirements.md",
@@ -76,7 +79,8 @@ fn test_STR_047_volatility_counts_added_changed_removed() {
 
 #[test]
 fn test_STR_047_volatility_counts_removed() {
-    let root = project("str047r");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let p = root.join("se/requirements.md");
     let s = std::fs::read_to_string(&p).unwrap();
     std::fs::write(&p, s.split("## SYR-001").next().unwrap()).unwrap();
@@ -89,7 +93,8 @@ fn test_STR_047_volatility_counts_removed() {
 
 #[test]
 fn test_STR_048_key_designation_listable() {
-    let root = project("str048");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let (code, out) = se(&root, &["item", "list", "--key"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("SYR-001"), "{out}");
@@ -98,7 +103,8 @@ fn test_STR_048_key_designation_listable() {
 
 #[test]
 fn test_STR_048_absence_of_designation_is_reported() {
-    let root = project("str048b");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let (code, out) = se(&root, &["item", "show", "STR-001"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("key: no"), "{out}");
@@ -106,7 +112,8 @@ fn test_STR_048_absence_of_designation_is_reported() {
 
 #[test]
 fn test_STR_024_report_names_changed_interface() {
-    let root = project("str024");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let p = root.join("se/interfaces.md");
     let s = std::fs::read_to_string(&p).unwrap().replace("provisional", "frozen");
     std::fs::write(&p, s).unwrap();
@@ -119,7 +126,8 @@ fn test_STR_024_report_names_changed_interface() {
 
 #[test]
 fn test_STR_024_maturity_change_without_chg_fails_check() {
-    let root = project("str024c");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let (code, out) = se(&root, &["check"]);
     assert_eq!(code, 0, "unchanged must pass: {out}");
     let p = root.join("se/interfaces.md");
@@ -132,7 +140,8 @@ fn test_STR_024_maturity_change_without_chg_fails_check() {
 
 #[test]
 fn test_STR_024_a_longer_interface_id_does_not_clear_the_error() {
-    let root = project("longid");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let s = std::fs::read_to_string(root.join("se/interfaces.md")).unwrap();
     std::fs::write(root.join("se/interfaces.md"), s.replace("provisional", "frozen")).unwrap();
     append(&root, "se/changes.md", "## CHG-001 Unrelated\nfrom: SYR-001\n\nIF-0010 is untouched.\n");
@@ -143,7 +152,8 @@ fn test_STR_024_a_longer_interface_id_does_not_clear_the_error() {
 
 #[test]
 fn test_STR_024_a_chg_clears_the_maturity_error() {
-    let root = project("chgclears");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     let s = std::fs::read_to_string(root.join("se/interfaces.md")).unwrap();
     std::fs::write(root.join("se/interfaces.md"), s.replace("provisional", "frozen")).unwrap();
     append(&root, "se/changes.md", "## CHG-001 Freeze the port\nfrom: IF-001\n");
@@ -153,7 +163,8 @@ fn test_STR_024_a_chg_clears_the_maturity_error() {
 
 #[test]
 fn test_STR_024_report_names_a_deleted_interface() {
-    let root = project("deleted");
+    let proj = project();
+    let root = proj.path().to_path_buf();
     std::fs::write(root.join("se/interfaces.md"), "# Interfaces\n").unwrap();
     tag_two(&root);
     let (code, out) = se(&root, &["baseline", "report", "se/root/one", "se/root/two"]);

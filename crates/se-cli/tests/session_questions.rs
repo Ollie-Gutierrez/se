@@ -26,7 +26,7 @@
 //! deleted from it is reverted at the CLI level.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SEMP: &str = "# SEMP
@@ -143,9 +143,23 @@ node: engine
 
 /// A git fixture project with TSK-001 open, plus any extra files (a questions
 /// file the owner already keeps, or an `engine` child system of interest).
-fn project(name: &str, extra: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-tsk031-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str, extra: &[(&str, &str)]) -> common::TempProject {
+    let root = common::TempProject::new();
     let mut files: Vec<(&str, &str)> = vec![
         ("se/project-plan.md", SEMP),
         ("se/requirements.md", ITEMS),

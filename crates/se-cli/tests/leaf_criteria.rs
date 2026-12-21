@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -83,8 +85,8 @@ fn DR_006_every_task_brief_stays_under_20000_tokens() {
 /// 20000 tokens fails the brief-size check, so an element that size splits.
 #[test]
 fn DR_006_brief_passing_20000_tokens_fails_the_brief_size_check() {
-    let root = std::env::temp_dir().join(format!("se-dr006-big-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let proj = common::TempProject::new();
+    let root = proj.path().to_path_buf();
     copy(&repo().join("tests/fixtures/projects/basic"), &root);
     // One task whose own statement is large enough that the compiled brief
     // crosses the trigger for every role.

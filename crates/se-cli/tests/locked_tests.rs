@@ -2,7 +2,7 @@
 //! STR-002: a locked test changes only when a CHG approved by the owner cites it.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SEMP: &str = "# SEMP\n\n## Test paths\n\n- tests/**\n\n## Toolchain files\n\n- lint.conf\n";
@@ -46,9 +46,23 @@ fn sh(root: &Path, cmd: &str) {
     assert!(Command::new("sh").arg("-c").arg(cmd).current_dir(root).status().unwrap().success(), "{cmd}");
 }
 
-fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-str002-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn project(_name: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for (p, s) in [
@@ -93,7 +107,7 @@ fn read(root: &Path, p: &str) -> String {
 }
 
 /// Test writer locks the test; returns the project at the implementer phase.
-fn locked(name: &str) -> PathBuf {
+fn locked(name: &str) -> common::TempProject {
     let root = project(name);
     let a = json(&root, &["step", "--task", "TSK-001"]);
     write(&root, TPATH, TEST);

@@ -2,9 +2,11 @@
 //! IF-003: the evidence adapters produce records that validate against the
 //! record schema, and a record that breaks the schema is rejected.
 
+mod common;
+
 use se_core::evidence::{self, Kind, Record, Verdict};
 use se_core::plan::Plan;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const SEMP: &str = "# SEMP
 
@@ -30,18 +32,19 @@ while IFS=, read -r item metric value unit; do
 done < "$1"
 "#;
 
-fn scratch(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-if003-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn scratch() -> common::TempProject {
+    let proj = common::TempProject::new();
+    let root = proj.path();
     for d in ["se/.results/full", "tools/csv-fixture"] {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
-    root
+    proj
 }
 
 #[test]
 fn test_IF_003_adapters_validate_records_and_reject_a_broken_one() {
-    let root = scratch("adapters");
+    let proj = scratch();
+    let root = proj.path().to_path_buf();
     let w = |p: &str, s: &str| std::fs::write(root.join(p), s).unwrap();
     w("se/.results/full/junit.xml", JUNIT);
     w("se/.results/full/measure.jsonl", MEASURE);

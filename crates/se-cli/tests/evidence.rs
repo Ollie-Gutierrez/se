@@ -2,8 +2,23 @@
 //! Evidence end to end in a scratch git repo: gate stamping, adapters,
 //! predicates, staleness, signing, and the cheats evidence must refuse.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
 
 fn sh(dir: &Path, cmd: &str) {
     let ok = Command::new("sh").arg("-c").arg(cmd).current_dir(dir).status().unwrap().success();
@@ -112,9 +127,8 @@ while IFS=, read -r item metric value unit; do
 done < "$1"
 "#;
 
-fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("se-evidence-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn project(_name: &str) -> common::TempProject {
+    let root = common::TempProject::new();
     for d in ["se", "src", "tools/csv-fixture"] {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
@@ -198,8 +212,7 @@ fn test_SYR_021_unstamped_gate() {
 
 #[test]
 fn test_SYR_010_status_rolls_up() {
-    let root = std::env::temp_dir().join(format!("se-rollup-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempProject::new();
     for d in ["se", "src"] {
         std::fs::create_dir_all(root.join(d)).unwrap();
     }
@@ -240,8 +253,7 @@ fn test_SYR_010_status_rolls_up() {
 
 #[test]
 fn test_SYR_018_sign_requires_a_signer() {
-    let root = std::env::temp_dir().join(format!("se-sign-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempProject::new();
     std::fs::create_dir_all(root.join("se")).unwrap();
     std::fs::write(root.join("se/project-plan.md"), "# SEMP\n").unwrap();
     std::fs::write(

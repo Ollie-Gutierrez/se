@@ -1,12 +1,26 @@
 //! Reviews and owner sign-off at planned gates (STR-027, STR-028).
 #![allow(non_snake_case)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn root(name: &str, plan: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("se-rv-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+mod common;
+
+impl std::ops::Deref for common::TempProject {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.path()
+    }
+}
+
+impl AsRef<Path> for common::TempProject {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn root(_name: &str, plan: &str) -> common::TempProject {
+    let dir = common::TempProject::new();
     std::fs::create_dir_all(dir.join("se/reviews")).unwrap();
     std::fs::write(dir.join("se/project-plan.md"), plan).unwrap();
     dir
