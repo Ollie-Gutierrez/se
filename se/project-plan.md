@@ -86,6 +86,7 @@ from each freeze.
 | SFR | yes |
 | SDR | yes |
 | PDR | yes |
+| CDR | yes |
 
 A gate's review record is `se/reviews/<gate in lower case>-<n>.md`; an owner
 sign-off is a line `<GATE> <n> signed by STK-001`.

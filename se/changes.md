@@ -103,3 +103,9 @@ from: IF-007, IF-001
 approved: yes: the owner chose to fix the M7 knowledge review findings before approving M7
 
 Owner review of knowledge/ before the M7 approval. knowledge/prompts/test-engineer.md: a test may pass on arrival when the brief marks its item existing. All three role prompts: the working rules describe tool capabilities instead of naming one harness's tools, and tell sessions to stay inside the project directory (a real session searched from the filesystem root). knowledge/prompts/assessor.md: every action cites file:line, and reviews name no models, providers or tiers. adapters/maki/lua/se.lua: the question tool is registered as se_ask, the name the protocol, the core's tool list and the launch template use; it was registered as se_question, so the prompts pointed sessions at a tool that did not exist. Check: crates/se-cli/tests/adapter_packets.rs now asserts the se_ask registration.
+
+## CHG-015 Add the CDR gate
+from: STR-027
+approved: yes: the owner asked for the next gate review after PDR
+
+The Project Plan's gate table gains CDR (critical design review) with owner sign-off. CDR judges the build delivered since PDR (TSK-012 to TSK-025, CHG-008 to CHG-014, M7) against the baselined requirements and design before the remaining interface freezes.
