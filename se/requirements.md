@@ -766,11 +766,22 @@ derivation: Evidence counts only against the code it was produced on.
 rationale: Unstamped or stale results prove nothing.
 class: functional
 verify: T
-criteria: Results from a run se did not start, or from code different from the current code, are reported as stale and satisfy nothing.
+criteria: Results from a run se did not start, or from code different from the current code, are reported as stale and satisfy nothing; a signed record is judged by SYR-022 instead.
 comply: full
 existing: yes
 
 se shall accept a test result only when the result was produced against the code the result is judged with.
+
+## SYR-022 Judge signed evidence against what it inspected
+from: STR-041, STR-008
+derivation: A signed inspection or analysis is evidence about the files it examined, so it stays valid exactly as long as those files do.
+rationale: Judging every signature against all code made inspections go stale on unrelated changes, and missed changes to the requirement files an analysis is about.
+class: functional
+verify: T
+criteria: For an item naming `inspects:` file patterns, a signed record is stale exactly when the content of the matching files differs from when it was signed, including files under se/; an item without `inspects:` is judged against all code as before; gate results are never judged by `inspects:`; an `inspects:` pattern matching no file is an error.
+comply: full
+
+se shall judge a signed record against the files its item names as inspected, and against all code when the item names none.
 
 ## STR-049 Change invalidates dependent work
 from: NEED-005

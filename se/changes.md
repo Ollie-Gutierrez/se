@@ -175,3 +175,9 @@ from: STR-032, STR-019, STR-040
 approved: yes: the owner approved queuing the TRR 1 open review actions
 
 Check: crates/se-cli/tests/session_questions.rs, crates/se-cli/tests/design_change_control.rs, crates/se-cli/tests/external_changes.rs, crates/se-cli/tests/knowledge_tools.rs. Authorises added cases and tightened assertions for TSK-032. Existing assertions may be tightened, not weakened or removed.
+
+## CHG-027 Signed evidence scoped to what it inspected
+from: SYR-021, SYR-022, STR-041, DR-005, STR-044
+approved: yes: the owner approved scoping signed evidence to the files it inspected
+
+A signature is judged against a fingerprint of all code outside se/, so DR-005 and STR-044 went stale on every unrelated code change, while STR-044, an analysis of requirement wording, stayed fresh when se/requirements.md changed. SYR-022 adds an optional `inspects:` attribute: a signed record for such an item is stale exactly when the inspected files change, including files under se/. Items without it keep today's rule, and gate results are never scoped. SYR-021's criteria point signed records to SYR-022. Agents cannot set or edit `inspects:`, since it lives on items under se/, and after a baseline it changes only through an approved CHG. After TSK-033, DR-005 gets `inspects: knowledge/**` and STR-044 gets `inspects: se/requirements.md, se/needs.md`, and both are signed again.
