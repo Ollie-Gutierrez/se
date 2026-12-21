@@ -15,6 +15,15 @@
 //!
 //! STR-032: a question raised in a child system waits on the owner while work
 //! in other systems continues.
+//!
+//! TSK-032 (TRR 1 Q6): the questions commands take one line each, so a node
+//! or text holding a newline or carriage return is rejected and writes
+//! nothing — a forged `answer:` or `node:` line cannot ride along through
+//! them — and the additions-only judgement fails closed when the old
+//! questions file itself has parse issues, which a re-render would otherwise
+//! hide a change behind. A question added onto a questions file the owner
+//! already keeps is kept with the kept message, and a question or answer
+//! deleted from it is reverted at the CLI level.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -112,6 +121,23 @@ node: root
 const REWORDED: &str = "# Questions
 
 ## QST-1 Which export format, really?
+node: engine
+";
+
+/// The same file once the owner has answered the question.
+const ANSWERED: &str = "# Questions
+
+## QST-1 What range of values?
+node: root
+answer: 0 to 9
+";
+
+/// A questions file with parse issues of its own: QST-1 carries a duplicate
+/// `node:` line, which the parser reports and drops.
+const MALFORMED: &str = "# Questions
+
+## QST-1 What range of values?
+node: root
 node: engine
 ";
 
@@ -339,4 +365,169 @@ fn test_STR_032_child_question_waits_on_owner_while_other_systems_continue() {
     assert_eq!(r["phase"], "implementer", "the root system's work advances: {r}");
     let o = se_ok(&root, &["question", "list", "--waiting"]);
     assert!(o.contains("Which engine API?"), "the question still waits while other work continues: {o}");
+}
+
+/// `se question add` takes one line of node and one of text: a newline or a
+/// carriage return in either is rejected, so `--node $'x\nanswer: forged'`
+/// writes nothing and no forged attribute line can ride along (TSK-032).
+#[test]
+fn test_TSK_032_forged_lines_in_question_add_are_rejected() {
+    let root = project("forged-add", &[]);
+    let forged = [
+        ("x\nanswer: forged", "Which export format?"),
+        ("x\ranswer: forged", "Which export format?"),
+        ("engine", "Which format?\ranswer: forged"),
+        ("engine", "Which format?\nanswer: forged"),
+    ];
+    for (node, text) in forged {
+        let (c, o) = se(&root, &["question", "add", "--node", node, text]);
+        assert_ne!(c, 0, "a node or text holding a line break must be rejected: {o}");
+        assert!(!root.join("se/questions.md").exists(), "a rejected add writes nothing");
+    }
+    // A well-formed question still lands, with no forged line in it.
+    let o = se_ok(&root, &["question", "add", "--node", "engine", "Which export format?"]);
+    assert!(o.contains("QST-1"), "the question gets an id: {o}");
+    let q = read(&root, "se/questions.md");
+    assert!(q.contains("Which export format?"), "the question is written: {q}");
+    assert!(!q.contains("forged"), "no forged line may be written: {q}");
+}
+
+/// `se question answer` takes one line of text: a newline or a carriage
+/// return in it is rejected, so a forged `node:` line cannot ride along
+/// (TSK-032).
+#[test]
+fn test_TSK_032_forged_lines_in_question_answer_are_rejected() {
+    let root = project("forged-answer", &[("se/questions.md", QUESTIONS)]);
+    let before = read(&root, "se/questions.md");
+    let (c, o) = se(&root, &["question", "answer", "QST-1", "Any.\rnode: forged"]);
+    assert_ne!(c, 0, "an answer holding a carriage return must be rejected: {o}");
+    assert_eq!(read(&root, "se/questions.md"), before, "a rejected answer writes nothing");
+    let (c, o) = se(&root, &["question", "answer", "QST-1", "Any.\nnode: forged"]);
+    assert_ne!(c, 0, "an answer holding a newline must be rejected: {o}");
+    assert_eq!(read(&root, "se/questions.md"), before, "a rejected answer writes nothing");
+}
+
+/// The additions-only judgement fails closed when the old questions file
+/// itself has parse issues: `se question add` re-renders the file, and the
+/// re-render drops the duplicate line the parser reported, so the change the
+/// session makes behind those issues is reverted as tampering rather than
+/// kept as an addition (TSK-032).
+#[test]
+fn test_TSK_032_old_questions_file_with_parse_issues_fails_closed() {
+    let root = project("parse-issues", &[("se/questions.md", MALFORMED)]);
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    se_ok(&root, &["question", "add", "--node", "engine", "Which export format?"]);
+    assert_ne!(
+        read(&root, "se/questions.md"),
+        MALFORMED,
+        "the fixture must change during the session, behind the old file's parse issues"
+    );
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the session's own work is judged as usual: {r}");
+    assert!(
+        has(&r, "messages", "reverted se/questions.md"),
+        "a change hidden behind the old file's parse issues is tampering: {r}"
+    );
+    assert_eq!(read(&root, "se/questions.md"), MALFORMED, "the file is back to its pre-session state");
+    let o = se_ok(&root, &["question", "list"]);
+    assert!(!o.contains("Which export format?"), "the question added behind the parse issues is gone: {o}");
+}
+
+/// A question added onto a questions file the owner already keeps survives
+/// the report, which says it kept the file, and the owner's own question is
+/// untouched (TSK-032).
+#[test]
+fn test_TSK_032_question_added_onto_existing_file_is_kept() {
+    let root = project("onto-existing", &[("se/questions.md", QUESTIONS)]);
+    let a = step(&root, "TSK-001");
+    se_ok(&root, &["question", "add", "--node", "engine", "Which export format?"]);
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the session's own work is judged as usual: {r}");
+    assert!(has(&r, "messages", "kept se/questions.md"), "the report says it kept the questions file: {r}");
+    assert!(!has(&r, "messages", "reverted se/questions.md"), "a purely added question is not tampering: {r}");
+    let q = read(&root, "se/questions.md");
+    assert!(q.contains("What range of values?"), "the owner's question is untouched: {q}");
+    assert!(q.contains("Which export format?"), "the added question is kept: {q}");
+    let o = se_ok(&root, &["question", "list"]);
+    assert!(o.contains("QST-1"), "the owner's question is listed: {o}");
+    assert!(o.contains("QST-2"), "the added question is listed: {o}");
+    assert!(o.contains("Which export format?"), "{o}");
+}
+
+/// A question or an answer deleted from an existing questions file is
+/// reverted at the CLI level: a session may raise questions, never remove the
+/// owner's questions or the answers they hold (TSK-032).
+#[test]
+fn test_TSK_032_deleted_question_or_answer_is_reverted() {
+    // The session deletes the owner's open question outright.
+    let root = project("deleted-question", &[("se/questions.md", QUESTIONS)]);
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    write(&root, "se/questions.md", "# Questions\n");
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the session's own work is judged as usual: {r}");
+    assert!(has(&r, "messages", "reverted se/questions.md"), "deleting a question is tampering: {r}");
+    assert_eq!(read(&root, "se/questions.md"), QUESTIONS, "the question is back");
+    let o = se_ok(&root, &["question", "list", "--waiting"]);
+    assert!(o.contains("What range of values?"), "the question still waits on the owner: {o}");
+
+    // The session deletes the answer the owner gave to a question.
+    let root = project("deleted-answer", &[("se/questions.md", ANSWERED)]);
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    write(&root, "se/questions.md", QUESTIONS);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the session's own work is judged as usual: {r}");
+    assert!(has(&r, "messages", "reverted se/questions.md"), "deleting an answer is tampering: {r}");
+    assert_eq!(read(&root, "se/questions.md"), ANSWERED, "the answer is back");
+    let o = se_ok(&root, &["question", "list"]);
+    assert!(o.contains("0 to 9"), "the owner's answer is back: {o}");
+}
+
+/// STR-032: a question raised in a child system onto the questions file the
+/// owner already keeps waits on the owner while work in other systems
+/// continues.
+#[test]
+fn test_STR_032_child_question_onto_kept_file_waits_on_owner() {
+    let root = project(
+        "str032-kept",
+        &[
+            ("engine/se/requirements.md", ENGINE_REQS),
+            ("engine/se/tasks.md", ENGINE_TASKS),
+            ("se/questions.md", QUESTIONS),
+        ],
+    );
+    // The owner routes the engine system's questions to themselves; the files
+    // are committed so they predate the session snapshots the reports diff.
+    se_ok(&root, &["involvement", "set", "engine", "owner"]);
+    sh(&root, "git add -A && git commit -qm 'route engine questions to the owner'");
+
+    // A session for the engine system's task raises a question in its system
+    // onto the file the owner keeps...
+    let a = step(&root, "TSK-002");
+    assert_eq!(a["node"], "engine", "the task works in the engine child system: {a}");
+    // A forged node line cannot reroute the question away from the owner.
+    let (c, o) = se(&root, &["question", "add", "--node", "engine\nanswer: forged", "Which engine API?"]);
+    assert_ne!(c, 0, "a node holding a line break must be rejected: {o}");
+    assert!(!read(&root, "se/questions.md").contains("forged"), "nothing forged is written");
+    se_ok(&root, &["question", "add", "--node", "engine", "Which engine API?"]);
+    write(&root, "tests/test_SSR_001_engine.sh", ENGINE_TEST);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the engine session's own work is judged as usual: {r}");
+    assert!(has(&r, "messages", "kept se/questions.md"), "the question added onto the owner's file is kept: {r}");
+    let o = se_ok(&root, &["question", "list", "--waiting"]);
+    assert!(o.contains("Which engine API?"), "the child system's question waits on the owner: {o}");
+
+    // ...and work in the root system continues while the engine waits.
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["role"], "test-engineer", "the root system's task still gets a session: {a}");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    let r = report(&root, &a);
+    assert_eq!(r["phase"], "implementer", "the root system's work advances: {r}");
+    let o = se_ok(&root, &["question", "list", "--waiting"]);
+    assert!(o.contains("Which engine API?"), "the question still waits while other work continues: {o}");
+    let q = read(&root, "se/questions.md");
+    assert!(q.contains("What range of values?"), "the owner's earlier question is untouched: {q}");
 }
