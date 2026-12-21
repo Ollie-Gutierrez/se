@@ -828,3 +828,36 @@ criteria: An assessor session is refused on a harness whose output is not stream
 comply: full
 
 se shall take a review verdict only from the assessor's own final message and check session writes against the resolved path.
+
+## SYR-026 Every code change is reviewed
+from: STR-007, STR-003
+derivation: TSK-042 changed product code with no test writer and no review because its items were existing and not key (CHG-033 finding 1).
+rationale: An unreviewed code change is exactly the agent output the owner cannot trust.
+class: functional
+verify: T
+criteria: A task whose session changed any file outside the plan's test paths and se/ since the task started gets an independent assessor review before it is done, whatever its items' key, critical or existing marks; a passed review for the same code still skips it.
+comply: full
+
+se shall have every task that changes product code reviewed independently.
+
+## SYR-027 Tests for code that already shipped
+from: STR-008, STR-007
+derivation: Tests written after their code always pass, so the red check rejects them and the check was done by hand for TSK-044 (CHG-033 finding 2).
+rationale: Tests that would pass against any code prove nothing; the check must not depend on the order the code and tests were written in.
+class: functional
+verify: T
+criteria: A task naming `red-base: <commit>` runs its red check on a clean copy of the current tree with the task's owned product files taken from that commit; its tests for each item must fail there and pass on the current tree, or the writer report fails naming the item; a commit that is not an ancestor of HEAD is an error.
+comply: full
+
+se shall check tests for shipped code against the code before it shipped.
+
+## SYR-028 Owner rewinds a task under change control
+from: STR-002, STR-003, STR-040
+derivation: TSK-041 and TSK-044 were moved back a phase and their test locks updated by editing run state by hand four times (CHG-033 finding 3).
+rationale: Hand edits to run state bypass every guardrail se keeps there and leave no record.
+class: functional
+verify: T
+criteria: `se rewind TASK --to writer|implementer|review` moves a task back to that phase, clears a blocked reason and the current run, and records the rewind in the task log and se/progress.md; `--relock` updates a locked test's hash only when an approved CHG committed after the lock names the file, and refuses otherwise; rewinding to review is refused unless the code equals the tree that passed the verifying gate; the command is refused inside a session.
+comply: full
+
+se shall let the owner move a task back a phase and re-lock a changed test, only under change control.
