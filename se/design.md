@@ -79,6 +79,7 @@ rationale: No company or corpus text may ship in se.
 class: constraint
 verify: I
 criteria: No file under knowledge quotes or derives wording from the local corpus.
+inspects: knowledge/**
 
 Knowledge files shall stay free of corpus content.
 

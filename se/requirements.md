@@ -470,6 +470,7 @@ class: functional
 verify: A
 criteria: In a review of a statement set containing statements that specify a mechanism, each is flagged with the outcome form the statement should take, in the style: infuse the water, not strain the water through the grounds.
 comply: full
+inspects: se/requirements.md, se/needs.md
 
 se shall flag each requirement statement that specifies a mechanism where the required outcome would do.
 
