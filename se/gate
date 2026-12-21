@@ -11,11 +11,11 @@ fast() {
   no_ignored && cargo fmt --check && cargo clippy -q --all-targets -- -D warnings
 }
 tests() {
-  rc=0
-  cargo nextest run --profile ci --run-ignored all --status-level fail --final-status-level fail || rc=1
-  cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || rc=1
-  (cd adapters/maki && for f in spec/*_spec.lua; do lua "$f" >/dev/null || exit 1; done) || rc=1
-  return $rc
+  trc=0
+  cargo nextest run --profile ci --run-ignored all --status-level fail --final-status-level fail || trc=1
+  cp target/nextest/ci/junit.xml "$SE_RESULTS/rust.xml" 2>/dev/null || trc=1
+  (cd adapters/maki && for f in spec/*_spec.lua; do lua "$f" >/dev/null || exit 1; done) || trc=1
+  return $trc
 }
 case ${1:-full} in
   fast) fast ;;
