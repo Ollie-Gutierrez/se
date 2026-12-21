@@ -40,6 +40,30 @@ function M.tail(text, n)
   return table.concat(lines, "\n", first, #lines)
 end
 
+-- se check findings from a gate result, shaped for the session: one line each
+-- (file, line, severity, code, message), at most `limit` lines, then a count
+-- of the rest. Empty when there are none.
+function M.check_findings_text(findings, limit)
+  local fs = findings or {}
+  if #fs == 0 then
+    return ""
+  end
+  local lines = {}
+  for i, f in ipairs(fs) do
+    if i > limit then
+      break
+    end
+    local sev = tostring(f.severity or "error"):lower()
+    lines[#lines + 1] = tostring(f.file) .. ":" .. tostring(f.line) .. ": " .. sev .. "["
+      .. tostring(f.code) .. "] " .. tostring(f.message or "")
+  end
+  local text = "\n" .. table.concat(lines, "\n")
+  if #fs > limit then
+    text = text .. "\n... and " .. (#fs - limit) .. " more check finding(s)"
+  end
+  return text
+end
+
 -- Session state the stop rule needs: whether files changed since the last green full gate.
 function M.new_state()
   return { dirty = false, green = false }

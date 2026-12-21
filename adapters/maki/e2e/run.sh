@@ -1,6 +1,9 @@
 #!/bin/sh
 # End to end: one real task through real maki with the se adapter loaded.
 # Usage: SE_E2E_MODEL=provider/model SE_E2E_REVIEW_MODEL=other/model adapters/maki/e2e/run.sh [workdir]
+# Both model variables take one provider/model spec or a comma-separated list,
+# like `se run --tier`: a list gives the session a fallback model, and the
+# reviewer takes the first model no author session used.
 # Builds a throwaway calculator project, loads the adapter as a project
 # plugin, and runs `se run` on TSK-001. Costs a few cents of model usage.
 set -eu
@@ -19,6 +22,19 @@ cat > se/project-plan.md <<'S'
 ## Test paths
 
 - tests/**
+
+## Tailoring
+
+| Process | How | Reason |
+|---|---|---|
+| Stakeholder needs and requirements | Full (`se/requirements.md`) | |
+| Architecture and design decisions | Full (one script; the design is the task brief) | |
+| Verification and gate checks | Full (`se/gate`, `se check`) | |
+| Technical reviews | Full (the assessor session of `se run`) | |
+| Configuration management and change control | Full (git, commits by `se report`) | |
+| Risk and assumption management | N/A | Throwaway one-task project |
+| Tailoring | Full (this table) | |
+| Corpus as a requirements source | N/A | No corpus in the work project |
 S
 cat > se/requirements.md <<'S'
 # Requirements
@@ -61,7 +77,9 @@ printf 'se/.results/\nse/.runs/\n' > .gitignore
 # The built-in maki template plus --trust, so the project-local adapter loads.
 sed -e "s/\"maki\", \"-p\",/\"maki\", \"-p\", \"--trust\",/" -e "s/--system-prompt/${SE_E2E_PROMPT_FLAG:---system-prompt}/" "$here/../../knowledge/harnesses/maki.toml" > harness.toml
 git init -q && git config user.name e2e && git config user.email e2e@local && git add -A && git commit -qm init
-"$se" run --task TSK-001 --harness-file harness.toml --tier "medium=$model" --tier "strong=${SE_E2E_REVIEW_MODEL:?set SE_E2E_REVIEW_MODEL to a different provider/model spec}" --timeout 600
+# SE_E2E_REVIEW_MODEL may hold several models, comma-separated like SE_E2E_MODEL;
+# the reviewer takes the first one the author session did not use.
+"$se" run --task TSK-001 --harness-file harness.toml --tier "medium=$model" --tier "strong=${SE_E2E_REVIEW_MODEL:?set SE_E2E_REVIEW_MODEL to a provider/model spec the author does not use, or a comma-separated list}" --timeout 600
 echo "--- tasks"; cat se/tasks.md
 echo "--- git log"; git log --oneline
 echo "--- ledger"; cat se/reviews/ledger.jsonl 2>/dev/null || true

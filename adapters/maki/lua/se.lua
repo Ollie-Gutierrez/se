@@ -44,7 +44,8 @@ local function register_tools()
 - mode fast: format, lint, types, architecture rules (about 30 s).
 - mode test: all tests.
 - mode full: fast and test; green full is the definition of done.
-Returns "green" or "red" with the end of the output. Use this instead of a shell.]],
+Returns "green" or "red" with the end of the output, and the se check
+findings when they fail the gate. Use this instead of a shell.]],
     permission = "run",
     timeout = 1800,
     schema = {
@@ -65,6 +66,14 @@ Returns "green" or "red" with the end of the output. Use this instead of a shell
       local text = (ok and "green" or "red") .. " (gate " .. mode .. ")\n" .. core.tail(r.tail or out, 40)
       if r.unstamped then
         text = text .. "\nnot stamped: " .. r.unstamped
+      end
+      -- Red must carry its reason: the findings say why se check failed the gate.
+      local errors = tonumber(r.check_errors) or 0
+      if errors > 0 then
+        text = text .. "\nse check: " .. errors .. " error(s)" .. core.check_findings_text(r.findings, 20)
+        if tonumber(r.exit) == 0 then
+          text = text .. "\nthe gate script itself passed; se check failed"
+        end
       end
       return { llm_output = text, is_error = not ok }
     end,
