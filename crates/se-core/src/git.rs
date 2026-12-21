@@ -147,6 +147,39 @@ pub fn latest_baseline(root: &Path) -> Option<String> {
     (!newest.is_empty()).then_some(newest)
 }
 
+/// One commit found by [`log_since`]: its hash, its first parent and its
+/// subject line.
+pub struct Commit {
+    pub hash: String,
+    pub parent: String,
+    pub subject: String,
+}
+
+/// The log walk `base..HEAD`: the commits reachable from HEAD and not from
+/// `base`, oldest first. History holds the commits a repository made and the
+/// ones a fresh clone checked out or a fast-forward pull brought alike,
+/// where the reflog holds only those made in the repository it belongs to.
+pub fn log_since(root: &Path, base: &str) -> Result<Vec<Commit>, String> {
+    let out = ok_stdout(git(root, &["log", "--format=%H%x1f%P%x1f%s%x00", &format!("{base}..HEAD")])?, "git log")?;
+    let mut commits: Vec<Commit> = out
+        .split('\0')
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .filter_map(|r| {
+            let mut f = r.splitn(3, '\u{1f}');
+            Some(Commit {
+                hash: f.next()?.to_owned(),
+                // A merge's parents come space-separated; its first parent is
+                // the commit the merge started from.
+                parent: f.next()?.split_whitespace().next().unwrap_or_default().to_owned(),
+                subject: f.next()?.to_owned(),
+            })
+        })
+        .collect();
+    commits.reverse();
+    Ok(commits)
+}
+
 /// Whether git tracks `path` (relative to `root`).
 pub fn is_tracked(root: &Path, path: &Path) -> bool {
     let rel = path.to_string_lossy();

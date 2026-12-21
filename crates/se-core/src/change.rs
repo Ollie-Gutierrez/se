@@ -4,9 +4,16 @@
 //! elements and decisions, whose kinds are not records. Once the changed text is in git history — a commit made outside se (STR-040),
 //! or the commit a finished session leaves — that record must also be
 //! approved, so an outside contribution passes the same review as agent work.
-//! A commit that changed product or test paths with no `TSK-` task subject is
-//! an external change, and it is clear only while the review ledger holds a
-//! verdict for it under the key `EXT:<commit>` that is not fail.
+//! A commit that changed product or test paths and is no task commit — only
+//! the exact subject `se run` writes, `feat(TSK-n): ...` or `test(TSK-n): ...`
+//! for a task in `se/tasks.md`, is one; a subject that merely mentions `TSK-`
+//! is not — is an external change, and it is clear only while the review ledger
+//! holds a verdict for it under the key `EXT:<commit>` that is not fail. The
+//! commits since the baseline are found by walking history, the commits
+//! reachable from HEAD and not from the baseline tag, not by reading the
+//! reflog, so a fresh clone, whose reflog records no commits, and a
+//! fast-forward pull, whose reflog lines start `pull:`, report the
+//! contributor's commit too.
 
 use crate::check::{Finding, Severity};
 use crate::git;
@@ -152,68 +159,53 @@ fn is_code(path: &Path) -> bool {
     !path.starts_with(SE_DIR)
 }
 
-/// One commit the repository's HEAD reflog records: its hash, its parent
-/// and its subject line.
-struct Logged {
+/// One external change (STR-040): the commit, and whether its changed paths
+/// could be read. A commit whose paths cannot be read is still an external
+/// change — what it changed is unknown — and its finding says so instead of
+/// claiming it changed product or test paths.
+struct External {
     hash: String,
-    parent: String,
     subject: String,
+    unreadable: bool,
 }
 
-/// Commits the repository's HEAD reflog records, oldest first, read from
-/// the repository's own files rather than a git run (STR-040). `git.rs` is
-/// the only module that may run git (DR-002) and it offers no log walk, so
-/// the walk reads the reflog, which holds the same data: every commit made
-/// in the repository, with its hash, its parent and its subject. A
-/// repository with no reflog — one cloned rather than made — records no
-/// commits this way, so it also reports no external changes.
-fn logged(root: &Path) -> Vec<Logged> {
-    std::fs::read_to_string(root.join(".git/logs/HEAD"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| {
-            let (head, what) = l.split_once('\t')?;
-            let mut fields = head.split_whitespace();
-            let parent = fields.next()?.to_owned();
-            let hash = fields.next()?.to_owned();
-            // Only a line a commit wrote carries a subject worth reporting;
-            // checkouts, resets, merges and pulls move HEAD without one.
-            let subject = what.strip_prefix("commit")?.split_once(':')?.1.trim().to_owned();
-            Some(Logged { hash, parent, subject })
-        })
-        .collect()
+/// Whether `subject` is the exact form a finished `se run` session writes for
+/// a task in `se/tasks.md`: `feat(TSK-n): ...` or `test(TSK-n): ...`, with
+/// the task's own id. A subject that merely mentions a task id, uses another
+/// conventional-commit type, or names a task that is no task is not that form.
+fn is_task_commit(p: &Project, subject: &str) -> bool {
+    p.items()
+        .filter(|t| t.id.prefix == "TSK")
+        .any(|t| ["feat", "test"].iter().any(|k| subject.starts_with(&format!("{k}({}): ", t.id))))
 }
 
-/// The commit `tag` points at, read from the repository's refs rather than
-/// a git run: the loose ref first, then packed-refs. An annotated tag points
-/// at a tag object rather than a commit and is not resolved.
-fn tagged(root: &Path, tag: &str) -> Option<String> {
-    if let Ok(s) = std::fs::read_to_string(root.join(".git/refs/tags").join(tag)) {
-        return Some(s.trim().to_owned());
-    }
-    std::fs::read_to_string(root.join(".git/packed-refs")).ok()?.lines().find_map(|l| {
-        let (hash, name) = l.split_once(' ')?;
-        (name == format!("refs/tags/{tag}")).then(|| hash.to_owned())
-    })
-}
-
-/// External changes (STR-040): commits since the latest baseline that
-/// changed product or test paths and whose subject carries no `TSK-` task
-/// id, so `se run` did not make them. Each owes a review like a task's.
-fn external_commits(p: &Project) -> Vec<Logged> {
+/// External changes (STR-040): the commits since the latest baseline that are
+/// no task commits and changed product or test paths, or whose changed paths
+/// cannot be read. Each owes a review like a task's. The commits since the
+/// baseline are found by walking history — those reachable from HEAD and not
+/// from the baseline tag — rather than the reflog, which a fresh clone
+/// records none of and a fast-forward pull records as `pull:` lines.
+fn external_commits(p: &Project) -> Vec<External> {
     let Some(tag) = git::latest_baseline(&p.root) else { return Vec::new() };
-    let Some(base) = tagged(&p.root, &tag) else { return Vec::new() };
-    let commits = logged(&p.root);
-    let Some(at) = commits.iter().rposition(|c| c.hash == base) else { return Vec::new() };
-    commits
-        .into_iter()
-        .skip(at + 1)
-        .filter(|c| !c.subject.contains("TSK-"))
-        .filter(|c| match git::changed(&p.root, &c.parent, &c.hash) {
-            Ok(ps) => ps.iter().any(|path| is_code(path)),
-            Err(_) => true,
-        })
-        .collect()
+    let mut out = Vec::new();
+    for c in git::log_since(&p.root, &tag).unwrap_or_default() {
+        if is_task_commit(p, &c.subject) {
+            continue;
+        }
+        // A root commit has no parent to diff against, and a diff that fails
+        // cannot be read: either way what the commit changed is unknown.
+        let paths = if c.parent.is_empty() { None } else { git::changed(&p.root, &c.parent, &c.hash).ok() };
+        match paths {
+            Some(ps) if ps.iter().any(|path| is_code(path)) => {
+                out.push(External { hash: c.hash, subject: c.subject, unreadable: false });
+            }
+            None => out.push(External { hash: c.hash, subject: c.subject, unreadable: true }),
+            // The paths read fine and no product or test path changed: not an
+            // external change.
+            Some(_) => {}
+        }
+    }
+    out
 }
 
 /// Review findings for external changes: each is clear only while the ledger
@@ -223,15 +215,20 @@ fn review_findings(p: &Project) -> Vec<Finding> {
         .into_iter()
         .filter_map(|c| {
             let short = &c.hash[..c.hash.len().min(10)];
+            let outside = if c.unreadable {
+                format!("commit {short} ({}) was made outside a se session and its changed paths cannot be read", c.subject)
+            } else {
+                format!("commit {short} ({}) changed product or test paths outside a se session", c.subject)
+            };
             let message = match review::external_verdict(&p.root, &c.hash).as_deref() {
                 Some("fail") => format!(
-                    "commit {short} ({}) changed product or test paths outside a se session and its latest review verdict is fail; re-review it and record a pass under the key EXT:{} (EXT:<commit>) in {LEDGER_FILE}",
-                    c.subject, c.hash
+                    "{outside}, and its latest review verdict is fail; re-review it and record a pass under the key EXT:{} (EXT:<commit>) in {LEDGER_FILE}",
+                    c.hash
                 ),
                 Some(_) => return None,
                 None => format!(
-                    "commit {short} ({}) changed product or test paths outside a se session; record its review in {LEDGER_FILE} under the key EXT:{} (EXT:<commit>) with verdict pass or pass-with-actions",
-                    c.subject, c.hash
+                    "{outside}; record its review in {LEDGER_FILE} under the key EXT:{} (EXT:<commit>) with verdict pass or pass-with-actions",
+                    c.hash
                 ),
             };
             Some(Finding {

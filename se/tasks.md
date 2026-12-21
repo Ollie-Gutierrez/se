@@ -212,7 +212,7 @@ CDR 1 Q2. STR-040 requires an external change to pass the same gate, checks and 
 ## TSK-029 External changes found in clones and pulls
 see: STR-040
 after: TSK-028
-status: todo
+status: done
 owns: crates/se-core/src/git.rs, crates/se-core/src/change.rs, crates/se-cli/tests/external_changes.rs
 
 TSK-028 review follow-up; CHG-021 authorises the added cases. External commits are found today by reading .git/logs/HEAD, so a fresh clone (no reflog) and a fast-forward pull (reflog lines start `pull:`) find none and `se check` passes silently. Find the commits since the latest baseline tag by walking history: add a log walk (commits reachable from HEAD and not from the baseline) to git.rs, the only module that runs git (DR-002), and use it in change.rs. Treat a commit as a task commit only when its subject matches the exact form `se run` writes (`test(TSK-n): ...` or `feat(TSK-n): ...` for a task in se/tasks.md), not when `TSK-` appears anywhere. When the changed paths of a commit cannot be read, say so in the finding instead of claiming it changed product or test paths. Tests run the se binary on git fixture projects: a fresh `git clone` of a project with an unreviewed external commit reports it; a fast-forward pull of an external commit reports it; a commit whose subject merely mentions TSK-001 is still external; task commits stay exempt. The test writer writes only test files.
