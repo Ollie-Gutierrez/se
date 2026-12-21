@@ -351,7 +351,7 @@ CHG-033. TSK-042 (82fc83e) changed harness.rs (assessor refused unless stream-js
 ## TSK-045 Review every code change
 see: SYR-026
 after: TSK-044
-status: todo
+status: done
 owns: crates/se-core/src/runner.rs
 
 CHG-034. verify_implementer (runner.rs, around `let review = items.iter().any(is_key) || (review_all && ...)`) skips the assessor when no item is key and no test changed, so TSK-042 shipped untested and unreviewed. Review whenever the task's changes since start_tree include a path outside the plan's test paths and se/, in addition to the existing rules; keep the ledger skip for code a review already passed. Tests run the se binary on git fixture projects: a task whose only item is `existing: yes` and not key, whose implementer changes owned code, reaches phase review, not done; a task that changes only se/ files (no product code) still finishes without review when no other rule asks for one. The test writer writes only crates/se-cli/tests/review_every_change.rs and must not mark any test ignored.
@@ -359,7 +359,7 @@ CHG-034. verify_implementer (runner.rs, around `let review = items.iter().any(is
 ## TSK-046 Owner rewinds a task
 see: SYR-028
 after: TSK-045
-status: todo
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-cli/src/main.rs
 
 CHG-034. Add `se rewind TASK --to writer|implementer|review [--relock]` (owner command; IF-001 unchanged). It loads se/.runs/TASK/state.json, sets the phase, clears `run`, `reason` and the failure counters of the target phase, sets the task's status in se/tasks.md to doing, and appends a line to the task log and se/progress.md naming the target phase. `--relock`: for each locked test whose blob differs from its lock hash, update the hash only when a CHG with `approved: yes` committed after the task's lock names the path (reuse the CHG-030 rule report applies), otherwise refuse naming the file. `--to review` is refused unless git::fingerprint equals `verified`; tell the owner to rewind to implementer instead. Refuse when SE_ACTION is set or a run of the task is open (a session is running). Tests run the se binary on git fixture projects: rewind of a blocked task to implementer then `se step` spawns an implementer; `--relock` without a naming CHG is refused and with one updates the lock; `--to review` after a code change is refused; with SE_ACTION set it is refused. The test writer writes only crates/se-cli/tests/rewind.rs and must not mark any test ignored.
@@ -367,7 +367,7 @@ CHG-034. Add `se rewind TASK --to writer|implementer|review [--relock]` (owner c
 ## TSK-047 Red check against a base commit
 see: SYR-027
 after: TSK-046
-status: todo
+status: blocked
 owns: crates/se-core/src/runner.rs, crates/se-core/src/gate.rs, crates/se-core/src/git.rs
 
 CHG-034. A task item field `red-base: <commit>` (on the task) makes verify_writer run its red check differently: build the current snapshot tree, replace the task's owned product files (owns minus test paths) with their blobs at that commit (absent there: removed), export it and run the `test` gate on the clean copy, sandboxed as in TSK-041; each item's tests must fail there, and must pass on the current tree (run_clean test). Otherwise the report fails naming the item. A red-base that is not an ancestor of HEAD fails the writer report. Without red-base nothing changes. Tests run the se binary on git fixture projects: code committed first, then a task with red-base at the parent commit whose tests fail on the parent and pass now is accepted and locked; a test that passes on both is rejected naming the item; a non-ancestor red-base is refused. The test writer writes only crates/se-cli/tests/red_base.rs and must not mark any test ignored.

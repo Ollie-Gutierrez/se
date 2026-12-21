@@ -43,3 +43,5 @@
 - TSK-041 done: Verify on a clean copy, commit the tree that passed
 - TSK-042 done: Assessor output and symlinked paths
 - TSK-044 done: Tests for the assessor and symlink fixes
+- TSK-045 done: Review every code change
+- TSK-046 done: Owner rewinds a task

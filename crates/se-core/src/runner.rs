@@ -11,7 +11,7 @@ use crate::glob;
 use crate::item::{Id, Item};
 use crate::lint::statement;
 use crate::plan::{PLAN_FILE, Plan};
-use crate::project::Project;
+use crate::project::{Project, SE_DIR};
 use crate::question;
 use crate::vcrm::{self, Status};
 use regex::Regex;
@@ -860,14 +860,31 @@ fn verify_implementer(
     if fail.is_empty() {
         st.feedback.clear();
         let cfg = Plan::load(root).map(|pl| Config::from_plan(&pl));
-        let touched_tests = || {
-            let (Some(start), Ok(cfg)) = (&st.start_tree, &cfg) else { return false };
-            git::snapshot(root, SNAP_EXCLUDES)
+        // The task's changes since it started, not only this session's work, so
+        // no rule below can be dodged by splitting a change over sessions. A
+        // git failure falls back to what this session kept, as the mutation
+        // check above does.
+        let changed: Vec<PathBuf> = match &st.start_tree {
+            Some(start) => git::snapshot(root, SNAP_EXCLUDES)
                 .and_then(|now| git::changed(root, start, &now))
-                .is_ok_and(|ps| ps.iter().any(|p| matches_any(p, &cfg.test_paths)))
+                .unwrap_or_else(|_| kept.to_vec()),
+            None => Vec::new(),
+        };
+        let touched_tests = || {
+            let Ok(cfg) = &cfg else { return false };
+            changed.iter().any(|p| matches_any(p, &cfg.test_paths))
+        };
+        // SYR-026: any change outside the plan's test paths and `se/` is product
+        // code, so the task is reviewed whatever its items' key, critical or
+        // existing marks; TSK-042 shipped its code untested and unreviewed
+        // because no item carried one of those marks.
+        let code_changed = || {
+            let Ok(cfg) = &cfg else { return false };
+            changed.iter().any(|p| !matches_any(p, &cfg.test_paths) && !p.starts_with(SE_DIR))
         };
         let review_all = cfg.as_ref().is_ok_and(|c| c.review_all);
-        let review = items.iter().any(is_key) || (review_all && (!st.locked.is_empty() || touched_tests()));
+        let review =
+            items.iter().any(is_key) || (review_all && (!st.locked.is_empty() || touched_tests())) || code_changed();
         st.phase = if review { Phase::Review } else { Phase::Done };
         if st.phase == Phase::Review && ledger_has(root, &review_key(root, t, items)?) {
             msgs.push("unchanged since a passed review; review skipped".into());
