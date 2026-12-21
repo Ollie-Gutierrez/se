@@ -223,3 +223,9 @@ from: SYR-026, SYR-027, SYR-028, SYR-023, SYR-025, STR-007, IF-006
 approved: yes: the owner asked to fix the CHG-033 open findings before end to end run 3
 
 Findings 1 to 3 of CHG-033 become SYR-026 (review every code change), SYR-027 (`red-base:` red check for shipped code) and SYR-028 (`se rewind`, owner only). Finding 4 is the non-critical review actions on TSK-040, TSK-041 and TSK-044, done under SYR-023 and SYR-025. IF-006 gains functions; no existing signature changes. IF-001 is unchanged: `se rewind` is an owner command, not part of the executor protocol, and refuses inside a session. Authorises changing crates/se-cli/tests/clean_verify.rs and crates/se-cli/tests/assessor_and_paths.rs where these rules change behaviour they pinned; no criterion may be weakened.
+
+## CHG-035 Fixture tests follow SYR-026 reviews
+from: SYR-026, STR-007
+approved: yes: the owner asked to fix the CHG-033 findings; TSK-045 cannot finish while fixtures pin the old no-review path
+
+TSK-045's implementation of SYR-026 is right, but eleven existing tests expect a task that changes code to reach done straight after the implementer, with no review; SYR-026 now sends it to review. The implementer cannot change tests (its writable paths are its owned code), so these files are changed outside a session: where a test checks that the implementation was accepted, it now expects review; where it needs the task done (commits, resume, rounds), it finishes an assessor step with a single `VERDICT: pass`. No assertion about tampering, mutation, locking or evidence is weakened. Files: crates/se-cli/tests/runner.rs, crates/se-cli/tests/resume.rs, crates/se-cli/tests/mutation_scope.rs, crates/se-cli/tests/clean_verify.rs, crates/se-cli/tests/session_questions.rs. Reviewed as EXT in se/reviews/ledger.jsonl.
