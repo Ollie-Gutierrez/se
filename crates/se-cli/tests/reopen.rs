@@ -644,6 +644,10 @@ fn test_STR_049_reopen_is_refused_while_a_session_of_an_affected_task_runs() {
     write(&root, TPATH, TEST);
     let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
     assert_eq!(r["ok"], true, "the writer session is reported: {r}");
+    // The report undid the owner's change in the working files, as it does any
+    // edit under se/ made while a session is open. The owner's commit has it.
+    assert!(!read(&root, "se/requirements.md").contains("prints 6."), "the report reverted the open-session edit");
+    sh(&root, "git checkout -q HEAD -- se/requirements.md se/changes.md");
     let (code, out) = se(&root, &["reopen"], None);
     assert_eq!(code, 0, "the owner can reopen once no session runs: {out}");
     let tasks = read(&root, "se/tasks.md");
@@ -655,4 +659,47 @@ fn test_STR_049_reopen_is_refused_while_a_session_of_an_affected_task_runs() {
     for task in ["TSK-001", "TSK-002"] {
         assert_eq!(state(&root, task)["phase"], "writer", "{task} restarts at the phase a new task starts in");
     }
+}
+
+#[test]
+fn test_STR_049_reopen_waiting_for_a_gate_keeps_what_changed_meanwhile() {
+    let root = project("waits", false);
+    to_done(&root, "TSK-001", TPATH, TEST, "src/add.sh", IMPL);
+    write(&root, "se/gate", &GATE.replace("fast() {", "fast() { mkdir -p target; echo up > target/started; sleep 2;"));
+    write(&root, ".gitignore", "se/.results/\nse/.runs/\ntarget/\n");
+    baselined(&root);
+    change_after_baseline(&root, "Changes tests/test_STR_001_add.sh.");
+    let bin = env!("CARGO_BIN_EXE_se");
+    let spawn = |args: &[&str]| {
+        Command::new(bin)
+            .args(args)
+            .current_dir(&*root)
+            .env_remove("SE_ROOT")
+            .env_remove("SE_ACTION")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut gate = spawn(&["gate", "fast"]);
+    for _ in 0..500 {
+        if root.join("target/started").exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // reopen starts, reads the project and waits for the gate's lock; then the
+    // task file gains a task before the gate ends.
+    let mut reopen = spawn(&["reopen"]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let waiting = reopen.try_wait().unwrap().is_none() && gate.try_wait().unwrap().is_none();
+    let added =
+        format!("{}\n## TSK-003 Later\nsee: STR-002\nstatus: todo\nowns: src/later.sh\n", read(&root, "se/tasks.md"));
+    write(&root, "se/tasks.md", &added);
+    gate.wait().unwrap();
+    assert!(reopen.wait().unwrap().success(), "reopen succeeds once the gate ends");
+    assert!(waiting, "reopen waited for the gate");
+    let tasks = read(&root, "se/tasks.md");
+    assert!(tasks.contains("TSK-003"), "what was written meanwhile is kept: {tasks}");
+    assert!(tasks.contains("## TSK-001 Add\nsee: STR-001\nstatus: todo"), "and the task is reopened: {tasks}");
 }
