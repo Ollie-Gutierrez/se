@@ -912,7 +912,7 @@ derivation: TSK-047's review: an empty `red-base:` was silently ignored, an inva
 rationale: An error about the task's own contract must not wait behind unrelated failures, or the writer iterates on the wrong problem.
 class: functional
 verify: T
-criteria: An empty, invalid or non-ancestor `red-base:` value fails the writer report naming the value, whatever other checks also fail; the test-engineer brief for a task with `red-base:` states that its tests must fail against the code as it was at that commit and pass now; when a red-base gate run is unstamped, no evidence adapter command runs; an invalid `## Red check` pattern in the plan fails the writer report, not only `se check`.
+criteria: An empty, invalid or non-ancestor `red-base:` value fails the writer report naming the value, whatever other checks also fail; the test-engineer brief for a task with `red-base:` states that its tests must fail against the code as it was at that commit and pass now; when a red-base gate run is unstamped, no evidence adapter command runs; an invalid `## Red check` pattern in the plan is refused by step before a session starts and by report when it appears during one, naming the pattern.
 comply: full
 
 se shall report a task's red-base errors before its other writer checks and run no adapter for an unstamped red run.

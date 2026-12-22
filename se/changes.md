@@ -283,3 +283,9 @@ from: SYR-034, SYR-035, SYR-031, SYR-032
 approved: yes: the owner asked to close the open items before acceptance; both were found while doing so
 
 (1) The gate watch restores every difference under se/ outside its short exclusion list, and step, report and rewind write task state without the gate lock. Reproduced on a throwaway project: `se step` run while an owner's `se gate fast` was running lost the new session's state.json, brief and prompt, and se/tasks.md went back from doing to todo. The same race made test_SYR_032_red_base_gate_run_and_session_gate_together_mark_neither_as_tampering fail once under load. (2) A composed full run reports the last lines of both parts' output, so a failed fast part is hidden behind passing tests. TSK-055 fixes both.
+
+## CHG-045 Correct SYR-033's invalid-pattern clause
+from: SYR-033, SYR-029
+approved: yes: the owner asked to close the open items; TSK-054 cannot meet a clause that describes a state se never reaches
+
+SYR-033 asked that an invalid `## Red check` pattern fail the writer report. Checked on a throwaway project: the plan does not load with one, so step already refuses before any session starts, and report refuses when the pattern breaks during a session, both naming it. The clause now says that; the behaviour is unchanged. The uncommitted TSK-054 test for it, crates/se-cli/tests/red_base_errors.rs, crashed in setup because step returned no run; it was corrected by hand to check both refusals. It passes before implementation, as it pins behaviour that holds. The TSK-054 review covers the edit.
