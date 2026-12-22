@@ -74,7 +74,7 @@ tests() {{
     if sh "$f" >/dev/null 2>&1; then echo "<testcase name=\"$n\"/>" >> "$out"
     else echo "<testcase name=\"$n\"><failure/></testcase>" >> "$out"; trc=1; fi
   done
-  echo '</testsuite>'; return $trc
+  echo '</testsuite>' >> "$out"; return $trc
 }}
 case $1 in
   fast) fast ;;
@@ -174,7 +174,9 @@ fn test_SYR_034_step_during_a_slow_owner_gate_keeps_its_state() {
     wait_started(&root, &mut g);
     let a = json(&root, &["step", "--task", "TSK-001"]);
     let run_id = a["run_id"].as_str().unwrap_or("TSK-001").to_owned();
-    let (_code, out) = finish(g);
+    let (code, out) = finish(g);
+    assert_eq!(code, 0, "the owner's gate is not failed because of step's writes: {out}");
+    assert!(!out.contains("not stamped"), "its results are stamped: {out}");
     let run = root.join("se/.runs").join("TSK-001");
     assert!(run.join("state.json").is_file(), "state.json survives the gate: {out}");
     let n = std::fs::read_dir(root.join("se/.runs")).map(|d| d.count()).unwrap_or(0);
@@ -213,10 +215,84 @@ fn test_SYR_035_failed_fast_part_is_named_with_its_own_output() {
     let tail = g["tail"].as_str().unwrap();
     assert!(tail.contains("FAST_MARKER_LINE"), "the JSON tail shows the failed part's output: {tail}");
     assert!(tail.contains("fast"), "the failed part is named: {tail}");
+}
 
+/// SYR-035: the verifying gate of an implementer report is a full gate; its
+/// fast part fails while its test part passes and prints more than the
+/// feedback holds.
+#[test]
+fn test_SYR_035_report_feedback_names_the_failed_part_of_a_full_gate() {
+    let root = project(0, true);
+    let script = gate(0, true)
+        .replace("grep -q strict lint.conf", "[ ! -e src/add.sh ] || { echo FAST_MARKER_LINE; return 1; }");
+    write(&root, "se/gate", &script);
+    sh(&root, "git commit -qam gate");
+    let a = to_implementer(&root);
+    write(&root, "src/add.sh", IMPL);
+    let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["ok"], false, "{r}");
+    let failures = r["failures"].to_string();
+    assert!(failures.contains("failed part fast"), "the failed part is named: {r}");
+    assert!(failures.contains("FAST_MARKER_LINE"), "its own output is shown: {r}");
+    assert!(!failures.contains("failed part test"), "the passing part is not blamed: {r}");
+}
+
+const IMPL: &str = "echo $(($1 + $2))\n";
+const OTHER: &str = "se/.runs/TSK-900/state.json";
+
+fn to_implementer(root: &Path) -> Value {
+    let a = json(root, &["step", "--task", "TSK-001"]);
+    write(root, TPATH, TEST);
+    let r = json(root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["phase"], "implementer", "{r}");
+    json(root, &["step", "--task", "TSK-001"])
+}
+
+/// Reports `run`, and once `started` says the report's own gate is running,
+/// changes another task's state and a requirement. Both must be put back and
+/// the report must fail.
+fn change_during_report(root: &Path, run: &Value, started: impl Fn(u32) -> bool) {
+    write(root, OTHER, "original");
+    let mut c = se(root, &["report", run["run_id"].as_str().unwrap(), "--json"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !started(c.id()) {
+        assert!(Instant::now() < deadline, "the report's gate never started");
+        assert!(c.try_wait().unwrap().is_none(), "the report ended before its gate ran");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    write(root, OTHER, "forged");
+    write(root, "se/requirements.md", "forged");
+    let (_, out) = finish(c);
+    let r: Value = serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
+    assert_eq!(std::fs::read_to_string(root.join(OTHER)).unwrap(), "original", "another task's state is restored: {r}");
+    assert_eq!(std::fs::read_to_string(root.join("se/requirements.md")).unwrap(), ITEMS, "se/ is restored: {r}");
+    assert_eq!(r["ok"], false, "the report fails: {r}");
+    assert!(r["failures"].to_string().contains("restored"), "and says why: {r}");
+}
+
+/// SYR-034, CHG-046: the gates report runs itself keep the strict watch.
+#[test]
+fn test_SYR_034_change_during_a_writer_reports_gate_is_restored_and_fails_it() {
+    let root = project(2, true);
     let a = json(&root, &["step", "--task", "TSK-001"]);
     write(&root, TPATH, TEST);
-    let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
-    let failures = r["failures"].to_string();
-    assert!(failures.contains("FAST_MARKER_LINE"), "the report's failures show the marker: {r}");
+    change_during_report(&root, &a, |_| order(&root) > 0);
+}
+
+#[test]
+fn test_SYR_034_change_during_the_verifying_gate_is_restored_and_fails_the_report() {
+    let root = project(2, true);
+    let a = to_implementer(&root);
+    write(&root, "src/add.sh", IMPL);
+    // The verifying gate runs on a clean copy next to the project.
+    change_during_report(&root, &a, |pid| {
+        let prefix = format!("se-clean-{pid}-");
+        std::fs::read_dir(root.parent().unwrap()).unwrap().flatten().any(|e| {
+            e.file_name().to_string_lossy().starts_with(&prefix) && e.path().join("target/gate-order.log").exists()
+        })
+    });
 }
