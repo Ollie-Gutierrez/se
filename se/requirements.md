@@ -790,7 +790,7 @@ derivation: A change to an agreed requirement invalidates the work that delivere
 rationale: Finished tasks must not stand against a requirement that moved.
 class: functional
 verify: T
-criteria: After a baselined requirement changes, each task that depends on the requirement reads todo.
+criteria: After a baselined requirement changes and the affected work is reopened, each task that delivered the requirement reads todo and the next run does its work again from the phase a new task would start in, whether it was done, blocked or waiting for review; tasks after it are not held up; its accepted tests stay locked unless an approved change record names them; a task with an open session is refused, naming it, and nothing is changed.
 comply: full
 
 se shall keep no task that depends on a changed baselined requirement standing as done until the task agrees with the change.

@@ -325,3 +325,9 @@ from: DR-008, SYR-023
 approved: yes: the owner approved this fix by name at acceptance, 2026-12-22
 
 The package runs the test suite when it builds, and since TSK-040 the tests need bubblewrap, which the package did not provide, so it did not build. An installed se would also have refused to run unless bwrap happened to be on PATH. flake.nix now gives the package's checks bubblewrap and wraps the installed binary so it finds bwrap, on Linux. The tests stay on in the build.
+
+## CHG-052 Reopened work is really done again
+from: STR-049, NEED-005
+approved: yes: the owner chose to fix this before acceptance and approved this record, 2026-12-22
+
+se reopen set a finished task's status to todo but left its saved run state done, so step answered done, se run stopped there and no later task ran. STR-049's criterion asked only that the task read todo, so its test passed. Found by the README review and reproduced on a throwaway project. The criterion now asks that the work be done again. TSK-057 fixes it.
