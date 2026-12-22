@@ -20,7 +20,12 @@
           version = "0.1.0";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
-          nativeCheckInputs = [ pkgs.git ];
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          nativeCheckInputs = [ pkgs.git ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
+          # se runs gates under bubblewrap on Linux and refuses without it.
+          postInstall = pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+            wrapProgram $out/bin/se --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.bubblewrap ]}
+          '';
         };
 
         devShells.default = pkgs.mkShell {
