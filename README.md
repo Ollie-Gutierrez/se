@@ -91,7 +91,9 @@ A task that needs no new tests starts at the implementer, and one that changes n
    Adds negative inputs. Changes tests/test_STR_001_add.sh.
    ```
 
-3. Commit both, then send the affected tasks back: `se reopen` marks them as to do, and for now each also needs `se rewind TSK-001 --to writer`, or `se run` will treat it as finished.
+3. Commit both and run `se reopen`, which sends the affected tasks back to the start. The next `se run` does them again.
+
+Do not edit files under `se/` while a session is running: `se` cannot tell your edit from the agent's and undoes it. If you had committed it, restore it from git.
 
 After a baseline, code you commit yourself needs a recorded review too; `se check` tells you which commit and how to record it.
 

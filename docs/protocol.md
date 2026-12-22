@@ -49,8 +49,9 @@ Returns `{task, phase, ok, messages, failures, reason}`. `phase` is the task's n
 ## Task state machine
 
 ```
-writer ──tests named, lint clean, all red──▶ implementer ──gate full green, items satisfied──▶ done
-  │ fail twice ─▶ blocked                      │ key/critical: mutation, then review ──▶ done
+writer ──tests named, lint clean, all red──▶ implementer ──gate full green, items satisfied──▶ review ──▶ done
+  │ fail twice ─▶ blocked                      │ key/critical: mutation before review
+                                               │ no code changed: may go straight to done
                                                │ fail ─▶ implementer at next tier ─▶ fail ─▶ blocked
 ```
 
