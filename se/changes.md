@@ -319,3 +319,9 @@ from: SYR-023, SYR-027, SYR-029
 approved: yes: the owner asked to close the open items before acceptance
 
 Hand edits to the uncommitted crates/se-cli/tests/build_output.rs, covered by the TSK-056 review. The red check rejected a real assertion failure as a setup crash because its message quoted a sandbox error, "No such file or directory", from se's own output; the message no longer quotes it. The single-component target test passed before implementation for the wrong reason: the fixture plan had no tailoring, so every gate failed, and the sandbox's error said "symlink"; the plan is now complete and the refusal must be se's own. The implementer report test made the link during a session, which report rightly reverts; the owner now commits the link between sessions, the case that deletes files. A test that a build output inside the project still works is added. Open finding: SYR-029's patterns match anywhere in the failure text, so a genuine assertion that quotes program output can be refused. It fails safe, costing a writer session; to be decided by the owner.
+
+## CHG-051 The Nix package builds and runs with bubblewrap
+from: DR-008, SYR-023
+approved: yes: the owner approved this fix by name at acceptance, 2026-12-22
+
+The package runs the test suite when it builds, and since TSK-040 the tests need bubblewrap, which the package did not provide, so it did not build. An installed se would also have refused to run unless bwrap happened to be on PATH. flake.nix now gives the package's checks bubblewrap and wraps the installed binary so it finds bwrap, on Linux. The tests stay on in the build.
