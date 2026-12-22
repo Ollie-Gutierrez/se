@@ -93,7 +93,7 @@ A task that needs no new tests starts at the implementer, and one that changes n
 
 3. Commit both and run `se reopen`, which sends the affected tasks back to the start. The next `se run` does them again.
 
-Do not edit files under `se/` while a session is running: `se` cannot tell your edit from the agent's and undoes it. If you had committed it, restore it from git.
+Do not edit the project while a session is running. `se` cannot tell your edits from the agent's, and undoes any outside the task's own files. Uncommitted edits are lost; committed ones can be restored from git.
 
 After a baseline, code you commit yourself needs a recorded review too; `se check` tells you which commit and how to record it.
 
