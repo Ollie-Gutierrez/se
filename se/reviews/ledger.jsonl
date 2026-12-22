@@ -66,3 +66,5 @@
 {"key":"EXT:ea8486fb635feaa7add14fc04955bc80b367a8e7","task":"EXT","verdict":"pass-with-actions"}
 {"key":"TSK-053:40d9db43d73668b329a35620c821a21e961f9f09:5735ccbdf33292c3","task":"TSK-053","verdict":"pass-with-actions"}
 {"key":"TSK-054:4da8a9c5e8275a99c3d1dc68700a9fc3478e3078:9125896b79e1e3fa","task":"TSK-054","verdict":"pass-with-actions"}
+{"key":"TSK-055:f7134244512bb8116c7297fab3f5fe795643dcc0:5dd58058730aa1c0","task":"TSK-055","verdict":"fail"}
+{"key":"EXT:fd8e00aab5d8f6c24c7ba742a29f0bd565f1545f","task":"EXT","verdict":"pass-with-actions"}
