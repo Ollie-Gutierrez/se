@@ -59,7 +59,7 @@ CHG-033 to CHG-050 say `approved: yes`. The agent wrote those lines from broad i
 - CHG-041 amends IF-002, a frozen interface: se runs the gate script's fast and test modes itself.
 - CHG-041 drops the plain-harness exception for reviewers.
 - CHG-049 refuses any build output reached through a symlink.
-- CHG-035, CHG-036, CHG-039, CHG-041, CHG-042, CHG-043, CHG-047 and CHG-048 change accepted tests, each reviewed independently; CHG-040 also changes the gate scripts inside 14 test files.
+- CHG-033, CHG-035, CHG-036, CHG-039, CHG-041, CHG-042, CHG-043, CHG-047 and CHG-048 change accepted tests, each reviewed independently; CHG-040 also changes the gate scripts inside 14 test files.
 - The DR-005 and STR-044 signatures in c185fa2, and STR-044 in 43d5c44, were entered by the agent on the owner's general instruction.
 
 ## Open
