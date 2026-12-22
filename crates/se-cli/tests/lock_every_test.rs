@@ -141,7 +141,7 @@ fn test_SYR_030_a_test_written_in_an_earlier_session_is_locked_and_committed() {
     let r = report(&root, &a);
     assert_eq!(r["ok"], false, "the tampered session is rejected: {r}");
     assert!(
-        r["failures"].to_string().contains("the tree changed while gate fast ran in this session"),
+        r["failures"].to_string().contains("tamper: the tree changed while gate fast ran in this session"),
         "the failure names the gate during which the tree changed: {r}"
     );
 
