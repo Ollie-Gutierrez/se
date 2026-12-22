@@ -72,3 +72,4 @@
 {"key":"EXT:c8939944c4183502683f8fb239f99707d02a8210","task":"EXT","verdict":"pass-with-actions"}
 {"key":"EXT:2b37647742608eb7f4dccd99487eab9b7fd51dc6","task":"EXT","verdict":"pass"}
 {"key":"TSK-056:01a6c1d4c70bb5e509b9dc83c81d2c0874678a6e:ef323a0363300f37","task":"TSK-056","verdict":"pass"}
+{"key":"EXT:60a1c9bd7a2528a89d5fb5cfb039f9e9ba33f4c0","task":"EXT","verdict":"pass-with-actions"}
