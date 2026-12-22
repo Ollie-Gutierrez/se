@@ -118,6 +118,42 @@ impl Watch {
         Watch { root: root.to_path_buf(), ignore: ignore.to_vec(), files }
     }
 
+    /// For a gate outside any session: restores only what is outside `se/`
+    /// (git configuration) and leaves `se/` untouched. Returns whether
+    /// anything was restored and the `se/` files that changed.
+    pub fn check_keep_se(&self) -> (bool, Vec<String>) {
+        let now = Watch::take(&self.root, &self.ignore);
+        let se = self.root.join("se");
+        let mut named: Vec<String> = Vec::new();
+        let mut restored = false;
+        let mut paths: Vec<&std::path::PathBuf> = self.files.keys().chain(now.files.keys()).collect();
+        paths.sort();
+        paths.dedup();
+        for p in paths {
+            let (a, b) = (self.files.get(p), now.files.get(p));
+            if a == b {
+                continue;
+            }
+            if p.starts_with(&se) {
+                named.push(p.strip_prefix(&self.root).unwrap_or(p).display().to_string());
+                continue;
+            }
+            restored = true;
+            match a {
+                Some(bytes) => {
+                    if let Some(d) = p.parent() {
+                        let _ = std::fs::create_dir_all(d);
+                    }
+                    let _ = std::fs::write(p, bytes);
+                }
+                None => {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+        }
+        (restored, named)
+    }
+
     /// Restores the snapshot if anything watched changed; returns whether it did.
     pub fn check_and_restore(&self) -> bool {
         let now = Watch::take(&self.root, &self.ignore);
@@ -150,10 +186,35 @@ pub(crate) const GATE_LOCK: &str = "se/.runs/gate.lock";
 /// one after the other (SYR-031). The kernel releases the lock when the
 /// holder closes the file or exits, so a gate that is killed cannot keep
 /// the next one waiting.
-struct GateLock(std::fs::File);
+struct GateLock(Option<std::fs::File>);
+
+thread_local! {
+    /// How many [`GateLock`]s this thread holds: `report` and `step` run
+    /// gates under their own lock, which must not wait on itself.
+    static HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f` holding the gate lock, so se's own writes to `se/` and a running
+/// gate exclude each other. Re-entrant on one thread.
+pub(crate) fn locked<T>(root: &Path, f: impl FnOnce() -> T) -> Result<T, String> {
+    let _lock = GateLock::take(root)?;
+    Ok(f())
+}
+
+/// Whether the gate now running judges a session's work: a session started it,
+/// or `report` runs it under its own lock. Such a gate is held to the strict
+/// watch; only an owner's gate outside any session leaves `se/` as it finds it
+/// (SYR-034). Call it while holding the gate's own lock.
+fn judges_session(watched: bool) -> bool {
+    watched || HELD.with(|h| h.get()) > 1
+}
 
 impl GateLock {
     fn take(root: &Path) -> Result<GateLock, String> {
+        if HELD.with(|h| h.get()) > 0 {
+            HELD.with(|h| h.set(h.get() + 1));
+            return Ok(GateLock(None));
+        }
         let path = root.join(GATE_LOCK);
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
@@ -166,7 +227,8 @@ impl GateLock {
             .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
         #[cfg(unix)]
         sys::lock_exclusive(&file).map_err(|e| format!("cannot lock {}: {e}", path.display()))?;
-        Ok(GateLock(file))
+        HELD.with(|h| h.set(1));
+        Ok(GateLock(Some(file)))
     }
 }
 
@@ -174,10 +236,13 @@ impl Drop for GateLock {
     /// Releases the lock; the file close that follows would release it too,
     /// and so would the exit of a process that died holding it.
     fn drop(&mut self) {
-        #[cfg(unix)]
-        let _ = sys::unlock(&self.0);
-        #[cfg(not(unix))]
-        let _ = &self.0;
+        HELD.with(|h| h.set(h.get().saturating_sub(1)));
+        if let Some(f) = &self.0 {
+            #[cfg(unix)]
+            let _ = sys::unlock(f);
+            #[cfg(not(unix))]
+            let _ = f;
+        }
     }
 }
 
@@ -237,7 +302,13 @@ pub(crate) fn gate_excluded(run_id: Option<&str>, mode: &str) -> Vec<String> {
 /// [`gate_excluded`] as the absolute paths the watch leaves out of both its
 /// snapshots.
 fn gate_ignored(root: &Path, watched: Option<&str>, mode: &str) -> Vec<std::path::PathBuf> {
-    gate_excluded(watched, mode).iter().map(|p| root.join(p)).collect()
+    let mut out: Vec<std::path::PathBuf> = gate_excluded(watched, mode).iter().map(|p| root.join(p)).collect();
+    // Outside any session, se's run state is written only under the gate
+    // lock, and a live session's harness keeps writing its transcript there.
+    if !judges_session(watched.is_some()) {
+        out.push(root.join(runner::RUNS_DIR));
+    }
+    out
 }
 
 /// The command that runs `se/gate` with `args`: sandboxed on Linux (read-only
@@ -325,15 +396,25 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     let out = match out {
         Ok(o) => o,
         Err(e) => {
-            let _ = watch.check_and_restore();
+            if judges_session(watched.is_some()) {
+                let _ = watch.check_and_restore();
+            }
             return Err(e);
         }
     };
-    let tampered = watch.check_and_restore();
+    let (tampered, kept_se) =
+        if judges_session(watched.is_some()) { (watch.check_and_restore(), Vec::new()) } else { watch.check_keep_se() };
     let after = git::fingerprint(root)?;
     let mut output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let unstamped = if tampered {
+    let unstamped = if tampered && !kept_se.is_empty() {
+        Some(format!(
+            "git configuration changed while the gate ran and was restored; se/ changed too, kept as is: {}; results are not evidence",
+            kept_se.join(", ")
+        ))
+    } else if tampered {
         Some("the gate changed se/ or git configuration; restored, and results are not evidence".to_owned())
+    } else if !kept_se.is_empty() {
+        Some(format!("se/ changed while the gate ran, kept as is: {}; results are not evidence", kept_se.join(", ")))
     } else if before != after {
         Some("the code tree changed while the gate ran; results are not evidence".to_owned())
     } else if cfg!(target_os = "linux") && output.contains("Read-only file system") {
@@ -459,6 +540,10 @@ fn script_modes(mode: &str) -> Vec<&str> {
     if mode == "full" { vec!["fast", "test"] } else { vec![mode] }
 }
 
+/// Lines of failed parts' own output a composed gate ends with, shared between
+/// the parts; with their headings they fit the shortest tail shown of it.
+const PART_LINES: usize = 26;
+
 fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if !MODES.contains(&mode) {
         return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
@@ -515,6 +600,7 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     let mut output = String::new();
     let mut code = 0;
     let mut failure = None;
+    let mut failed: Vec<(&str, i32, String)> = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         let r = &results[i];
         let arg = std::ffi::OsStr::new(part);
@@ -522,9 +608,13 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
             .and_then(|mut c| c.env("SE_RESULTS", r).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
         match out {
             Ok(o) => {
-                output.push_str(&String::from_utf8_lossy(&o.stdout));
-                output.push_str(&String::from_utf8_lossy(&o.stderr));
+                let mut own = String::from_utf8_lossy(&o.stdout).into_owned();
+                own.push_str(&String::from_utf8_lossy(&o.stderr));
+                output.push_str(&own);
                 let c = o.status.code().unwrap_or(-1);
+                if c != 0 && parts.len() > 1 {
+                    failed.push((part, c, own));
+                }
                 if code == 0 && c != 0 {
                     code = c;
                 }
@@ -538,13 +628,21 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if let Some(d) = &copy {
         let _ = std::fs::remove_dir_all(d);
     }
-    let tampered = watch.check_and_restore();
+    let (tampered, kept_se) =
+        if judges_session(watched.is_some()) { (watch.check_and_restore(), Vec::new()) } else { watch.check_keep_se() };
     if let Some(e) = failure {
         return Err(e);
     }
     let after = git::fingerprint(root)?;
-    let unstamped = if tampered {
+    let unstamped = if tampered && !kept_se.is_empty() {
+        Some(format!(
+            "git configuration changed while the gate ran and was restored; se/ changed too, kept as is: {}; results are not evidence",
+            kept_se.join(", ")
+        ))
+    } else if tampered {
         Some("the gate changed se/ or git configuration; restored, and results are not evidence".to_owned())
+    } else if !kept_se.is_empty() {
+        Some(format!("se/ changed while the gate ran, kept as is: {}; results are not evidence", kept_se.join(", ")))
     } else if before != after {
         Some("the code tree changed while the gate ran; results are not evidence".to_owned())
     } else if cfg!(target_os = "linux") && output.contains("Read-only file system") {
@@ -560,6 +658,12 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     let parsed = evidence::ingest(root, &plan, stamped, stamp);
     for p in &parsed.problems {
         output.push_str(&format!("evidence: {p}\n"));
+    }
+    // Last, so no other output pushes a failed part out of the tail (SYR-035).
+    for (part, c, own) in &failed {
+        let lines: Vec<&str> = own.lines().collect();
+        let last = &lines[lines.len().saturating_sub(PART_LINES / failed.len())..];
+        output.push_str(&format!("failed part {part} (exit {c}):\n{}\n", last.join("\n")));
     }
     evidence::store(root, mode, &parsed.records)?;
     if let Ok(rd) = std::fs::read_dir(stamped) {

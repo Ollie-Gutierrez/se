@@ -234,11 +234,13 @@ pub fn load_state(root: &Path, task: &str) -> Option<TaskState> {
 
 /// Blocks a task with a reason, dropping any run in flight.
 pub fn block(root: &Path, task: &str, reason: &str) -> Result<(), String> {
-    let mut st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
-    st.phase = Phase::Blocked;
-    st.reason = Some(reason.to_owned());
-    st.run = None;
-    save_state(root, &st)
+    gate::locked(root, || {
+        let mut st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
+        st.phase = Phase::Blocked;
+        st.reason = Some(reason.to_owned());
+        st.run = None;
+        save_state(root, &st)
+    })?
 }
 
 fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
@@ -500,6 +502,10 @@ fn compile_brief(p: &Project, task: &Item, role: Role, st: &TaskState, cfg: &Con
 
 /// The next action for the executor (spec 9.4).
 pub fn step(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String> {
+    gate::locked(root, || step_locked(root, task, fresh))?
+}
+
+fn step_locked(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, String> {
     let p = Project::load(root).map_err(|e| e.to_string())?;
     let id = match task {
         Some(t) => t.clone(),
@@ -622,6 +628,10 @@ static VERDICT: LazyLock<Regex> =
 
 /// Verifies a finished session and advances the task (spec 9.3).
 pub fn report(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, String> {
+    gate::locked(root, || report_locked(root, run_id, output))?
+}
+
+fn report_locked(root: &Path, run_id: &str, output: Option<&str>) -> Result<Value, String> {
     let task = run_id.split('/').next().unwrap_or_default();
     let mut st = load_state(root, task).ok_or_else(|| format!("no state for {task}"))?;
     let run = st
@@ -763,6 +773,10 @@ fn relock_locked(root: &Path, st: &mut TaskState, msgs: &mut Vec<String>) -> Res
 /// a session, while one of the task's sessions is open, and `--to review`
 /// unless the code still equals the tree the verifying gate passed.
 pub fn rewind(root: &Path, task: &Id, to: &str, relock: bool) -> Result<Value, String> {
+    gate::locked(root, || rewind_locked(root, task, to, relock))?
+}
+
+fn rewind_locked(root: &Path, task: &Id, to: &str, relock: bool) -> Result<Value, String> {
     if std::env::var_os("SE_ACTION").is_some() {
         return Err("rewind is an owner command; it cannot run inside a session".into());
     }

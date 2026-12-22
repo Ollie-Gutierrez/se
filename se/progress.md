@@ -66,3 +66,6 @@
 - TSK-054 rewound to writer: Red-base errors and runner follow-ups
 - TSK-054 rewound to implementer: Red-base errors and runner follow-ups
 - TSK-054 done: Red-base errors and runner follow-ups
+- TSK-055 rewound to implementer: Gates keep se's writes and name the failed part
+- TSK-055 rewound to implementer: Gates keep se's writes and name the failed part
+- TSK-055 done: Gates keep se's writes and name the failed part
