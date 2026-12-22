@@ -439,7 +439,7 @@ CHG-044, CHG-046. (1) gate.rs Watch::check_and_restore reverts any difference un
 ## TSK-056 Build output stays inside the project
 see: SYR-023, SYR-027
 after: TSK-055
-status: todo
+status: blocked
 owns: crates/se-core/src/gate.rs, crates/se-core/src/runner.rs
 
 CHG-049. (1) Before any gate, red-base or mutation run, refuse a declared build output whose path, at any component, is a symlink in the project or in the exported copy (runner::resolved_within and copy_back in gate.rs show the pattern), naming it; do this before clean_copy removes it and before sandboxed_with creates and binds it, so nothing behind the link is deleted, created or written. An output that does not exist yet is fine. (2) red_in in gate.rs removes the build output from its exported copy as clean_copy does; share one helper. Tests run the se binary on git fixture projects, with the outside directory in a guarded temporary project: build output `build/out`, .gitignore `build/`, `build` a symlink to an outside directory holding out/owner.txt: an implementer report is refused naming the build output and owner.txt is untouched, and so for `se gate fast`; a symlinked single-component `target` is refused likewise; a red-base task whose tracked, unignored target/fail marker makes a test fail at the base is not accepted because of it, and one whose target/pass marker makes it pass there is not refused because of it. Name at least one test that fails now for each of SYR-023 and SYR-027. The test writer writes only crates/se-cli/tests/build_output.rs and must not mark any test ignored.

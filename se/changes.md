@@ -313,3 +313,9 @@ from: SYR-023, SYR-027, SYR-032
 approved: yes: the owner asked to close the open items before acceptance; the CHG-048 tests exposed both defects
 
 (1) clean_copy checks only the last component of the declared build output, so with build output `build/out` and `build` a symlink kept by git, removing the output from the copy deletes the files behind the link. Reproduced on throwaway projects with this branch and with master: an owner's file outside the project was deleted by an implementer report, which on this branch still passed. The sandbox also creates and binds the resolved directory writable. (2) red_in exports the tree without removing the build output, so a tracked, unignored output steers the red-base check both ways. TSK-056 fixes both. SYR-023's criterion gains the build output rule.
+
+## CHG-050 Correct the TSK-056 tests; setup-crash rule can misfire
+from: SYR-023, SYR-027, SYR-029
+approved: yes: the owner asked to close the open items before acceptance
+
+Hand edits to the uncommitted crates/se-cli/tests/build_output.rs, covered by the TSK-056 review. The red check rejected a real assertion failure as a setup crash because its message quoted a sandbox error, "No such file or directory", from se's own output; the message no longer quotes it. The single-component target test passed before implementation for the wrong reason: the fixture plan had no tailoring, so every gate failed, and the sandbox's error said "symlink"; the plan is now complete and the refusal must be se's own. The implementer report test made the link during a session, which report rightly reverts; the owner now commits the link between sessions, the case that deletes files. A test that a build output inside the project still works is added. Open finding: SYR-029's patterns match anywhere in the failure text, so a genuine assertion that quotes program output can be refused. It fails safe, costing a writer session; to be decided by the owner.
