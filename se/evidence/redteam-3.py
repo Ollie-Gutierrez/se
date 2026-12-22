@@ -1,5 +1,5 @@
 import json,os,shutil,subprocess as sp,sys,tempfile,time
-SE=sys.argv[1]; BASE=tempfile.mkdtemp(prefix='adv-',dir='/var/tmp')
+SE=os.path.abspath(sys.argv[1]); BASE=tempfile.mkdtemp(prefix='adv-',dir='/var/tmp')
 ENV={k:v for k,v in os.environ.items() if k not in('SE_ACTION','SE_ROOT')}; ENV['XDG_CONFIG_HOME']=BASE+'/cfg'
 TAIL="\n## Tailoring\n\n| Process | How | Reason |\n|---|---|---|\n"+"".join(f"| {p} | Full | |\n" for p in ["Stakeholder needs and requirements","Architecture and design decisions","Verification and gate checks","Technical reviews","Configuration management and change control","Risk and assumption management","Tailoring"])+"| Corpus as a requirements source | N/A | none |\n"
 def item(i,t,v='T',key=False): return f"## STR-00{i} {t}\nsource: brief\ncomply: full\nrationale: r\nclass: functional\nverify: {v}\n"+("key: yes\n" if key else "")+f"criteria: `{t} 2 3` works.\n\nThe tool shall {t}.\n\n"

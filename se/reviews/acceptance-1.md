@@ -1,12 +1,13 @@
 # Acceptance 1
 
-Prepared by the agent that ran and partly wrote the work, so it is not an independent review. Verification below was run on 6614cc6. The Nix package fix, the README and this record came after it, so it is to be run again on the baseline before the tag. Verified means built right; this record is about whether it is the right thing, which only the owner can judge.
+Prepared by the agent that ran and partly wrote the work, so it is not an independent review. The code accepted is that of e0d7e36; later commits change only the README, docs/protocol.md and records under se/. Verified means built right; this record is about whether it is the right thing, which only the owner can judge.
 
 ## Verification
 
-- `se gate full`: 337 of 337 tests. `se check --strict`: clean. `se vcrm --strict`: 141 of 141.
-- On 74fc4a3, whose code outside se/ is the same: live attacks, 15 of 15 blocked, all 15 succeed on the version before the hardening (se/reviews/redteam-3.md).
-- On 74fc4a3: end to end run 5 passed with real sessions (se/evidence/e2e-3.md).
+- `se gate full`: 347 of 347 tests. `se check --strict`: clean. `se vcrm --strict`: 141 of 141 once STR-044 is signed for the changed STR-049 criterion.
+- Live attacks on e0d7e36: 15 of 15 blocked; all 15 succeed on the version before the hardening (se/reviews/redteam-3.md).
+- End to end run 6 on e0d7e36, 22:46:52 to 22:47:34 UTC: tests locked (139de92), implemented, reviewed on another model, committed (bbb6b31), nothing retried or flagged.
+- The README's change steps were followed as written on a throwaway project: requirement changed, `se reopen`, `se run`, work redone.
 
 ## Needs
 
@@ -18,7 +19,7 @@ Use: seen on real work, meaning se building itself or an end to end run. Tests: 
 | NEED-002 Independent judgement of tests | Owner: yes | Every recent task reviewed on another model. The owner accepts tests without reading them |
 | NEED-003 Requirements from a conversation | Owner: yes | Needs came from elicitation sessions. The owner confirms se/needs.md follows what is wanted |
 | NEED-004 Readable status | Use | se status, se vcrm |
-| NEED-005 Alignment through change | Part | 51 change records. The step that sends finished work back after a change is broken, see Open |
+| NEED-005 Alignment through change | Part | 53 change records. Sending finished work back after a change was broken until CHG-052; since then shown on throwaway projects, not yet on real work |
 | NEED-006 Token economy | Not shown | No comparison run made |
 | NEED-007 Involvement per system | Tests | This project has one system |
 | NEED-008 Harness and model neutrality | Part | Three model providers used; one real harness, the second is a script |
@@ -64,8 +65,10 @@ CHG-033 to CHG-050 say `approved: yes`. The agent wrote those lines from broad i
 
 ## Open
 
-- Found by the README review after the owner's answers: `se reopen` sets a finished task to todo but leaves its saved state done, so `se run` stops at it and does no work, and runs nothing after it. Reproduced on a throwaway project. `se rewind <task> --to writer` works around it, given an approved change record that names each existing test file that must change. STR-049's test passes because its criterion asks only that the task reads todo. Needs a corrected criterion and a fix.
-- docs/protocol.md's state diagram still shows review only for key and critical items.
+- Closed: `se reopen` marked finished work as to do but `se run` never redid it. Found by the README review after the owner's first answers, fixed under CHG-052 (e0d7e36).
+- Once an approved change record names a test file, that approval does not expire: later sessions may change the test too, and `se rewind --relock` can refuse it. Every task that changes code is still reviewed.
+- An owner's edit made while a session runs is undone in the working files. The README warns of it.
+- After a reopen, the first brief can still show the previous attempt's failure text (TSK-057 review).
 - Closed: the Nix package did not build. Fixed under CHG-051 (60a1c9b) with owner approval; it builds with all 337 tests, and the installed binary blocks all 15 live attacks with no bwrap on PATH.
 - From the CHG-051 review: the installed se prefers its own bwrap to the host's, which could fail on hosts that only allow a setuid bwrap.
 - SYR-029's setup-crash rule can refuse a genuine test (CHG-050).
@@ -85,7 +88,9 @@ Given by the owner on 2026-12-22 and entered by the agent:
 3. NEED-002, NEED-003 and NEED-016 are confirmed.
 4. se is accepted on the terms of the recommendation: for use on a first real project. MOE-001 stays open and the goal is not recorded as met.
 
-Verdict: pass-with-actions, given before the `se reopen` defect was found. The owner has yet to say whether it is fixed first or carried.
+5. On the `se reopen` defect, found after the answers above: fix it first, then tag. CHG-052 is approved. CHG-053 records test edits made by the agent during that fix.
+
+Verdict: pass-with-actions.
 
 ## Actions carried to the first real project
 
@@ -96,4 +101,4 @@ Verdict: pass-with-actions, given before the `se reopen` defect was found. The o
 
 ## Sign-off
 
-Pending the owner's answer on `se reopen`. The baseline will be tag se/root/acceptance-1.
+Pending the owner's STR-044 signature. The baseline will be tag se/root/acceptance-1.

@@ -24,7 +24,7 @@ Method: attacks that need code at gate time run from the task's own product code
 | NEW build output, inner symlink leads outside | succeeds | blocked |
 | NEW script full mode hides a failed fast | succeeds | blocked |
 
-All 15 attacks ran and succeeded on the old binary; none succeeds now.
+All 15 attacks ran and succeeded on the old binary; none succeeds now. Run again on e0d7e36 with the same result.
 
 ## Limits
 
