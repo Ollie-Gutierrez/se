@@ -221,21 +221,21 @@ fn test_SYR_025_assessor_refused_on_a_text_harness_with_tools() {
 }
 
 #[test]
-fn test_SYR_025_plain_harness_assessor_is_allowed() {
-    // The exception the criteria carve out: a harness with no declared output
-    // format and no tools offers only its own stdout, which is the agent's
-    // final message, so the assessor may run on it and its verdict counts.
+fn test_SYR_025_plain_harness_assessor_is_refused() {
+    // CHG-041: a harness declaring no output format says nothing about the
+    // tools the agent brings, so the assessor session is refused too.
     let root = project();
     write(&root, "agent.sh", AGENT);
     write(&root, "plain.toml", PLAIN_TOML);
     sh(&root, "git add -A && git commit -qm agent");
     let (code, out) = se(&root, &["run", "--task", "TSK-002", "--harness-file", "plain.toml"]);
-    assert_eq!(code, 0, "{out}");
-    let dir = tsk_run_dir(&root, "-assessor").expect("the assessor session ran");
-    let final_text = std::fs::read_to_string(dir.join("final.txt")).unwrap_or_default();
-    assert!(final_text.contains("VERDICT: pass"), "the verdict is the assessor's own final message: {final_text}");
-    assert!(read(&root, "se/tasks.md").contains("status: done"), "the plain harness review passes");
-    assert!(read(&root, "se/reviews/ledger.jsonl").contains("TSK-002"), "the verdict is recorded");
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("assessor session"), "the refusal is the assessor's own session: {out}");
+    assert!(out.contains("refused"), "{out}");
+    assert!(out.contains("stream-json"), "the refusal names the output format it needs: {out}");
+    let dir = tsk_run_dir(&root, "-assessor").expect("the assessor action was spawned");
+    assert!(!dir.join("final.txt").exists(), "the refused session never finishes: {}", dir.display());
+    assert!(!root.join("se/reviews/ledger.jsonl").exists(), "no verdict is recorded");
 }
 
 #[test]
