@@ -74,3 +74,4 @@
 {"key":"TSK-056:01a6c1d4c70bb5e509b9dc83c81d2c0874678a6e:ef323a0363300f37","task":"TSK-056","verdict":"pass"}
 {"key":"EXT:60a1c9bd7a2528a89d5fb5cfb039f9e9ba33f4c0","task":"EXT","verdict":"pass-with-actions"}
 {"key":"EXT:2776c287b1c0844e7139c3cd7b8e38e04202d815","task":"EXT","verdict":"pass-with-actions"}
+{"key":"EXT:19bfd2c22f3841c3908dedbe21413bf529960e85","task":"EXT","verdict":"pass-with-actions"}
