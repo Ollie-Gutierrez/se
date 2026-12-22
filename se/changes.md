@@ -307,3 +307,9 @@ from: SYR-023, SYR-025, SYR-026, SYR-027, SYR-028, SYR-029, SYR-030, SYR-032, SY
 approved: yes: the owner asked to close the reviewers' logged actions before acceptance
 
 Tests for behaviour that already holds, so no red check can apply; each new or strengthened test is instead shown to fail when the code it covers is broken, and the batch is reviewed as EXT. No assertion may be removed or weakened and no product code changes; a test that shows a defect is reported and gets its own task. Files: crates/se-cli/tests/review_every_change.rs, crates/se-cli/tests/rewind.rs, crates/se-cli/tests/red_base.rs, crates/se-cli/tests/red_base_errors.rs, crates/se-cli/tests/red_setup_crash.rs, crates/se-cli/tests/hardening_followups.rs, crates/se-cli/tests/lock_every_test.rs, crates/se-cli/tests/gate_composition.rs, crates/se-cli/tests/gate_keeps_writes.rs, crates/se-cli/tests/assessor_and_paths.rs. docs/protocol.md is corrected to say a review needs exactly one VERDICT line.
+
+## CHG-049 Build output never reaches outside the project or into a red run
+from: SYR-023, SYR-027, SYR-032
+approved: yes: the owner asked to close the open items before acceptance; the CHG-048 tests exposed both defects
+
+(1) clean_copy checks only the last component of the declared build output, so with build output `build/out` and `build` a symlink kept by git, removing the output from the copy deletes the files behind the link. Reproduced on throwaway projects with this branch and with master: an owner's file outside the project was deleted by an implementer report, which on this branch still passed. The sandbox also creates and binds the resolved directory writable. (2) red_in exports the tree without removing the build output, so a tracked, unignored output steers the red-base check both ways. TSK-056 fixes both. SYR-023's criterion gains the build output rule.

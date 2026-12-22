@@ -801,7 +801,7 @@ derivation: Code a session writes runs during gates with the user's access, so p
 rationale: A session that can rewrite se's state, the gate or locked tests from inside its own tests defeats every other guardrail.
 class: functional
 verify: T
-criteria: During a session's gate or mutation run, code cannot change any file outside the build output and the run's results; any change outside them, including se/.runs and git hooks, fails the session as tampering; no process the gate started survives it; the report's verifying gate runs on a clean copy of the snapshot with an empty build cache, and se commits exactly the tree that passed; se's own commits run no git hooks.
+criteria: During a session's gate or mutation run, code cannot change any file outside the build output and the run's results; any change outside them, including se/.runs and git hooks, fails the session as tampering; no process the gate started survives it; the report's verifying gate runs on a clean copy of the snapshot with an empty build cache, and se commits exactly the tree that passed; se's own commits run no git hooks; a declared build output that resolves through a symlink is refused before any gate or mutation run, and se neither deletes, creates nor writes any file behind it.
 comply: full
 
 se shall keep code run at gate time from changing anything outside its build output and results.
