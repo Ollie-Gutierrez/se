@@ -71,3 +71,4 @@
 - TSK-055 done: Gates keep se's writes and name the failed part
 - TSK-056 rewound to writer: Build output stays inside the project
 - TSK-056 done: Build output stays inside the project
+- TSK-057 rewound to writer: Reopened tasks run again
