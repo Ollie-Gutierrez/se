@@ -391,7 +391,7 @@ CHG-037. evidence.rs (around line 284) maps JUnit `failure`/`error` to Verdict::
 ## TSK-050 Lock every accepted test
 see: SYR-030
 after: TSK-049
-status: blocked
+status: done
 owns: crates/se-core/src/runner.rs
 
 CHG-038. verify_writer (runner.rs, `let lock: Vec<PathBuf> = kept.iter()...`) locks and commits only `kept`, the current session's changes. Use every path under the plan's test paths changed since st.start_tree (git::changed between start_tree and the current snapshot, as verify_implementer does for mutation), plus kept; commit those in the test commit. If that set is empty while any task item needs tests, fail the report: "no test file was written in this task for <IDs>". Tests run the se binary on git fixture projects: a first writer session writes the test file and its report is rejected (its gate saw the tree change during the run, so it counts as tampering), a second writer session writes nothing new and its accepted report locks that file and makes the test commit; a writer report with items needing tests and no changed test file fails naming the items. The test writer writes only crates/se-cli/tests/lock_every_test.rs and must not mark any test ignored.
@@ -399,7 +399,7 @@ CHG-038. verify_writer (runner.rs, `let lock: Vec<PathBuf> = kept.iter()...`) lo
 ## TSK-051 Gate watch sees only what code could tamper with
 see: SYR-031
 after: TSK-050
-status: todo
+status: done
 owns: crates/se-core/src/gate.rs, crates/se-core/src/runner.rs
 
 CHG-040. gate.rs Watch::take snapshots all of se/ (se/.runs included), .git/config and .git/hooks; check_and_restore rewrites any difference. During a session gate (gate_watch returns the run id) leave out that run's own directory se/.runs/<task>/<run>/ and any results directory se writes during that gate (se/.results/<mode> or wherever gate.rs stamps them), both in Watch and in note_gate_tamper's tree check. Serialise gates per project: take an exclusive lock (a lock file under se/.runs, flock or equivalent, released on drop and on process exit) around run, run_clean and the mutate call, so a second gate waits for the first. Tests run the se binary on git fixture projects: during a session gate, a process outside the sandbox appending to the session's transcript.log does not fail the session and the appended bytes survive; gate-time writes to another task's se/.runs state or to se/requirements.md still fail it and are restored; two `se gate fast` processes started together with the same SE_ACTION both finish, neither marks tampering, and the session's report is accepted. Fixture gates must not set a shared `rc` inside `tests` (see CHG-040). The test writer writes only crates/se-cli/tests/gate_watch_scope.rs and must not mark any test ignored.

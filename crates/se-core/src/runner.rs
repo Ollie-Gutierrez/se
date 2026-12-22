@@ -993,19 +993,36 @@ fn verify_writer(
             None => fail.extend(red_check_current(root, p, &t_items)?),
         }
     }
-    if fail.is_empty() {
-        let lock: Vec<PathBuf> = kept.iter().filter(|k| matches_any(k, &cfg.test_paths)).cloned().collect();
-        for l in &lock {
-            if let Some(h) = git::blob_hash(root, l) {
-                st.locked.insert(l.display().to_string(), h);
+    let mut lock: Vec<PathBuf> = kept.iter().filter(|k| matches_any(k, &cfg.test_paths)).cloned().collect();
+    if let Some(start) = &st.start_tree {
+        match git::snapshot(root, SNAP_EXCLUDES).and_then(|now| git::changed(root, start, &now)) {
+            Ok(changed) => {
+                for c in changed {
+                    if matches_any(&c, &cfg.test_paths) && !lock.contains(&c) {
+                        lock.push(c);
+                    }
+                }
             }
+            Err(e) => fail.push(e),
+        }
+    }
+    let to_lock: Vec<(String, String)> =
+        lock.iter().filter_map(|l| git::blob_hash(root, l).map(|h| (l.display().to_string(), h))).collect();
+    if fail.is_empty() && to_lock.is_empty() && !t_items.is_empty() {
+        let ids: Vec<String> = t_items.iter().map(|i| i.id.raw.clone()).collect();
+        fail.push(format!("no test file was written in this task for {}", ids.join(", ")));
+    }
+    if fail.is_empty() {
+        let n_locked = to_lock.len();
+        for (p, h) in to_lock {
+            st.locked.insert(p, h);
         }
         st.locked_tree = Some(git::snapshot(root, SNAP_EXCLUDES)?);
         let ids: Vec<String> = t_items.iter().map(|i| i.id.raw.clone()).collect();
-        if let Some(c) = git::commit(root, kept, &format!("test({}): tests for {}", st.task, ids.join(", ")))? {
+        if let Some(c) = git::commit(root, &lock, &format!("test({}): tests for {}", st.task, ids.join(", ")))? {
             msgs.push(format!("committed tests {}", &c[..c.len().min(10)]));
         }
-        msgs.push(format!("locked {} test file(s)", lock.len()));
+        msgs.push(format!("locked {} test file(s)", n_locked));
         st.phase = Phase::Implementer;
         st.feedback.clear();
     } else {
