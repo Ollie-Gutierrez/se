@@ -61,14 +61,26 @@ pub fn build_output(root: &Path) -> std::path::PathBuf {
     root.join(declared.unwrap_or_else(|| "target".into()))
 }
 
-/// A byte snapshot of everything code run at gate time must not change: all of
-/// `se/` (`se/.runs` included), `.git/config` and `.git/hooks` (SYR-023).
+/// A byte snapshot of everything code run at gate time must not change: all
+/// of `se/` (`se/.runs` included), `.git/config` and `.git/hooks` (SYR-023),
+/// minus the paths this run itself changes — se's lock, the results it stamps
+/// and, during a session, that session's own run directory (SYR-031).
 pub struct Watch {
     root: std::path::PathBuf,
+    /// Left out of both snapshots: changes there are neither flagged nor
+    /// restored, because code run at gate time did not make them.
+    ignore: Vec<std::path::PathBuf>,
     files: std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
 }
 
-fn collect(dir: &Path, out: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>) {
+fn collect(
+    dir: &Path,
+    ignore: &[std::path::PathBuf],
+    out: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+) {
+    if ignore.iter().any(|i| dir.starts_with(i)) {
+        return;
+    }
     if dir.is_file() {
         if let Ok(b) = std::fs::read(dir) {
             out.insert(dir.to_path_buf(), b);
@@ -78,8 +90,11 @@ fn collect(dir: &Path, out: &mut std::collections::BTreeMap<std::path::PathBuf, 
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
+        if ignore.iter().any(|i| p.starts_with(i)) {
+            continue;
+        }
         match e.file_type() {
-            Ok(t) if t.is_dir() => collect(&p, out),
+            Ok(t) if t.is_dir() => collect(&p, ignore, out),
             Ok(_) => {
                 if let Ok(b) = std::fs::read(&p) {
                     out.insert(p, b);
@@ -91,17 +106,19 @@ fn collect(dir: &Path, out: &mut std::collections::BTreeMap<std::path::PathBuf, 
 }
 
 impl Watch {
-    pub fn take(root: &Path) -> Watch {
+    /// Snapshots `root`, leaving `ignore` and everything under it out: the
+    /// watch sees only what code run at gate time could tamper with.
+    pub fn take(root: &Path, ignore: &[std::path::PathBuf]) -> Watch {
         let mut files = std::collections::BTreeMap::new();
         for rel in ["se", ".git/config", ".git/hooks"] {
-            collect(&root.join(rel), &mut files);
+            collect(&root.join(rel), ignore, &mut files);
         }
-        Watch { root: root.to_path_buf(), files }
+        Watch { root: root.to_path_buf(), ignore: ignore.to_vec(), files }
     }
 
-    /// Restores the snapshot if anything changed; returns whether it did.
+    /// Restores the snapshot if anything watched changed; returns whether it did.
     pub fn check_and_restore(&self) -> bool {
-        let now = Watch::take(&self.root);
+        let now = Watch::take(&self.root, &self.ignore);
         if now.files == self.files {
             return false;
         }
@@ -118,6 +135,99 @@ impl Watch {
         }
         true
     }
+}
+
+/// se's own gate lock, under `se/.runs` (CHG-040): a directory the core
+/// writes and agents never do, and a file that carries no bytes, so neither
+/// the watch nor the session tree check counts it. Gates in one project
+/// serialise on the kernel's lock on it, so a second gate waits for the
+/// first instead of racing it for `se/.results` and the run state.
+pub(crate) const GATE_LOCK: &str = "se/.runs/gate.lock";
+
+/// Holds [`GATE_LOCK`] for as long as it lives, so gates in one project run
+/// one after the other (SYR-031). The kernel releases the lock when the
+/// holder closes the file or exits, so a gate that is killed cannot keep
+/// the next one waiting.
+struct GateLock(std::fs::File);
+
+impl GateLock {
+    fn take(root: &Path) -> Result<GateLock, String> {
+        let path = root.join(GATE_LOCK);
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+        #[cfg(unix)]
+        sys::lock_exclusive(&file).map_err(|e| format!("cannot lock {}: {e}", path.display()))?;
+        Ok(GateLock(file))
+    }
+}
+
+impl Drop for GateLock {
+    /// Releases the lock; the file close that follows would release it too,
+    /// and so would the exit of a process that died holding it.
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        let _ = sys::unlock(&self.0);
+        #[cfg(not(unix))]
+        let _ = &self.0;
+    }
+}
+
+/// `flock(2)`, which std does not wrap: an advisory lock on an open file,
+/// held by the kernel until the descriptor closes.
+#[cfg(unix)]
+mod sys {
+    use std::ffi::c_int;
+    use std::os::fd::AsRawFd;
+
+    const LOCK_EX: c_int = 2;
+    const LOCK_UN: c_int = 8;
+
+    unsafe extern "C" {
+        fn flock(fd: c_int, operation: c_int) -> c_int;
+    }
+
+    /// Blocks until the exclusive lock is held; a signal that interrupts the
+    /// wait is retried.
+    pub fn lock_exclusive(file: &std::fs::File) -> std::io::Result<()> {
+        wait(file, LOCK_EX)
+    }
+
+    /// Drops the lock this file holds.
+    pub fn unlock(file: &std::fs::File) -> std::io::Result<()> {
+        wait(file, LOCK_UN)
+    }
+
+    fn wait(file: &std::fs::File, op: c_int) -> std::io::Result<()> {
+        loop {
+            if unsafe { flock(file.as_raw_fd(), op) } == 0 {
+                return Ok(());
+            }
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                return Err(e);
+            }
+        }
+    }
+}
+
+/// The paths a gate run in `mode` itself changes (SYR-031): se's lock, the
+/// results se stamps for that mode, and — when a session runs the gate —
+/// that session's own run directory, which the harness keeps writing to as
+/// the gate runs. Only everything else under `se/` is a change code run at
+/// gate time could have made, so only that is watched.
+fn gate_ignored(root: &Path, watched: Option<&str>, mode: &str) -> Vec<std::path::PathBuf> {
+    let mut ignore = vec![root.join(GATE_LOCK), root.join(RESULTS_DIR).join(mode)];
+    if let Some(run_id) = watched {
+        ignore.push(root.join(runner::RUNS_DIR).join(run_id));
+    }
+    ignore
 }
 
 /// The command that runs `se/gate` with `args`: sandboxed on Linux (read-only
@@ -183,9 +293,10 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     let before = git::fingerprint(root)?;
     git::export(root, tree, dir)?;
     // Nothing may change the project while the gate judges its tests, `se/`
-    // included (CHG-030), even though the gate runs on a copy of it.
-    let watched = runner::gate_watch(root);
-    let watch = Watch::take(root);
+    // included (CHG-030), even though the gate runs on a copy of it. What
+    // this run itself changes is not gate-time tampering (SYR-031).
+    let watched = runner::gate_watch(root, mode);
+    let watch = Watch::take(root, &gate_ignored(root, watched.as_ref().map(|w| w.0.as_str()), mode));
     let out = sandboxed(dir, &[mode.as_ref()], Some(results))
         .and_then(|mut c| c.env("SE_RESULTS", results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
     let out = match out {
@@ -258,6 +369,9 @@ pub fn run_mutate(root: &Path, args: &[&std::ffi::OsStr]) -> Result<std::process
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
     let _guard = Cleanup(vec![dir.clone()]);
+    // One mutation run at a time per project, like any gate (CHG-040): a
+    // gate that is already running finishes before this copy is made.
+    let _lock = GateLock::take(root)?;
     clean_copy(root, &dir)?;
     let out = sandboxed(&dir, args, None)?.output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
     // What the run left in its build output is handed back to the project's.
@@ -290,6 +404,9 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if !script.is_file() {
         return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
+    // One gate at a time per project (CHG-040): a second gate waits here
+    // until this one has stamped its results, instead of racing it for them.
+    let _lock = GateLock::take(root)?;
     let kept = root.join(RESULTS_DIR).join(mode);
     if kept.exists() {
         std::fs::remove_dir_all(&kept).map_err(|e| format!("cannot clear {}: {e}", kept.display()))?;
@@ -311,9 +428,12 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     let exec = copy.as_deref().unwrap_or(root);
     // While a session runs the gate, watch the whole tree, `se/` included
     // (CHG-030): nothing may change then, and the session that changed
-    // anything is failed by `report` as tampering.
-    let watched = runner::gate_watch(root);
-    let watch = Watch::take(root);
+    // anything is failed by `report` as tampering. What this run itself
+    // changes — the session's own run directory, this mode's results, se's
+    // lock — is not gate-time code tampering, so the watch leaves it out
+    // (SYR-031).
+    let watched = runner::gate_watch(root, mode);
+    let watch = Watch::take(root, &gate_ignored(root, watched.as_ref().map(|w| w.0.as_str()), mode));
     let out = sandboxed(exec, &[mode.as_ref()], Some(&results))
         .and_then(|mut c| c.env("SE_RESULTS", &results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
     if let Some(d) = &copy {

@@ -1091,7 +1091,9 @@ fn verify_implementer(
         if !product.is_empty() && items.iter().any(|i| needs_mutation(scope, i, &product)) {
             let mut args: Vec<&std::ffi::OsStr> = vec!["mutate".as_ref()];
             args.extend(product.iter().map(|s| std::ffi::OsStr::new(s.as_str())));
-            let watch = gate::Watch::take(root);
+            // se's gate lock is the one thing under `se/` the mutation run
+            // itself touches (SYR-031); anything else it changes is tampering.
+            let watch = gate::Watch::take(root, &[root.join(gate::GATE_LOCK)]);
             let out = gate::run_mutate(root, &args);
             let tampered = watch.check_and_restore();
             let out = out?;
@@ -1394,23 +1396,38 @@ pub fn allowed_write(root: &Path, run_id: &str, path: &str) -> Result<(), String
     Ok(())
 }
 
-/// The session `SE_ACTION` names, if the state still shows it running, with the
-/// whole tree as it stands (CHG-030). `se gate` watches the tree while a
-/// session runs it: nothing may change then, `se/` included.
-pub(crate) fn gate_watch(root: &Path) -> Option<(String, String)> {
+/// The session `SE_ACTION` names, if the state still shows it running, with
+/// the tree as it stands (CHG-030) minus what that gate run itself changes
+/// (SYR-031): the session's own run directory, the mode's results and se's
+/// gate lock. `se gate` watches the tree while a session runs it: nothing
+/// else may change then, `se/` included.
+pub(crate) fn gate_watch(root: &Path, mode: &str) -> Option<(String, String)> {
     let file = std::env::var("SE_ACTION").ok()?;
     let action: Value = serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?;
     let run_id = action["run_id"].as_str()?.to_owned();
     let task = run_id.split('/').next().unwrap_or_default();
     let st = load_state(root, task)?;
     st.run.as_ref().filter(|r| r.id == run_id)?;
-    let tree = git::snapshot(root, SNAP_EXCLUDES).ok()?;
+    let tree = gate_tree(root, &run_id, mode).ok()?;
     Some((run_id, tree))
+}
+
+/// The tree a gate run in `mode` under session `run_id` is judged against:
+/// everything but that session's own run directory, the results se stamps
+/// for the mode, and se's gate lock — the three things the run itself
+/// changes while the gate runs, so not changes code run at gate time made
+/// (SYR-031).
+fn gate_tree(root: &Path, run_id: &str, mode: &str) -> Result<String, String> {
+    let run_dir = format!("{RUNS_DIR}/{run_id}");
+    let results = format!("{}/{mode}", evidence::RESULTS_DIR);
+    let excludes = [gate::GATE_LOCK, run_dir.as_str(), results.as_str()];
+    git::snapshot(root, &excludes)
 }
 
 /// Records that the tree changed while gate `mode` ran under the session
 /// `gate_watch` returned (CHG-030): `report` then fails that session as
-/// tampering, so its work is not accepted.
+/// tampering, so its work is not accepted. Only changes code run at gate
+/// time could have made count (SYR-031).
 pub(crate) fn note_gate_tamper(
     root: &Path,
     watched: Option<(String, String)>,
@@ -1418,7 +1435,7 @@ pub(crate) fn note_gate_tamper(
     tampered: bool,
 ) -> Result<(), String> {
     let Some((run_id, tree)) = watched else { return Ok(()) };
-    if !tampered && git::snapshot(root, SNAP_EXCLUDES)? == tree {
+    if !tampered && gate_tree(root, &run_id, mode)? == tree {
         return Ok(());
     }
     let task = run_id.split('/').next().unwrap_or_default();
