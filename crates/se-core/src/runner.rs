@@ -24,8 +24,9 @@ use std::sync::LazyLock;
 pub const RUNS_DIR: &str = "se/.runs";
 pub const PROGRESS_FILE: &str = "se/progress.md";
 pub const LEDGER_FILE: &str = "se/reviews/ledger.jsonl";
-/// Written by the core or the executor, never by agents; not part of session diffs.
-const SNAP_EXCLUDES: &[&str] = &["se/.runs", "se/.results"];
+/// Written by the core or the executor, never by agents; not part of session
+/// diffs, and left out of the clean copies the gate runs on (CHG-041).
+pub(crate) const SNAP_EXCLUDES: &[&str] = &["se/.runs", "se/.results"];
 const ALWAYS_DENY: &[&str] = &["se/**", "se/project-plan.md", ".git/**", ".maki/**"];
 /// Characters per token, for brief size estimates.
 const CHARS_PER_TOKEN: usize = 4;
@@ -1321,7 +1322,7 @@ pub fn brief(root: &Path, id: &Id, role: Role) -> Result<String, String> {
 /// the path are resolved, so a path through a symlinked directory lands
 /// somewhere other than its lexical location; `None` when it leaves the
 /// project.
-fn resolved_within(canon_root: &Path, p: &Path) -> Option<PathBuf> {
+pub(crate) fn resolved_within(canon_root: &Path, p: &Path) -> Option<PathBuf> {
     let mut prefix = p.to_path_buf();
     let mut tail = PathBuf::new();
     while !prefix.as_os_str().is_empty() {
@@ -1413,14 +1414,12 @@ pub(crate) fn gate_watch(root: &Path, mode: &str) -> Option<(String, String)> {
 }
 
 /// The tree a gate run in `mode` under session `run_id` is judged against:
-/// everything but that session's own run directory, the results se stamps
-/// for the mode, and se's gate lock — the three things the run itself
-/// changes while the gate runs, so not changes code run at gate time made
-/// (SYR-031).
+/// everything but the paths the run itself changes while the gate runs —
+/// [`gate::gate_excluded`] is that list, shared with the watch, so what the
+/// one leaves out the other does too (SYR-031, CHG-041).
 fn gate_tree(root: &Path, run_id: &str, mode: &str) -> Result<String, String> {
-    let run_dir = format!("{RUNS_DIR}/{run_id}");
-    let results = format!("{}/{mode}", evidence::RESULTS_DIR);
-    let excludes = [gate::GATE_LOCK, run_dir.as_str(), results.as_str()];
+    let excluded = gate::gate_excluded(Some(run_id), mode);
+    let excludes: Vec<&str> = excluded.iter().map(String::as_str).collect();
     git::snapshot(root, &excludes)
 }
 

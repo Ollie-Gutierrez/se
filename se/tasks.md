@@ -407,7 +407,7 @@ CHG-040. gate.rs Watch::take snapshots all of se/ (se/.runs included), .git/conf
 ## TSK-052 se composes the full gate
 see: SYR-032
 after: TSK-051
-status: todo
+status: done
 owns: crates/se-core/src/gate.rs, crates/se-core/src/runner.rs
 
 CHG-041. gate.rs runs the script once per mode; for full it must call fast and test as two sandboxed executions under one gate lock and one Watch, stamping the test call's results and failing if either exit is nonzero (the script's own full mode is then never run by se). run_clean composes the same way on its copy. Take the gate lock in run_red too, share the se/.runs exclusion list between gate.rs and runner.rs as one helper, and refuse a declared build output that is a symlink when copying results back after a mutate or clean run (a resolved path outside the project must not receive files). Tests run the se binary on git fixture projects: a gate whose full mode exits 0 while its fast mode fails fails `se gate full` (and the implementer report), while its plain fast and test modes still behave; a red-base gate run and a session gate started together do not mark either as tampering; a symlinked declared build output is refused. The test writer writes only crates/se-cli/tests/gate_composition.rs and must not mark any test ignored.
@@ -415,7 +415,7 @@ CHG-041. gate.rs runs the script once per mode; for full it must call fast and t
 ## TSK-053 Assessors require stream-json output
 see: SYR-025
 after: TSK-052
-status: todo
+status: blocked
 owns: crates/se-core/src/harness.rs
 
 CHG-041. harness.rs run_session keeps the refusal for assessor sessions whose harness output is not stream-json and drops the plain-harness exception (a harness that declares no output format says nothing about the tools the agent itself brings). Update the Template output field docs to match: only stream-json isolates the verdict; anything else may carry text the agent read. The test writer flips crates/se-cli/tests/assessor_and_paths.rs's plain-harness test to expect the refusal (CHG-041 names the file) and keeps every other assertion in the file unchanged. The test writer writes only crates/se-cli/tests/assessor_and_paths.rs and must not mark any test ignored.

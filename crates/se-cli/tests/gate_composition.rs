@@ -280,11 +280,12 @@ fn session_gate(root: &Path, action_file: &Path) -> Child {
 /// Waits until the report process has started its red-base gate run: run_red
 /// exports the tree into `se-red-<pid of the report>-*` in the temporary
 /// directory for as long as the run lasts.
-fn wait_red_export(child: &mut Child) {
+fn wait_red_export(root: &Path, child: &mut Child) {
     let prefix = format!("se-red-{}-", child.id());
+    let tmp = root.parent().expect("the fixture lives in the temporary directory");
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
-        if let Ok(rd) = std::fs::read_dir(std::env::temp_dir())
+        if let Ok(rd) = std::fs::read_dir(tmp)
             && rd.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&prefix))
         {
             return;
@@ -470,7 +471,7 @@ fn test_SYR_032_red_base_gate_run_and_session_gate_together_mark_neither_as_tamp
     // The writer's report runs the red-base gate on its export while a session
     // gate for the same session is started next to it.
     let mut rep = report_child(&root, &run_id);
-    wait_red_export(&mut rep);
+    wait_red_export(&root, &mut rep);
     let sess = session_gate(&root, &action);
 
     let (sc, sout) = finish(sess, "the session gate");

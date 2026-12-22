@@ -55,3 +55,9 @@
 - TSK-050 rewound to implementer: Lock every accepted test
 - TSK-050 done: Lock every accepted test
 - TSK-051 done: Gate watch sees only what code could tamper with
+- TSK-052 rewound to writer: se composes the full gate
+- TSK-052 rewound to implementer: se composes the full gate
+- TSK-052 rewound to implementer: se composes the full gate
+- TSK-052 rewound to implementer: se composes the full gate
+- TSK-052 rewound to implementer: se composes the full gate
+- TSK-052 done: se composes the full gate

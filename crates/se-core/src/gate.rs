@@ -1,5 +1,7 @@
 //! `se gate`: runs the project's `se/gate` script and stamps its results with
 //! the code tree fingerprint (spec 7.6). Only results stamped here count.
+//! Mode `full` is se's composition of the script's fast and test modes
+//! (SYR-032): the script's own `full` mode is never run.
 
 use crate::evidence::{self, RESULTS_DIR, STAMP_FILE};
 use crate::git;
@@ -220,14 +222,22 @@ mod sys {
 /// The paths a gate run in `mode` itself changes (SYR-031): se's lock, the
 /// results se stamps for that mode, and — when a session runs the gate —
 /// that session's own run directory, which the harness keeps writing to as
-/// the gate runs. Only everything else under `se/` is a change code run at
-/// gate time could have made, so only that is watched.
-fn gate_ignored(root: &Path, watched: Option<&str>, mode: &str) -> Vec<std::path::PathBuf> {
-    let mut ignore = vec![root.join(GATE_LOCK), root.join(RESULTS_DIR).join(mode)];
-    if let Some(run_id) = watched {
-        ignore.push(root.join(runner::RUNS_DIR).join(run_id));
+/// the gate runs. One list for the watch here and the session tree check in
+/// runner (CHG-041), so the two always leave the same paths out: only
+/// everything else under `se/` is a change code run at gate time could have
+/// made, so only that is watched.
+pub(crate) fn gate_excluded(run_id: Option<&str>, mode: &str) -> Vec<String> {
+    let mut out = vec![GATE_LOCK.to_owned(), format!("{RESULTS_DIR}/{mode}")];
+    if let Some(run_id) = run_id {
+        out.push(format!("{}/{run_id}", runner::RUNS_DIR));
     }
-    ignore
+    out
+}
+
+/// [`gate_excluded`] as the absolute paths the watch leaves out of both its
+/// snapshots.
+fn gate_ignored(root: &Path, watched: Option<&str>, mode: &str) -> Vec<std::path::PathBuf> {
+    gate_excluded(watched, mode).iter().map(|p| root.join(p)).collect()
 }
 
 /// The command that runs `se/gate` with `args`: sandboxed on Linux (read-only
@@ -273,12 +283,16 @@ pub fn run_clean(root: &Path, mode: &str) -> Result<GateRun, String> {
 /// a task's owned product files taken from its red-base commit (see
 /// [`RedRun`]). Sandbox and tamper detection are those of any gate run.
 pub fn run_red(root: &Path, mode: &str, tree: &str) -> Result<RedRun, String> {
-    if !MODES.contains(&mode) {
-        return Err(format!("unknown gate mode '{mode}'; use one of {}", MODES.join(", ")));
+    if script_modes(mode).len() != 1 || !MODES.contains(&mode) {
+        return Err(format!("a red-base gate run takes one plain mode, not '{mode}'"));
     }
     if !root.join(GATE_SCRIPT).is_file() {
         return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
+    // One gate at a time per project (CHG-040): a gate started beside this
+    // run waits for it to finish instead of racing it for `se/.results`, so
+    // neither watches the other's stamped results as tampering.
+    let _lock = GateLock::take(root)?;
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
     let dir = std::env::temp_dir().join(format!("se-red-{}-{nanos}", std::process::id()));
@@ -345,7 +359,7 @@ impl Drop for Cleanup {
 /// target cannot seed the copy. Returns the fingerprint of the exported tree
 /// itself. Removes `dir` on failure.
 fn clean_copy(root: &Path, dir: &Path) -> Result<String, String> {
-    let r = git::snapshot(root, &["se/.runs", "se/.results"]).and_then(|tree| {
+    let r = git::snapshot(root, runner::SNAP_EXCLUDES).and_then(|tree| {
         let fp = git::tree_fingerprint(root, &tree)?;
         git::export(root, &tree, dir)?;
         if let Ok(rel) = build_output(root).strip_prefix(root) {
@@ -375,10 +389,31 @@ pub fn run_mutate(root: &Path, args: &[&std::ffi::OsStr]) -> Result<std::process
     clean_copy(root, &dir)?;
     let out = sandboxed(&dir, args, None)?.output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
     // What the run left in its build output is handed back to the project's.
-    if let Ok(rel) = build_output(root).strip_prefix(root) {
-        copy_files(&dir.join(rel), &build_output(root));
-    }
+    copy_back(root, &dir)?;
     Ok(out)
+}
+
+/// Hands what a run on a clean copy left in its build output back to the
+/// project's own. A declared build output that is a symlink is refused
+/// (CHG-041): it resolves to a path se did not choose, which can lie outside
+/// the project, and a resolved path outside the project must not receive
+/// files. The symlink itself is left alone, never replaced.
+fn copy_back(root: &Path, from: &Path) -> Result<(), String> {
+    let to = build_output(root);
+    if let Ok(rel) = to.strip_prefix(root) {
+        let through_link = match root.canonicalize() {
+            Ok(canon) => crate::runner::resolved_within(&canon, &to).as_deref() != Some(rel),
+            Err(_) => true,
+        };
+        if through_link || std::fs::symlink_metadata(&to).is_ok_and(|m| m.is_symlink()) {
+            return Err(format!(
+                "the declared build output {} is a symlink; a resolved path outside the project must not receive files",
+                rel.display()
+            ));
+        }
+        copy_files(&from.join(rel), &to);
+    }
+    Ok(())
 }
 
 fn copy_files(from: &Path, to: &Path) {
@@ -386,6 +421,9 @@ fn copy_files(from: &Path, to: &Path) {
     let _ = std::fs::create_dir_all(to);
     for e in rd.flatten() {
         let (src, dst) = (e.path(), to.join(e.file_name()));
+        if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_symlink()) {
+            continue;
+        }
         match e.file_type() {
             Ok(t) if t.is_dir() => copy_files(&src, &dst),
             Ok(t) if t.is_file() => {
@@ -394,6 +432,16 @@ fn copy_files(from: &Path, to: &Path) {
             _ => {}
         }
     }
+}
+
+/// The script modes one gate call in `mode` runs (CHG-041, SYR-032): the
+/// plain modes are the script's own, but `full` is se's composition of its
+/// fast and test modes — two sandboxed calls under one lock and one watch,
+/// each judged by se, so the script's own full mode is never run: it can
+/// exit 0 whatever its parts do. The last part is the test call, and its
+/// results are the ones se stamps.
+fn script_modes(mode: &str) -> Vec<&str> {
+    if mode == "full" { vec!["fast", "test"] } else { vec![mode] }
 }
 
 fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
@@ -412,13 +460,24 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
         std::fs::remove_dir_all(&kept).map_err(|e| format!("cannot clear {}: {e}", kept.display()))?;
     }
     std::fs::create_dir_all(&kept).map_err(|e| e.to_string())?;
-    // A fresh directory outside the project, owned by this call.
+    // A fresh directory per script call, outside the project, owned by this
+    // call. Only the last one — the test call of a composed full run — holds
+    // the results se stamps (SYR-032).
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let results = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
-    std::fs::create_dir(&results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
+    let parts = script_modes(mode);
+    let base = std::env::temp_dir().join(format!("se-results-{}-{nanos}", std::process::id()));
+    let mut results: Vec<std::path::PathBuf> = Vec::new();
+    for i in 0..parts.len() {
+        let dir = base.join(i.to_string());
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        results.push(dir);
+    }
     let copy_dir = std::env::temp_dir().join(format!("se-clean-{}-{nanos}", std::process::id()));
-    // Removes both directories on every exit, error paths included.
-    let _guard = Cleanup(vec![results.clone(), copy_dir.clone()]);
+    // Removes all of them on every exit, error paths included.
+    let mut cleaned = results.clone();
+    cleaned.push(base.clone());
+    cleaned.push(copy_dir.clone());
+    let _guard = Cleanup(cleaned);
     let (before, copy) = if clean {
         let fp = clean_copy(root, &copy_dir)?;
         (fp, Some(copy_dir))
@@ -434,16 +493,41 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     // (SYR-031).
     let watched = runner::gate_watch(root, mode);
     let watch = Watch::take(root, &gate_ignored(root, watched.as_ref().map(|w| w.0.as_str()), mode));
-    let out = sandboxed(exec, &[mode.as_ref()], Some(&results))
-        .and_then(|mut c| c.env("SE_RESULTS", &results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
+    // Both parts of a composed full run, like the one call of a plain mode,
+    // run under the one lock and the one watch taken above; se judges each
+    // part's exit status itself and fails the gate if either is nonzero, so
+    // a part that fails cannot be composed away (SYR-032).
+    let mut output = String::new();
+    let mut code = 0;
+    let mut failure = None;
+    for (i, part) in parts.iter().enumerate() {
+        let r = &results[i];
+        let arg = std::ffi::OsStr::new(part);
+        let out = sandboxed(exec, &[arg], Some(r))
+            .and_then(|mut c| c.env("SE_RESULTS", r).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
+        match out {
+            Ok(o) => {
+                output.push_str(&String::from_utf8_lossy(&o.stdout));
+                output.push_str(&String::from_utf8_lossy(&o.stderr));
+                let c = o.status.code().unwrap_or(-1);
+                if code == 0 && c != 0 {
+                    code = c;
+                }
+            }
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
+        }
+    }
     if let Some(d) = &copy {
         let _ = std::fs::remove_dir_all(d);
     }
     let tampered = watch.check_and_restore();
-    let out = out?;
+    if let Some(e) = failure {
+        return Err(e);
+    }
     let after = git::fingerprint(root)?;
-    let mut output = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let code = out.status.code().unwrap_or(-1);
     let unstamped = if tampered {
         Some("the gate changed se/ or git configuration; restored, and results are not evidence".to_owned())
     } else if before != after {
@@ -454,14 +538,16 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
         None
     };
     // Parse inside this call, from the directory se owns, then discard it.
+    // The stamped results are the test call's (SYR-032).
     let plan = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
     let stamp = unstamped.is_none().then_some(before.as_str());
-    let parsed = evidence::ingest(root, &plan, &results, stamp);
+    let stamped = results.last().expect("a gate call runs at least one script mode");
+    let parsed = evidence::ingest(root, &plan, stamped, stamp);
     for p in &parsed.problems {
         output.push_str(&format!("evidence: {p}\n"));
     }
     evidence::store(root, mode, &parsed.records)?;
-    if let Ok(rd) = std::fs::read_dir(&results) {
+    if let Ok(rd) = std::fs::read_dir(stamped) {
         for e in rd.flatten().filter(|e| e.path().is_file()) {
             let name = e.file_name();
             if name != evidence::RECORDS_FILE && name != STAMP_FILE {
@@ -469,7 +555,7 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&results);
+    let _ = std::fs::remove_dir_all(stamped);
     if unstamped.is_none() {
         std::fs::write(kept.join(STAMP_FILE), format!("{before}\n")).map_err(|e| e.to_string())?;
     }
