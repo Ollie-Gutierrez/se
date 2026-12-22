@@ -28,12 +28,9 @@ pub struct Template {
     #[serde(default)]
     pub wrap: Vec<String>,
     /// Output format: `stream-json` (usage and the final message parsed from
-    /// it) or anything else (the raw transcript). A template that declares no
-    /// format and offers no tools is a plain harness: its whole stdout is the
-    /// agent's final message, the one transcript a verdict may be read from.
-    /// A plain harness must give the agent no file access of its own: no
-    /// tool to read or write files, since file content could then steer the
-    /// verdict, and the final message is all se can trust.
+    /// it) or anything else (the raw transcript). Only stream-json isolates
+    /// the verdict; any other output may carry text the agent read, so an
+    /// assessor session is refused on it.
     #[serde(default)]
     pub output: String,
     #[serde(default)]
@@ -234,14 +231,10 @@ pub fn run_session(
     log: &mut dyn Write,
 ) -> Result<Session, String> {
     // RT-8: the verdict is read from the session's final message, so an
-    // assessor may run only on a harness that isolates it. stream-json does;
-    // the one other safe shape is a plain harness that declares no output
-    // format and offers no tools, whose whole stdout is the agent's message.
-    // Anything else can put a `VERDICT` line from a file the assessor read
-    // into the transcript, where it would win the review, so the session is
-    // refused before it runs.
-    let plain = t.output.is_empty() && t.list_tools.is_empty() && t.provided_tools.is_empty();
-    if action["role"] == "assessor" && t.output != "stream-json" && !plain {
+    // assessor may run only on a harness that isolates it. Only stream-json
+    // does; anything else can put a `VERDICT` line from a file the assessor
+    // read into the transcript, so the session is refused before it runs.
+    if action["role"] == "assessor" && t.output != "stream-json" {
         return Err(format!(
             "the assessor session is refused: the harness output is {} rather than stream-json, so a `VERDICT` line from a file the assessor read could win the verdict",
             if t.output.is_empty() { "undeclared".to_owned() } else { format!("'{}'", t.output) }

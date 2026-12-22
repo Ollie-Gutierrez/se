@@ -415,7 +415,7 @@ CHG-041. gate.rs runs the script once per mode; for full it must call fast and t
 ## TSK-053 Assessors require stream-json output
 see: SYR-025
 after: TSK-052
-status: blocked
+status: done
 owns: crates/se-core/src/harness.rs
 
 CHG-041. harness.rs run_session keeps the refusal for assessor sessions whose harness output is not stream-json and drops the plain-harness exception (a harness that declares no output format says nothing about the tools the agent itself brings). Update the Template output field docs to match: only stream-json isolates the verdict; anything else may carry text the agent read. The test writer flips crates/se-cli/tests/assessor_and_paths.rs's plain-harness test to expect the refusal (CHG-041 names the file) and keeps every other assertion in the file unchanged. The test writer writes only crates/se-cli/tests/assessor_and_paths.rs and must not mark any test ignored.
@@ -423,7 +423,7 @@ CHG-041. harness.rs run_session keeps the refusal for assessor sessions whose ha
 ## TSK-054 Red-base errors and runner follow-ups
 see: SYR-033
 after: TSK-053
-status: todo
+status: blocked
 owns: crates/se-core/src/runner.rs, crates/se-core/src/gate.rs, crates/se-core/src/evidence.rs
 
 CHG-041. (1) In verify_writer, validate red-base before the test-name and fast checks: empty, non-commit, option-like (leading -) and non-ancestor values fail the report naming the value, even when other checks also fail. (2) compile_brief tells the test engineer when a task has red-base that its tests must fail against the code as it was at that commit and pass now. (3) gate.rs run_red skips evidence::ingest when the run is unstamped. (4) setup_crashes propagates a plan load error instead of treating it as no patterns. (5) runner.rs rewind checks the task id exists before relock runs. (6) Drop the scoped_files working-tree walk in red_check_base; derive the product set from the trees already read (git files at base and tree). (7) Document in red_check_base why every verdict for an item must fail at the base (a vacuous sibling test would otherwise slip through). Tests run the se binary on git fixture projects: a task with an empty red-base fails its writer report naming it even with a missing test name; a non-ancestor red-base is named alongside other failures; a red-base brief states the base commit rule; a command evidence adapter with a side effect does not run when the red gate is unstamped; an invalid Red-check pattern fails the writer report; rewind with an unknown task and --relock names the task, not the lock. The test writer writes only crates/se-cli/tests/red_base_errors.rs and must not mark any test ignored.

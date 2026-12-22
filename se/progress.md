@@ -61,3 +61,5 @@
 - TSK-052 rewound to implementer: se composes the full gate
 - TSK-052 rewound to implementer: se composes the full gate
 - TSK-052 done: se composes the full gate
+- TSK-053 rewound to implementer: Assessors require stream-json output
+- TSK-053 done: Assessors require stream-json output
