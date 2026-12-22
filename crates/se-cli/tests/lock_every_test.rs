@@ -140,7 +140,10 @@ fn test_SYR_030_a_test_written_in_an_earlier_session_is_locked_and_committed() {
     gate.wait().unwrap();
     let r = report(&root, &a);
     assert_eq!(r["ok"], false, "the tampered session is rejected: {r}");
-    assert!(r.to_string().contains("tamper"), "{r}");
+    assert!(
+        r["failures"].to_string().contains("the tree changed while gate fast ran in this session"),
+        "the failure names the gate during which the tree changed: {r}"
+    );
 
     // Session 2 writes nothing new; its accepted report locks session 1's file.
     let b = step(&root);
@@ -170,4 +173,23 @@ fn test_SYR_030_writer_report_with_no_changed_test_file_fails_naming_the_items()
     assert_eq!(r["ok"], false, "{r}");
     assert_ne!(r["phase"], "implementer", "{r}");
     assert!(r.to_string().contains("no test file was written in this task for STR-001"), "{r}");
+}
+
+#[test]
+fn test_SYR_030_writer_session_that_only_deletes_a_test_file_is_refused() {
+    // A failing test naming the item already stands, so every other check
+    // passes; the session's only change is a deletion, which locks nothing.
+    const OLD: &str = "tests/old.sh";
+    let root = project(&[(TPATH, TEST), (OLD, "true\n")]);
+    let head = git(&root, &["rev-parse", "HEAD"]);
+    let a = step(&root);
+    assert_eq!(a["role"], "test-engineer", "{a}");
+    std::fs::remove_file(root.join(OLD)).unwrap();
+    let r = report(&root, &a);
+    assert_eq!(r["ok"], false, "a deletion is no test: {r}");
+    assert_eq!(r["phase"], "writer", "the task stays with the writer: {r}");
+    let failures = r["failures"].to_string();
+    assert!(failures.contains("no test file was written in this task for STR-001"), "{r}");
+    assert!(!r.to_string().contains("locked 0 test file"), "{r}");
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), head, "nothing is committed");
 }

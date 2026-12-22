@@ -198,12 +198,16 @@ fn test_SYR_027_red_base_test_passing_on_both_trees_is_rejected_naming_the_item(
         &[("src/add.sh", GOOD_OLDER)],
         &[("src/add.sh", GOOD), ("src/sub.sh", SUB)],
     );
+    let head = out(&root, "git rev-parse HEAD");
     let r = writer_report(&root, &[(TPATH, ADD_TEST), (TPATH2, SUB_TEST)]);
     assert_ne!(r["ok"], true, "a test that passes on both trees must be rejected: {r}");
     let text = r.to_string();
     assert!(text.contains("STR-001"), "the rejection must name the item whose tests pass on both trees: {r}");
     assert!(!text.contains("STR-002"), "an item whose tests fail at the base and pass now is not at fault: {r}");
     assert_ne!(r["phase"], "implementer", "the task stays with the writer: {r}");
+    let st = state(&root, "TSK-001");
+    assert!(st["locked"].as_object().is_some_and(|m| m.is_empty()), "no test is locked: {st}");
+    assert_eq!(out(&root, "git rev-parse HEAD"), head, "nothing is committed");
 }
 
 #[test]
@@ -245,4 +249,63 @@ fn test_SYR_027_red_base_not_an_ancestor_of_head_is_refused() {
     assert!(r.to_string().contains("ancestor"), "a red-base that is not an ancestor of HEAD is an error: {r}");
     assert_ne!(r["ok"], true, "{r}");
     assert_ne!(r["phase"], "implementer", "the task must not advance: {r}");
+}
+
+/// Product code that hands over to the wrong `src/legacy.sh` while that exists.
+const DISPATCH: &str = "if [ -e src/legacy.sh ]; then sh src/legacy.sh \"$@\"; else echo $(($1 + $2)); fi\n";
+
+#[test]
+fn test_SYR_027_owned_file_deleted_or_renamed_since_the_base_is_restored_in_the_red_tree() {
+    // src/add.sh never changed; the code was wrong at the base only because
+    // src/legacy.sh was there, so the tests fail at the base only when the
+    // red tree has that file again.
+    for gone in ["git rm -q src/legacy.sh", "git mv src/legacy.sh src/retired.sh"] {
+        let (root, _base) = shipped(
+            ITEMS,
+            "STR-001",
+            "src/add.sh, src/legacy.sh",
+            &[("src/add.sh", DISPATCH), ("src/legacy.sh", BAD)],
+            &[("README.md", "shipped\n")],
+        );
+        sh(&root, &format!("{gone} && git commit -qm gone"));
+        assert!(!root.join("src/legacy.sh").exists(), "fixture: the owned file is gone from HEAD ({gone})");
+        let r = writer_report(&root, &[(TPATH, ADD_TEST)]);
+        assert_eq!(r["ok"], true, "{gone}: the red tree has the file back, so the tests fail there: {r}");
+        assert_eq!(r["phase"], "implementer", "{r}");
+        assert!(!root.join("src/legacy.sh").exists(), "{gone}: the project itself is not rolled back");
+    }
+}
+
+#[test]
+fn test_SYR_027_unowned_product_file_is_not_rolled_back_in_the_red_tree() {
+    // Only src/lib.sh was wrong at the base, and the task does not own it. The
+    // red tree keeps its current content, so the tests pass there and are
+    // refused; rolled back, they would fail there and be accepted.
+    let (root, base) = shipped(
+        ITEMS,
+        "STR-001",
+        "src/add.sh",
+        &[("src/add.sh", "sh src/lib.sh \"$@\"\n"), ("src/lib.sh", BAD)],
+        &[("src/lib.sh", GOOD)],
+    );
+    let r = writer_report(&root, &[(TPATH, ADD_TEST)]);
+    assert_eq!(r["ok"], false, "the change was in a file the task does not own: {r}");
+    let failures = r["failures"].as_array().unwrap();
+    assert_eq!(failures.len(), 1, "the red check is the only failure: {r}");
+    assert!(
+        failures[0].as_str().unwrap().contains(&format!("the tests for STR-001 do not fail at red-base {base}")),
+        "the tests pass on the red tree: {r}"
+    );
+}
+
+#[test]
+fn test_SYR_027_poisoned_build_output_does_not_influence_the_red_base_gate() {
+    // The test passes wherever target/pass exists. The project's own build
+    // output has it; the clean copy the red-base gate runs on must not.
+    let (root, _base) = shipped(ITEMS, "STR-001", "src/add.sh", &[("src/add.sh", BAD)], &[("src/add.sh", GOOD)]);
+    write(&root, "target/pass", "poison\n");
+    let r = writer_report(&root, &[(TPATH, &format!("[ -e target/pass ] || {ADD_TEST}"))]);
+    assert!(root.join("target/pass").is_file(), "fixture: the marker stood while the report ran");
+    assert_eq!(r["ok"], true, "the marker must not make the tests pass at the red base: {r}");
+    assert_eq!(r["phase"], "implementer", "{r}");
 }

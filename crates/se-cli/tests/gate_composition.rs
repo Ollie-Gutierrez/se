@@ -97,11 +97,13 @@ fn gate_script(log: bool, fast: &str, full: &str, mutate: &str) -> String {
 }
 
 /// The stubborn gate: its own `full` mode exits 0 whatever fast and test do,
-/// so only se's composition can fail a full run. Its `fast` also stamps its
-/// own results, so a test can tell the fast call's results from the test
-/// call's: only the test call's may be what se stamps.
+/// so only se's composition can fail a full run. Its `fast` also writes its
+/// own results, one under the test call's file name and one under a name of
+/// its own, so a test can tell the fast call's results from the test call's:
+/// only the test call's may be what se stamps.
 const GATE_STUBBORN_FAST: &str = r#"fast() {
   printf '<testsuite><testcase name="fast_wrote_this"/></testsuite>\n' > "$SE_RESULTS/junit.xml"
+  echo fast > "$SE_RESULTS/fast-only.txt"
   grep -q strict lint.conf
 }
 "#;
@@ -378,6 +380,7 @@ fn test_SYR_032_full_fails_when_fast_fails_despite_the_scripts_own_full_passing(
     let m = modes(&root);
     assert!(!m.contains(&"full".to_owned()), "se never runs the script's own full mode: {m:?}");
     assert_eq!(m.len(), 2, "the full gate is two script calls: {m:?}");
+    assert_eq!(m, ["fast", "test"], "exactly the fast call, then the test call");
     assert!(m.contains(&"fast".to_owned()) && m.contains(&"test".to_owned()), "se runs both parts itself: {m:?}");
 
     // The plain modes still behave on their own.
@@ -405,11 +408,16 @@ fn test_SYR_032_full_runs_fast_and_test_and_stamps_the_test_call_results() {
     let m = modes(&root);
     assert!(!m.contains(&"full".to_owned()), "se never runs the script's own full mode: {m:?}");
     assert_eq!(m.len(), 2, "the full gate is the fast call and the test call: {m:?}");
+    assert_eq!(m, ["fast", "test"], "exactly the fast call, then the test call");
     assert!(m.contains(&"fast".to_owned()) && m.contains(&"test".to_owned()), "se runs both parts itself: {m:?}");
     assert!(root.join("se/.results/full/FINGERPRINT").is_file(), "the full mode's results are stamped");
     let junit = read(&root, "se/.results/full/junit.xml");
     assert!(junit.contains("test_STR_001_add"), "the stamped results are the test call's: {junit}");
     assert!(!junit.contains("fast_wrote_this"), "the fast call's results are not what se stamps: {junit}");
+    assert!(!root.join("se/.results/full/fast-only.txt").exists(), "no file of the fast call is among the results");
+    // The fast call does write that file: a plain fast gate keeps it.
+    assert_eq!(gate(&root, "fast").0, 0);
+    assert!(root.join("se/.results/fast/fast-only.txt").is_file(), "fixture: fast writes its own result file");
 }
 
 /// SYR-032: the composed full gate fails when its test part fails, even
@@ -426,6 +434,7 @@ fn test_SYR_032_full_fails_when_the_test_part_fails() {
     let m = modes(&root);
     assert!(!m.contains(&"full".to_owned()), "se never runs the script's own full mode: {m:?}");
     assert_eq!(m.len(), 2, "the full gate is the fast call and the test call: {m:?}");
+    assert_eq!(m, ["fast", "test"], "exactly the fast call, then the test call");
 }
 
 /// SYR-032: the implementer report runs the same composition on its clean
@@ -536,4 +545,65 @@ fn test_SYR_032_symlinked_declared_build_output_is_refused_and_receives_no_files
         std::fs::symlink_metadata(&declared).is_ok_and(|m| m.is_symlink()),
         "the symlink itself is left alone, never replaced by a directory of copied files"
     );
+}
+
+/// A project declaring build output `declared`, whose mutate mode runs
+/// `mutate`, with the writer's test accepted. The `.gitignore` entry carries
+/// no trailing slash, so git ignores a symlink of that name as well.
+fn declared_output(declared: &str, ignored: &str, mutate: &str) -> common::TempProject {
+    let root = fixture(&[
+        ("se/project-plan.md", semp_out().replace("- out\n", &format!("- {declared}\n"))),
+        ("se/requirements.md", ITEMS.to_owned()),
+        ("se/tasks.md", TASKS.to_owned()),
+        ("se/gate", gate_script(false, GATE_OUT_FAST, "tests; exit 0", mutate)),
+        ("lint.conf", "strict\n".to_owned()),
+        (".gitignore", format!("se/.results/\nse/.runs/\n{ignored}\n")),
+    ]);
+    let a = step(&root, "TSK-001");
+    write(&root, "tests/test_STR_001_add.sh", ADD_TEST);
+    let w = report(&root, &a);
+    assert_eq!(w["phase"], "implementer", "the writer passes: {w}");
+    root
+}
+
+/// The implementer's report, which ends in the mutate run and its copy back.
+fn implement(root: &Path) -> Value {
+    let i = step(root, "TSK-001");
+    assert_eq!(i["role"], "implementer", "{i}");
+    write(root, "src/add.sh", ADD_IMPL);
+    report(root, &i)
+}
+
+/// SYR-032: the declared build output is no symlink itself, but its parent
+/// is one leading outside the project: refused, and nothing arrives there.
+#[test]
+fn test_SYR_032_declared_build_output_under_a_symlinked_parent_receives_no_files() {
+    let root = declared_output("build/out", "build", "mkdir -p build/out; echo x > build/out/mutate.ran; exit 0");
+    let outside = common::TempProject::new();
+    std::fs::remove_dir_all(root.join("build")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("build")).unwrap();
+    let r = implement(&root);
+    assert_ne!(r["ok"], true, "a build output reached through a symlink is refused: {r}");
+    let text = r.to_string();
+    assert!(text.contains("build/out is a symlink"), "the refusal names the build output: {r}");
+    let received = std::fs::read_dir(outside.path()).unwrap().count();
+    assert_eq!(received, 0, "nothing may arrive outside the project");
+    assert!(root.join("build").is_symlink(), "the symlink itself is left alone");
+}
+
+/// SYR-032: a real build output holding a symlinked subdirectory that leads
+/// outside the project gets the run's files, but none through the symlink.
+#[test]
+fn test_SYR_032_symlinked_directory_inside_the_build_output_receives_no_files() {
+    let root =
+        declared_output("out", "out", "mkdir -p out/sub; echo x > out/mutate.ran; echo x > out/sub/mutate.ran; exit 0");
+    let outside = common::TempProject::new();
+    std::fs::create_dir_all(root.join("out")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("out/sub")).unwrap();
+    let r = implement(&root);
+    assert_eq!(r["phase"], "review", "a symlink inside the build output does not fail the report: {r}");
+    assert!(root.join("out/mutate.ran").is_file(), "the run's own files are copied back");
+    let received = std::fs::read_dir(outside.path()).unwrap().count();
+    assert_eq!(received, 0, "nothing may arrive outside the project");
+    assert!(root.join("out/sub").is_symlink(), "the symlink itself is left alone");
 }

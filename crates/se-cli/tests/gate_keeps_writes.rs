@@ -137,29 +137,53 @@ fn order(root: &Path) -> usize {
     std::fs::read_to_string(root.join("target/gate-order.log")).unwrap_or_default().lines().count()
 }
 
-fn start_gate(root: &Path, mode: &str) -> Child {
-    se(root, &["gate", mode]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
+/// A background `se`, killed and reaped when dropped, so a test that panics
+/// leaves no process behind working in its removed project.
+struct Running(Option<Child>);
+
+impl Running {
+    fn start(mut c: Command) -> Running {
+        Running(Some(c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()))
+    }
+
+    fn id(&self) -> u32 {
+        self.0.as_ref().unwrap().id()
+    }
+
+    fn ended(&mut self) -> bool {
+        self.0.as_mut().unwrap().try_wait().unwrap().is_some()
+    }
 }
 
-fn wait_started(root: &Path, child: &mut Child) {
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(c) = &mut self.0 {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+fn start_gate(root: &Path, mode: &str) -> Running {
+    Running::start(se(root, &["gate", mode]))
+}
+
+fn wait_started(root: &Path, child: &mut Running) {
     let deadline = Instant::now() + Duration::from_secs(60);
     while order(root) == 0 {
         assert!(Instant::now() < deadline, "gate never started its script");
-        assert!(child.try_wait().unwrap().is_none(), "gate exited before its script ran");
+        assert!(!child.ended(), "gate exited before its script ran");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
-fn finish(mut child: Child) -> (i32, String) {
+fn finish(mut child: Running) -> (i32, String) {
     let deadline = Instant::now() + Duration::from_secs(90);
-    while child.try_wait().unwrap().is_none() {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("gate did not finish");
-        }
+    while !child.ended() {
+        assert!(Instant::now() < deadline, "se did not finish");
         std::thread::sleep(Duration::from_millis(20));
     }
-    let out = child.wait_with_output().unwrap();
+    let out = child.0.take().unwrap().wait_with_output().unwrap();
     (
         out.status.code().unwrap_or(-1),
         format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
@@ -173,14 +197,13 @@ fn test_SYR_034_step_during_a_slow_owner_gate_keeps_its_state() {
     let mut g = start_gate(&root, "fast");
     wait_started(&root, &mut g);
     let a = json(&root, &["step", "--task", "TSK-001"]);
-    let run_id = a["run_id"].as_str().unwrap_or("TSK-001").to_owned();
+    assert_eq!(a["action"], "spawn", "step opens a session while the gate runs: {a}");
+    let run_id = a["run_id"].as_str().unwrap().to_owned();
     let (code, out) = finish(g);
     assert_eq!(code, 0, "the owner's gate is not failed because of step's writes: {out}");
     assert!(!out.contains("not stamped"), "its results are stamped: {out}");
     let run = root.join("se/.runs").join("TSK-001");
     assert!(run.join("state.json").is_file(), "state.json survives the gate: {out}");
-    let n = std::fs::read_dir(root.join("se/.runs")).map(|d| d.count()).unwrap_or(0);
-    assert!(n > 0, "run state exists under se/.runs");
     let rd = root.join("se/.runs").join(&run_id);
     let files: Vec<String> = std::fs::read_dir(&rd)
         .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
@@ -253,15 +276,11 @@ fn to_implementer(root: &Path) -> Value {
 /// the report must fail.
 fn change_during_report(root: &Path, run: &Value, started: impl Fn(u32) -> bool) {
     write(root, OTHER, "original");
-    let mut c = se(root, &["report", run["run_id"].as_str().unwrap(), "--json"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut c = Running::start(se(root, &["report", run["run_id"].as_str().unwrap(), "--json"]));
     let deadline = Instant::now() + Duration::from_secs(60);
     while !started(c.id()) {
         assert!(Instant::now() < deadline, "the report's gate never started");
-        assert!(c.try_wait().unwrap().is_none(), "the report ended before its gate ran");
+        assert!(!c.ended(), "the report ended before its gate ran");
         std::thread::sleep(Duration::from_millis(10));
     }
     write(root, OTHER, "forged");
@@ -295,4 +314,164 @@ fn test_SYR_034_change_during_the_verifying_gate_is_restored_and_fails_the_repor
             e.file_name().to_string_lossy().starts_with(&prefix) && e.path().join("target/gate-order.log").exists()
         })
     });
+}
+
+/// A project whose fast mode sleeps only for a gate started by
+/// [`slow_gate`], so a command that did not wait for that gate would finish
+/// while it runs.
+fn project_slow_on_demand() -> common::TempProject {
+    let root = project(0, true);
+    write(&root, "se/gate", &gate(0, true).replace("sleep 0", "[ -z \"$SLOW_GATE\" ] || sleep 4"));
+    sh(&root, "git commit -qam gate");
+    root
+}
+
+/// Starts an owner's slow fast gate and returns once its script runs.
+fn slow_gate(root: &Path) -> Running {
+    let _ = std::fs::remove_file(root.join("target/gate-order.log"));
+    let mut c = se(root, &["gate", "fast"]);
+    c.env("SLOW_GATE", "1");
+    let mut g = Running::start(c);
+    wait_started(root, &mut g);
+    g
+}
+
+fn state(root: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(root.join("se/.runs/TSK-001/state.json")).unwrap()).unwrap()
+}
+
+fn stdout_of(root: &Path, cmd: &str) -> String {
+    let o = Command::new("sh").arg("-c").arg(cmd).current_dir(root).output().unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().to_owned()
+}
+
+/// SYR-034: a report started during a slow owner gate keeps its writes, and
+/// neither the gate nor the session is failed for them.
+#[test]
+fn test_SYR_034_report_during_a_slow_owner_gate_keeps_its_writes() {
+    let root = project_slow_on_demand();
+    let a = json(&root, &["step", "--task", "TSK-001"]);
+    write(&root, TPATH, TEST);
+    let mut g = slow_gate(&root);
+    let rep = Running::start(se(&root, &["report", a["run_id"].as_str().unwrap(), "--json"]));
+    assert!(!g.ended(), "fixture: the report starts while the gate runs");
+    let (code, out) = finish(g);
+    assert_eq!(code, 0, "the owner's gate is not failed because of the report's writes: {out}");
+    assert!(!out.contains("not stamped"), "its results are stamped: {out}");
+    let (_, out) = finish(rep);
+    let r: Value = serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
+    assert_eq!(r["ok"], true, "the session is not failed for the gate: {r}");
+    let st = state(&root);
+    assert_eq!(st["phase"], "implementer", "the report's state is kept: {st}");
+    assert!(st["locked"][TPATH].is_string(), "the lock is kept: {st}");
+    assert!(root.join("se/.results/test/FINGERPRINT").is_file(), "the results of the report's own gate are kept");
+    assert!(stdout_of(&root, "git log -1 --format=%s").starts_with("test(TSK-001)"), "the tests are committed");
+}
+
+/// SYR-034: so does a rewind started during a slow owner gate.
+#[test]
+fn test_SYR_034_rewind_during_a_slow_owner_gate_keeps_its_writes() {
+    let root = project_slow_on_demand();
+    let a = json(&root, &["step", "--task", "TSK-001"]);
+    write(&root, TPATH, TEST);
+    let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["phase"], "implementer", "{r}");
+    let mut g = slow_gate(&root);
+    let rew = Running::start(se(&root, &["rewind", "TSK-001", "--to", "writer"]));
+    assert!(!g.ended(), "fixture: the rewind starts while the gate runs");
+    let (code, out) = finish(g);
+    assert_eq!(code, 0, "the owner's gate is not failed because of the rewind's writes: {out}");
+    assert!(!out.contains("not stamped"), "its results are stamped: {out}");
+    let (code, out) = finish(rew);
+    assert_eq!(code, 0, "{out}");
+    let st = state(&root);
+    assert_eq!(st["phase"], "writer", "the rewound phase is kept: {st}");
+    let progress = std::fs::read_to_string(root.join("se/progress.md")).unwrap_or_default();
+    assert!(progress.contains("TSK-001 rewound to writer"), "the progress line is kept: {progress}");
+    let tasks = std::fs::read_to_string(root.join("se/tasks.md")).unwrap();
+    assert!(tasks.contains("status: doing"), "the task status is kept: {tasks}");
+}
+
+/// SYR-034: a file the owner creates under se/ during a gate stays, one the
+/// owner deletes stays deleted, and the gate names both.
+#[test]
+fn test_SYR_034_files_created_and_deleted_during_an_owner_gate_stay_so_and_are_named() {
+    let root = project(3, true);
+    write(&root, "se/old-note.txt", "old\n");
+    sh(&root, "git add -A && git commit -qm note");
+    let mut g = start_gate(&root, "fast");
+    wait_started(&root, &mut g);
+    write(&root, "se/new-note.txt", "new\n");
+    std::fs::remove_file(root.join("se/old-note.txt")).unwrap();
+    let (code, out) = finish(g);
+    assert_eq!(std::fs::read_to_string(root.join("se/new-note.txt")).ok().as_deref(), Some("new\n"), "kept: {out}");
+    assert!(!root.join("se/old-note.txt").exists(), "the deleted file is not brought back: {out}");
+    assert_ne!(code, 0, "the gate fails: {out}");
+    assert!(out.contains("not stamped"), "{out}");
+    assert!(out.contains("se/new-note.txt"), "the created file is named: {out}");
+    assert!(out.contains("se/old-note.txt"), "the deleted file is named: {out}");
+}
+
+/// SYR-034: when git configuration and se/ both change during an owner gate,
+/// only the git configuration is put back.
+#[test]
+fn test_SYR_034_git_config_is_restored_while_se_is_kept_and_named() {
+    let root = project(3, true);
+    let config = std::fs::read_to_string(root.join(".git/config")).unwrap();
+    let mut g = start_gate(&root, "fast");
+    wait_started(&root, &mut g);
+    let edited = format!("{ITEMS}\nowner note added while the gate ran\n");
+    write(&root, ".git/config", &format!("{config}[alias]\n\tst = !evil\n"));
+    write(&root, "se/requirements.md", &edited);
+    let (code, out) = finish(g);
+    assert_eq!(std::fs::read_to_string(root.join(".git/config")).unwrap(), config, "git config is restored: {out}");
+    assert_eq!(std::fs::read_to_string(root.join("se/requirements.md")).unwrap(), edited, "se/ is kept: {out}");
+    assert_ne!(code, 0, "the gate fails: {out}");
+    let why = out.lines().find(|l| l.starts_with("not stamped")).unwrap_or_default();
+    assert!(why.contains("git configuration changed") && why.contains("restored"), "the restore is reported: {out}");
+    assert!(why.contains("se/requirements.md"), "the kept file is named: {out}");
+}
+
+/// SYR-035: a writer report whose plain fast gate fails shows its output.
+#[test]
+fn test_SYR_035_writer_report_shows_the_output_of_its_failed_fast_gate() {
+    let root = project(0, false);
+    let a = json(&root, &["step", "--task", "TSK-001"]);
+    write(&root, TPATH, TEST);
+    let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["ok"], false, "{r}");
+    let failures = r["failures"].to_string();
+    assert!(failures.contains("gate fast exit 1"), "the failed gate is named: {r}");
+    assert!(failures.contains("FAST_MARKER_LINE"), "its own output is shown: {r}");
+}
+
+/// SYR-035: when both parts fail, the JSON tail names both, each with its own
+/// output.
+#[test]
+fn test_SYR_035_both_failed_parts_are_named_each_with_its_own_output() {
+    let root = project(0, false);
+    let script = gate(0, false).replace("return $trc", "echo TEST_MARKER_LINE; return $trc");
+    write(&root, "se/gate", &script);
+    write(&root, TPATH, TEST);
+    let g = json(&root, &["gate", "full"]);
+    assert_eq!(g["ok"], false, "{g}");
+    let tail = g["tail"].as_str().unwrap();
+    let (_, parts) = tail.split_once("failed part fast (exit 1):").unwrap_or_else(|| panic!("fast is named: {tail}"));
+    let (fast, test) =
+        parts.split_once("failed part test (exit 1):").unwrap_or_else(|| panic!("test is named: {tail}"));
+    assert!(fast.contains("FAST_MARKER_LINE"), "fast's own output is under its name: {tail}");
+    assert!(!fast.contains("TEST_MARKER_LINE"), "{tail}");
+    assert!(test.contains("TEST_MARKER_LINE"), "test's own output is under its name: {tail}");
+    assert!(!test.contains("FAST_MARKER_LINE"), "{tail}");
+}
+
+/// SYR-035: the plain output of a failed full gate names the failed part too.
+#[test]
+fn test_SYR_035_plain_output_names_the_failed_part() {
+    let root = project(0, false);
+    let (code, out) = finish(start_gate(&root, "full"));
+    assert_ne!(code, 0, "{out}");
+    let (_, part) = out.split_once("failed part fast (exit 1):").unwrap_or_else(|| panic!("fast is named: {out}"));
+    assert!(part.contains("FAST_MARKER_LINE"), "its own output is shown: {out}");
+    assert!(!out.contains("failed part test"), "the passing part is not blamed: {out}");
 }

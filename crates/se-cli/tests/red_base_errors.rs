@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 //! SYR-033 / CHG-041: red-base errors are reported first and plainly, the
 //! brief states the base commit rule, an unstamped red run runs no adapter,
-//! and an invalid `## Red check` pattern fails the writer report (STR-008,
-//! STR-007).
+//! and an invalid `## Red check` pattern is refused by step before a session
+//! starts and by report when it appears during one (STR-008, STR-007).
 
 use serde_json::Value;
 use std::path::Path;
@@ -107,33 +107,46 @@ fn project(plan_extra: &str, gate: &str, tasks_extra: &dyn Fn(&str) -> String) -
     (root, base)
 }
 
-/// Starts the writer session, writes the tests and returns everything se said.
-fn say(root: &Path, tests: &[(&str, &str)]) -> String {
+/// Starts the writer session, writes a test naming no item and returns the
+/// failures of the report: the red-base failure, which must come first, and
+/// the whole report as text. The missing test name must be reported as well.
+fn say(root: &Path) -> (String, String) {
     let a = json(root, &["step", "--task", "TSK-001"]);
-    if a["error"].is_string() {
-        return a.to_string();
-    }
-    for (p, s) in tests {
-        write(root, p, s);
-    }
-    let r = json(root, &["report", a["run_id"].as_str().unwrap()]);
+    write(root, "tests/nothing.sh", ADD_TEST);
+    let r = json(root, &["report", a["run_id"].as_str().unwrap_or_else(|| panic!("a session starts: {a}"))]);
     assert_ne!(r["ok"], true, "the writer report must fail: {r}");
     assert_ne!(r["phase"], "implementer", "the task must not advance: {r}");
-    r.to_string()
+    let failures: Vec<&str> = r["failures"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    let first = failures.first().copied().unwrap_or_default();
+    assert!(first.starts_with("red-base"), "the red-base failure comes first: {r}");
+    assert!(
+        failures[1..].iter().any(|f| f.contains("no test names STR-001")),
+        "the other failure is reported as well: {r}"
+    );
+    (first.to_owned(), r.to_string())
 }
 
 #[test]
 fn test_SYR_033_empty_red_base_fails_the_report_even_with_a_missing_test_name() {
     let (root, _) = project("", GATE, &|_| "red-base:\n".to_owned());
-    let s = say(&root, &[("tests/nothing.sh", ADD_TEST)]);
+    let (first, s) = say(&root);
     assert!(s.contains("red-base"), "the empty red-base is named: {s}");
+    assert!(first.contains("empty"), "the first failure says it is empty: {s}");
 }
 
 #[test]
 fn test_SYR_033_option_like_red_base_is_named_alongside_other_failures() {
     let (root, _) = project("", GATE, &|_| "red-base: --evil\n".to_owned());
-    let s = say(&root, &[("tests/nothing.sh", ADD_TEST)]);
+    let (first, s) = say(&root);
     assert!(s.contains("--evil"), "the value is named: {s}");
+    assert!(first.contains("--evil"), "the first failure names the value: {s}");
+}
+
+#[test]
+fn test_SYR_033_red_base_that_is_no_commit_is_named_alongside_other_failures() {
+    let (root, _) = project("", GATE, &|_| "red-base: not-a-commit\n".to_owned());
+    let (first, s) = say(&root);
+    assert!(first.contains("red-base not-a-commit is not a commit"), "the first failure names the value: {s}");
 }
 
 #[test]
@@ -143,22 +156,33 @@ fn test_SYR_033_non_ancestor_red_base_is_named_alongside_other_failures() {
     let t = std::fs::read_to_string(root.join("se/tasks.md")).unwrap();
     write(&root, "se/tasks.md", &t.replace(&base, &side));
     sh(&root, "git add -A && git commit -qm side-base");
-    let s = say(&root, &[("tests/nothing.sh", ADD_TEST)]);
+    let (first, s) = say(&root);
     assert!(s.contains(&side), "the value is named: {s}");
     assert!(s.contains("ancestor"), "{s}");
+    assert!(first.contains(&side) && first.contains("ancestor"), "the first failure names the value: {s}");
 }
 
 #[test]
 fn test_SYR_033_red_base_brief_states_the_base_commit_rule() {
+    const UNQUALIFIED: &str = "the tests fail against the current code";
+    let writer_brief = |root: &Path| {
+        let a = json(root, &["step", "--task", "TSK-001"]);
+        assert_eq!(a["role"], "test-engineer", "{a}");
+        std::fs::read_to_string(root.join(a["brief_path"].as_str().unwrap())).unwrap()
+    };
     let (root, base) = project("", GATE, &|b| format!("red-base: {b}\n"));
-    let a = json(&root, &["step", "--task", "TSK-001"]);
-    assert_eq!(a["role"], "test-engineer", "{a}");
-    let brief = std::fs::read_to_string(root.join(a["brief_path"].as_str().unwrap())).unwrap();
+    let brief = writer_brief(&root);
     assert!(brief.contains(&base), "the brief names the base commit: {brief}");
     assert!(
         brief.contains("as it was at"),
         "the brief states the tests must fail against the code as it was at the commit: {brief}"
     );
+    assert!(brief.contains("and pass now"), "the brief states the tests must pass now: {brief}");
+    assert!(!brief.contains(UNQUALIFIED), "the rule for unshipped code is not stated as well: {brief}");
+    // Without a red-base the tests must fail against the current code.
+    let (root, _) = project("", GATE, &|_| String::new());
+    let brief = writer_brief(&root);
+    assert!(brief.contains(UNQUALIFIED), "a task without red-base keeps the plain rule: {brief}");
 }
 
 #[test]
@@ -191,7 +215,13 @@ fn test_SYR_033_unstamped_red_run_runs_no_adapter_command() {
     sh(&root, "git add -A && git commit -qm gate");
     let a = json(&root, &["step", "--task", "TSK-001"]);
     write(&root, TPATH, ADD_TEST);
-    let _ = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
+    assert_eq!(r["ok"], false, "the report fails: {r}");
+    let failures = r["failures"].as_array().unwrap();
+    assert!(
+        failures.iter().filter_map(Value::as_str).any(|f| f.contains("at red-base") && f.contains("not evidence")),
+        "the red-base run itself was refused as evidence: {r}"
+    );
     assert!(!root.join("adapter-ran").exists(), "no adapter command may run for an unstamped red run");
 }
 
@@ -206,6 +236,8 @@ fn test_SYR_033_invalid_red_check_pattern_is_refused_by_step_and_report() {
     let (root, _) = project(BROKEN, GATE, &|_| String::new());
     refused(&json(&root, &["step", "--task", "TSK-001"]), "step");
     assert!(!root.join("se/.runs/TSK-001").exists(), "no session was opened");
+    let tasks = std::fs::read_to_string(root.join("se/tasks.md")).unwrap();
+    assert!(tasks.contains("status: todo"), "the refused task is still todo: {tasks}");
 
     // Broken while a session runs: its report is not accepted.
     let (root, _) = project("", GATE, &|_| String::new());

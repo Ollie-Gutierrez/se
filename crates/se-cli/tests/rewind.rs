@@ -8,7 +8,7 @@
 //! session may be running.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 mod common;
@@ -115,13 +115,6 @@ fn blob(root: &Path, p: &str) -> String {
     )
     .trim()
     .to_owned()
-}
-
-/// A sibling of the project root, outside it, for files no snapshot may see.
-fn sibling(root: &Path, suffix: &str) -> PathBuf {
-    let mut s = root.as_os_str().to_owned();
-    s.push(suffix);
-    PathBuf::from(s)
 }
 
 fn project(_name: &str) -> common::TempProject {
@@ -345,7 +338,9 @@ fn test_SYR_028_rewind_is_refused_inside_a_session() {
     assert_eq!(st["phase"], "implementer", "the rewind did not happen: {st}");
     assert_eq!(st["run"]["id"], a["run_id"], "the running session is untouched: {st}");
     // SE_ACTION naming the running session: refused as well.
-    let action = sibling(&root, ".action.json");
+    // Its action file lives outside the project, where no snapshot sees it.
+    let outside = common::TempProject::new();
+    let action = outside.join("action.json");
     std::fs::write(&action, a.to_string()).unwrap();
     let (code, out) = rewind(&root, "TSK-001", "writer", false, Some(action.as_path()));
     assert_ne!(code, 0, "rewind is refused inside a session (SE_ACTION is set): {out}");
@@ -359,4 +354,23 @@ fn test_SYR_028_rewind_is_refused_inside_a_session() {
     let (code, out) = rewind(&root, "TSK-001", "implementer", false, None);
     assert_eq!(code, 0, "the owner can rewind once no session runs: {out}");
     assert_eq!(state(&root, "TSK-001")["phase"], "implementer");
+}
+
+#[test]
+fn test_SYR_028_rewind_is_refused_while_a_run_of_the_task_is_open() {
+    let root = at_implementer("open-run");
+    let a = json(&root, &["step", "--task", "TSK-001"]);
+    let run_id = a["run_id"].as_str().unwrap();
+    let before = state(&root, "TSK-001");
+    let progress = read(&root, "se/progress.md");
+    // An owner's rewind, outside any session: only the open run stands in its way.
+    for to in ["writer", "implementer", "review"] {
+        let (code, out) = rewind(&root, "TSK-001", to, false, None);
+        assert_ne!(code, 0, "rewind to {to} must be refused while a run is open: {out}");
+        assert!(out.contains(run_id), "the refusal to rewind to {to} names the open run: {out}");
+        assert!(out.contains("report it first"), "the owner is told what to do: {out}");
+        assert_eq!(state(&root, "TSK-001"), before, "the task state is untouched by the rewind to {to}");
+        assert_eq!(read(&root, "se/progress.md"), progress, "no rewind is recorded");
+    }
+    assert_eq!(json(&root, &["step", "--task", "TSK-001"])["run_id"], a["run_id"], "the run is still the current one");
 }

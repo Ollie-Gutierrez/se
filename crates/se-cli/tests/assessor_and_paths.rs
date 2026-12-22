@@ -4,10 +4,10 @@
 //! path it resolves to. The TSK-042 fixes get their tests, each running the
 //! se binary on a git fixture project: a review whose final message carries
 //! zero or more than one `VERDICT` line fails (RT-8); an assessor session is
-//! refused on a harness whose output is not stream-json, unless the harness
-//! declares no output format and offers no tools (RT-8); `se allowed` refuses
-//! a write through a symlinked directory or to a path that resolves outside
-//! the project, while an ordinary owned path stays allowed (RT-9).
+//! refused on every harness whose output is not stream-json, one that
+//! declares no output format included (RT-8, CHG-041); `se allowed` refuses a
+//! write through a symlinked directory or to a path that resolves outside the
+//! project, while an ordinary owned path stays allowed (RT-9).
 
 mod common;
 
@@ -73,8 +73,9 @@ esac
 /// stands between the assessor and a running session.
 const TEXT_TOML: &str = "command = [\"sh\", \"{root}/agent.sh\"]\nprovided_tools = [\"se_gate\", \"se_ref\"]\ndenies_shell = true\noutput = \"text\"\n\n[tiers]\nmedium = [\"fake/author\"]\nstrong = [\"fake/reviewer\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\n";
 
-/// A plain harness: no output format declared, no tools offered. Its whole
-/// stdout is the agent's final message, so the assessor may run on it.
+/// A plain harness: no output format declared, no tools offered. It says
+/// nothing about the tools the agent itself brings, so its stdout is not known
+/// to be the final message alone and no assessor may run on it.
 const PLAIN_TOML: &str = "command = [\"sh\", \"{root}/agent.sh\"]\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/author\"]\nstrong = [\"fake/reviewer\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\n";
 
 fn sh(root: &Path, cmd: &str) {
@@ -233,7 +234,9 @@ fn test_SYR_025_plain_harness_assessor_is_refused() {
     assert!(out.contains("assessor session"), "the refusal is the assessor's own session: {out}");
     assert!(out.contains("refused"), "{out}");
     assert!(out.contains("stream-json"), "the refusal names the output format it needs: {out}");
+    assert!(out.contains("the harness output is undeclared"), "the refusal says what is missing: {out}");
     let dir = tsk_run_dir(&root, "-assessor").expect("the assessor action was spawned");
+    assert!(!dir.join("transcript.log").exists(), "the refused session never starts: {}", dir.display());
     assert!(!dir.join("final.txt").exists(), "the refused session never finishes: {}", dir.display());
     assert!(!root.join("se/reviews/ledger.jsonl").exists(), "no verdict is recorded");
 }
@@ -257,4 +260,20 @@ fn test_SYR_025_allowed_write_refuses_symlinks_and_outside_paths() {
     let (code, out) = se(&root, &["allowed", "--run", run, "tests/out/evil.txt"]);
     assert_eq!(code, 1, "a write that resolves outside the project is refused: {out}");
     assert!(out.contains("outside the project"), "{out}");
+}
+
+#[test]
+fn test_SYR_025_allowed_accepts_an_owned_nested_path_with_no_existing_prefix() {
+    // RT-9: below the root nothing of the path exists yet, so the longest
+    // existing prefix is the root itself; the path still resolves to itself.
+    let root = project();
+    let a = json(&root, &["step", "--task", "TSK-002"]);
+    let run = a["run_id"].as_str().unwrap();
+    assert!(!root.join("tests").exists(), "fixture: no prefix of the path exists below the root");
+    let (code, out) = se(&root, &["allowed", "--run", run, "tests/new/deeper/test_sub.sh"]);
+    assert_eq!(code, 0, "a new nested path the session owns is allowed: {out}");
+    // Being new is not what allows it: an unowned one is refused.
+    let (code, out) = se(&root, &["allowed", "--run", run, "docs/new/deeper/notes.md"]);
+    assert_eq!(code, 1, "a new nested path the session does not own is refused: {out}");
+    assert!(out.contains("write allowlist"), "{out}");
 }

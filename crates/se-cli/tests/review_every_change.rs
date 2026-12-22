@@ -249,3 +249,49 @@ fn test_SYR_026_plain_task_code_change_is_reviewed_before_done() {
     assert!(read(&root, "se/reviews/ledger.jsonl").contains("TSK-001"), "the passed review is recorded");
     assert!(read(&root, "se/tasks.md").contains("status: done"), "the task is closed");
 }
+
+/// Assessor sessions spawned for TSK-001 so far.
+fn assessor_runs(root: &Path) -> usize {
+    std::fs::read_dir(root.join("se/.runs/TSK-001"))
+        .map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().ends_with("-assessor")).count())
+        .unwrap_or(0)
+}
+
+/// SYR-026: a passed review stands for the code it covered. A task put back to
+/// the implementer whose tree is unchanged goes straight to done, saying the
+/// review was skipped; once the code changes, it is reviewed again.
+#[test]
+fn test_SYR_026_passed_review_covers_unchanged_code_only() {
+    let root = project("skip", &items(true), &[("tests/test_STR_001_add.sh", TEST)]);
+    let a = step(&root, "TSK-001");
+    write(&root, "src/add.sh", IMPL);
+    assert_eq!(report(&root, &a)["phase"], "review", "the code change is reviewed the first time");
+    let rev = step(&root, "TSK-001");
+    let r = report_with(&root, &rev, "Looks good.\nVERDICT: pass\n");
+    assert_eq!(r["phase"], "done", "{r}");
+    assert!(read(&root, "se/reviews/ledger.jsonl").contains("\"verdict\":\"pass\""), "the pass is on the ledger");
+    assert_eq!(assessor_runs(&root), 1);
+
+    // The owner puts the task back; the implementer session changes nothing.
+    let (code, out) = se(&root, &["rewind", "TSK-001", "--to", "implementer"]);
+    assert_eq!(code, 0, "{out}");
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["role"], "implementer", "{a}");
+    let r = report(&root, &a);
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["phase"], "done", "the reviewed code is unchanged, so no second review is asked for: {r}");
+    assert!(has(&r, "messages", "review skipped"), "the report says the review was skipped: {r}");
+    assert_eq!(assessor_runs(&root), 1, "no second assessor session was spawned");
+
+    // Put back again, the implementer changes the code: the pass no longer covers it.
+    let (code, out) = se(&root, &["rewind", "TSK-001", "--to", "implementer"]);
+    assert_eq!(code, 0, "{out}");
+    let a = step(&root, "TSK-001");
+    assert_eq!(a["role"], "implementer", "{a}");
+    write(&root, "src/add.sh", &format!("{IMPL}# tweak\n"));
+    let r = report(&root, &a);
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["phase"], "review", "changed code is reviewed again: {r}");
+    assert!(!has(&r, "messages", "review skipped"), "{r}");
+    assert_eq!(step(&root, "TSK-001")["role"], "assessor", "the next session is the second review");
+}

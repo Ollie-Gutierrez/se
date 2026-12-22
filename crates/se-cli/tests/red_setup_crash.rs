@@ -135,3 +135,35 @@ fn test_SYR_029_invalid_plan_pattern_is_a_check_error() {
     assert!(!ok, "an invalid regex must fail se check: {out}");
     assert!(out.contains("Red check") || out.contains("red check"), "{out}");
 }
+
+#[test]
+fn test_SYR_029_setup_crash_at_the_red_base_is_rejected() {
+    // The base has the wrong code. The gate fails there with the JUnit the
+    // writer left and passes on the current tree, so a failure that counted at
+    // the base would be accepted.
+    let attempt = |body: &str| {
+        let root = project("");
+        let gate = GATE.replace(
+            "  test|full)",
+            "  test|full) grep -q WRONG src/add.sh || { echo '<testsuite><testcase name=\"test_STR_001_add\"/></testsuite>' > \"$SE_RESULTS/junit.xml\"; exit 0; };",
+        );
+        write(&root, "se/gate", &gate);
+        write(&root, "src/add.sh", "# WRONG\n");
+        sh(&root, "git add -A && git commit -qm wrong");
+        write(&root, "src/add.sh", "# RIGHT\n");
+        sh(&root, "git add -A && git commit -qm ship");
+        sh(&root, "echo \"red-base: $(git rev-parse HEAD~1)\" >> se/tasks.md && git commit -qam task");
+        report(&root, &junit("test_STR_001_add", "panicked", body))
+    };
+    let r = attempt("called `Result::unwrap()` on an `Err` value: NotFound");
+    assert_eq!(r["ok"], false, "a crash in setup at the base is no red test: {r}");
+    let failures = r["failures"].as_array().unwrap();
+    assert_eq!(failures.len(), 1, "the setup crash is the only failure: {r}");
+    let f = failures[0].as_str().unwrap();
+    assert!(f.contains("test_STR_001_add fails in setup, not at a check"), "{r}");
+    assert!(f.contains("Result::unwrap()"), "the matched line is named: {r}");
+
+    // Counter-check: the same fixture with an assertion failure at the base.
+    let r = attempt("assertion `left == right` failed");
+    assert_eq!(r["ok"], true, "an assertion failure at the base counts as red: {r}");
+}

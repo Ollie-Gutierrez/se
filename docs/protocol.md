@@ -40,7 +40,7 @@ loop:
 
 Enforcing `tools`, `write_allow`, `deny` and `goal` during the session is optional and only saves tokens. Correctness never depends on it: `se report` reverts writes outside the allowlist, restores locked tests, runs the gate itself and judges the evidence.
 
-For an assessor, write its final message to a file and pass `--output-file`; the core reads the last `VERDICT: pass | pass-with-actions | fail` line.
+For an assessor, write its final message to a file and pass `--output-file`; the core reads the verdict from it. The message must carry exactly one `VERDICT: pass | pass-with-actions | fail` line; none, or more than one, fails the review.
 
 ## `se report`
 

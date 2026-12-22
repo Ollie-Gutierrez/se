@@ -184,12 +184,19 @@ fn test_SYR_023_unexecutable_gate_leaves_nothing_in_tmpdir() {
 #[test]
 fn test_SYR_023_mutate_runs_on_a_clean_copy() {
     let root = project(&format!("#!/bin/sh\n{GATE_BODY}"));
-    let a = to_implementer(&root);
+    // Tracked and not ignored, so the exported tree holds the poison and only
+    // the removal of the build output keeps it out of the copy. Committed
+    // before the task starts, so no session is blamed for it.
     write(&root, "target/poison", "x\n");
+    write(&root, ".gitignore", "se/.results/\nse/.runs/\n");
+    sh(&root, "git add -f target/poison .gitignore && git commit -qm track-poison");
+    let a = to_implementer(&root);
+    assert_eq!(out(&root, "git ls-files target"), "target/poison", "fixture: the poison is tracked");
     write(&root, "src/add.sh", GOOD);
     let r = json(&root, &["report", a["run_id"].as_str().unwrap()]);
     assert_eq!(r["ok"], true, "a poisoned target/ must not affect mutation testing: {r}");
     assert_eq!(r["phase"], "review", "{r}");
+    assert!(root.join("target/poison").is_file(), "fixture: the poison stood while the mutation run went");
 }
 
 #[test]
@@ -212,19 +219,19 @@ fn test_SYR_025_refused_finish_is_a_failed_report_and_writes_no_ledger_line() {
     let failures = r2["failures"].to_string();
     assert!(failures.contains("diverged"), "the reason is in failures: {r2}");
     assert_eq!(ledger_lines(&root), lines, "no ledger line for a refused finish");
-    let fresh = project(&format!("#!/bin/sh\n{GATE_BODY}"));
-    allowed_refuses_nested_symlink_paths(&fresh);
 }
 
-fn allowed_refuses_nested_symlink_paths(root: &Path) {
-    let a = json(root, &["step", "--task", "TSK-001"]);
+#[test]
+fn test_SYR_025_allowed_refuses_nested_paths_through_symlinks() {
+    let root = project(&format!("#!/bin/sh\n{GATE_BODY}"));
+    let a = json(&root, &["step", "--task", "TSK-001"]);
     let run = a["run_id"].as_str().unwrap();
     std::fs::create_dir_all(root.join("tests")).unwrap();
     symlink("../se", root.join("tests/link")).unwrap();
-    let (code, o) = se(root, &["allowed", "--run", run, "tests/link/new/deeper/x.sh"]);
+    let (code, o) = se(&root, &["allowed", "--run", run, "tests/link/new/deeper/x.sh"]);
     assert_eq!(code, 1, "a new nested path under a symlinked directory is refused: {o}");
     let outside = common::TempProject::new();
     symlink(&outside, root.join("tests/out")).unwrap();
-    let (code, o) = se(root, &["allowed", "--run", run, "tests/out/a/b/evil.txt"]);
+    let (code, o) = se(&root, &["allowed", "--run", run, "tests/out/a/b/evil.txt"]);
     assert_eq!(code, 1, "a nested path resolving outside the project is refused: {o}");
 }
