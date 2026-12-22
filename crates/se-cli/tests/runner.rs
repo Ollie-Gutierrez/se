@@ -442,7 +442,7 @@ fn test_SYR_015_second_harness_runs_task() {
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
   implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 echo "finished $role"
 "#,
@@ -450,7 +450,7 @@ echo "finished $role"
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\noutput = \"stream-json\"\ndenies_shell = true\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -473,18 +473,18 @@ fn test_IF_004_template_fills_from_an_action_and_runs_the_session() {
         &root,
         "fake-agent.sh",
         r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
-echo "filled: run_id=$SE_RUN_ID model=$SE_MODEL tools=$SE_TOOLS"
+printf '{"type":"result","is_error":false,"num_turns":1,"result":"filled: run_id=%s model=%s tools=%s"}\n' "$SE_RUN_ID" "$SE_MODEL" "$SE_TOOLS"
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
   implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 "#,
     );
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\nSE_RUN_ID = \"{run_id}\"\nSE_MODEL = \"{model}\"\nSE_TOOLS = \"{tools}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\noutput = \"stream-json\"\ndenies_shell = true\n\n[tiers]\nmedium = [\"fake/model\"]\nstrong = [\"fake/reviewer\"]\n\n[env]\nSE_ACTION = \"{action_file}\"\nSE_RUN_ID = \"{run_id}\"\nSE_MODEL = \"{model}\"\nSE_TOOLS = \"{tools}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -524,7 +524,7 @@ const KEY_AGENT: &str = r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
   implementer) printf 'echo $(($1 - $2))\n' > src/sub.sh; echo "${1:-}" > "$SE_ACTION.model" ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 "#;
 
@@ -535,7 +535,7 @@ fn key_setup(name: &str) -> common::TempProject {
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -647,7 +647,7 @@ esac
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -672,14 +672,14 @@ tried="$(dirname "$SE_ACTION")/../.tried"
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/sub.sh 5 3)" = 2 ]\n' > tests/test_STR_002_sub.sh ;;
   implementer) if [ -e "$tried" ]; then printf 'echo $(($1 - $2))\n' > src/sub.sh; else touch "$tried"; printf 'echo 0\n' > src/sub.sh; fi ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 "#,
     );
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -808,14 +808,14 @@ fn test_STR_007_plan_scope_all_reviews_a_task_without_key_items() {
 case $role in
   test-engineer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh ;;
   implementer) printf 'echo $(($1 + $2))\n' > src/add.sh ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 "#,
     );
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
@@ -843,14 +843,14 @@ fn test_STR_007_a_task_owning_test_paths_is_refused() {
         r#"role=$(sed -n 's/.*"role":"\([a-z-]*\)".*/\1/p' "$SE_ACTION")
 case $role in
   implementer) mkdir -p tests; printf '[ "$(sh src/add.sh 2 3)" = 5 ]\n' > tests/test_STR_001_add.sh; printf 'echo $(($1 + $2))\n' > src/add.sh ;;
-  assessor) echo "VERDICT: pass" ;;
+  assessor) printf '{"type":"result","is_error":false,"num_turns":1,"result":"VERDICT: pass"}\n' ;;
 esac
 "#,
     );
     write(
         &root,
         "fake.toml",
-        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
+        "command = [\"sh\", \"{root}/fake-agent.sh\"]\nmodel_args = [\"{model}\"]\noutput = \"stream-json\"\ndenies_shell = true\n[env]\nSE_ACTION = \"{action_file}\"\n",
     );
     let ok = Command::new("sh").arg("-c").arg("git add -A && git commit -qm fake").current_dir(&root).status().unwrap();
     assert!(ok.success());
