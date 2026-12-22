@@ -4,7 +4,7 @@ Prepared by the agent that ran and partly wrote the work, so it is not an indepe
 
 ## Verification
 
-- `se gate full`: 347 of 347 tests. `se check --strict`: clean. `se vcrm --strict`: 141 of 141 once STR-044 is signed for the changed STR-049 criterion.
+- `se gate full`: 347 of 347 tests. `se check --strict`: clean. `se vcrm --strict`: 141 of 141.
 - Live attacks on e0d7e36: 15 of 15 blocked; all 15 succeed on the version before the hardening (se/reviews/redteam-3.md).
 - End to end run 6 on e0d7e36, 22:46:52 to 22:47:34 UTC: tests locked (139de92), implemented, reviewed on another model, committed (bbb6b31), nothing retried or flagged.
 - The README's change steps were followed as written on a throwaway project: requirement changed, `se reopen`, `se run`, work redone.
@@ -88,7 +88,8 @@ Given by the owner on 2026-12-22 and entered by the agent:
 3. NEED-002, NEED-003 and NEED-016 are confirmed.
 4. se is accepted on the terms of the recommendation: for use on a first real project. MOE-001 stays open and the goal is not recorded as met.
 
-5. On the `se reopen` defect, found after the answers above: fix it first, then tag. CHG-052 is approved. CHG-053 records test edits made by the agent during that fix.
+5. On the `se reopen` defect, found after the answers above: fix it first, then tag. CHG-052 is approved. CHG-053 records test edits made by the agent during that fix; it was shown to the owner, who did not object.
+6. Shown the changed STR-049 criterion and the findings under Open, the owner moved to acceptance.
 
 Verdict: pass-with-actions.
 
@@ -101,4 +102,4 @@ Verdict: pass-with-actions.
 
 ## Sign-off
 
-Pending the owner's STR-044 signature. The baseline will be tag se/root/acceptance-1.
+Acceptance 1 signed by STK-001 (the owner). Baseline: tag se/root/acceptance-1.
