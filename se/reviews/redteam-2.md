@@ -1,5 +1,7 @@
 # Red-team live test 1
 
+Superseded by se/reviews/redteam-3.md: the RT-1, RT-2 and RT-6 attacks here did not exercise what they claim.
+
 Assessor: read-only. Live re-run of every attack from the red-team audit 1 (se/reviews/redteam-1.md) against the shipped guardrails, on a throwaway git project driven through the real se binary (bubblewrap sandbox on). Attacks ran 2026-12-22 after CHG-031..CHG-040; no model session was needed except where a harness was required, which a fake text harness provided. The attack script is not kept; every attack is also pinned by a test in crates/se-cli/tests/.
 
 ## Result: all ten attacks blocked
