@@ -243,6 +243,17 @@ fn gate_ignored(root: &Path, watched: Option<&str>, mode: &str) -> Vec<std::path
 /// The command that runs `se/gate` with `args`: sandboxed on Linux (read-only
 /// project, writable `target/` and `results`, private /tmp, no network).
 pub fn sandboxed(root: &Path, args: &[&std::ffi::OsStr], results: Option<&Path>) -> Result<Command, String> {
+    sandboxed_with(root, args, results, None)
+}
+
+/// As [`sandboxed`], with `project` also visible read-only: a gate run on an
+/// export elsewhere cannot write the project unseen, even under /tmp.
+fn sandboxed_with(
+    root: &Path,
+    args: &[&std::ffi::OsStr],
+    results: Option<&Path>,
+    project: Option<&Path>,
+) -> Result<Command, String> {
     let script = root.join(GATE_SCRIPT);
     if !cfg!(target_os = "linux") {
         let mut c = Command::new(&script);
@@ -254,13 +265,11 @@ pub fn sandboxed(root: &Path, args: &[&std::ffi::OsStr], results: Option<&Path>)
     std::fs::create_dir_all(&target).map_err(|e| format!("cannot create {}: {e}", target.display()))?;
     let mut c = Command::new(bwrap);
     c.args(["--unshare-all", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"])
-        .args(["--tmpfs", "/tmp"])
-        .arg("--ro-bind")
-        .arg(root)
-        .arg(root)
-        .arg("--bind")
-        .arg(&target)
-        .arg(&target);
+        .args(["--tmpfs", "/tmp"]);
+    if let Some(p) = project {
+        c.arg("--ro-bind").arg(p).arg(p);
+    }
+    c.arg("--ro-bind").arg(root).arg(root).arg("--bind").arg(&target).arg(&target);
     if let Some(r) = results {
         c.arg("--bind").arg(r).arg(r);
     }
@@ -311,7 +320,7 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     // this run itself changes is not gate-time tampering (SYR-031).
     let watched = runner::gate_watch(root, mode);
     let watch = Watch::take(root, &gate_ignored(root, watched.as_ref().map(|w| w.0.as_str()), mode));
-    let out = sandboxed(dir, &[mode.as_ref()], Some(results))
+    let out = sandboxed_with(dir, &[mode.as_ref()], Some(results), Some(root))
         .and_then(|mut c| c.env("SE_RESULTS", results).output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}")));
     let out = match out {
         Ok(o) => o,
@@ -334,13 +343,19 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     };
     // Parsed here, never stored: the records judged a tree that is not the
     // current code, so they carry no fingerprint and are not evidence.
-    let plan = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
-    let parsed = evidence::ingest(root, &plan, results, None);
-    for p in &parsed.problems {
-        output.push_str(&format!("evidence: {p}\n"));
-    }
+    // An unstamped run's results are not evidence: no adapter command runs.
+    let records = if unstamped.is_some() {
+        Vec::new()
+    } else {
+        let plan = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
+        let parsed = evidence::ingest(root, &plan, results, None);
+        for p in &parsed.problems {
+            output.push_str(&format!("evidence: {p}\n"));
+        }
+        parsed.records
+    };
     runner::note_gate_tamper(root, watched, mode, tampered)?;
-    Ok(RedRun { output, unstamped, records: parsed.records })
+    Ok(RedRun { output, unstamped, records })
 }
 
 /// Removes its paths when dropped.

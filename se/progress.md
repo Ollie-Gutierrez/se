@@ -63,3 +63,6 @@
 - TSK-052 done: se composes the full gate
 - TSK-053 rewound to implementer: Assessors require stream-json output
 - TSK-053 done: Assessors require stream-json output
+- TSK-054 rewound to writer: Red-base errors and runner follow-ups
+- TSK-054 rewound to implementer: Red-base errors and runner follow-ups
+- TSK-054 done: Red-base errors and runner follow-ups

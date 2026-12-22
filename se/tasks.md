@@ -423,7 +423,7 @@ CHG-041. harness.rs run_session keeps the refusal for assessor sessions whose ha
 ## TSK-054 Red-base errors and runner follow-ups
 see: SYR-033
 after: TSK-053
-status: blocked
+status: done
 owns: crates/se-core/src/runner.rs, crates/se-core/src/gate.rs, crates/se-core/src/evidence.rs
 
 CHG-041. (1) In verify_writer, validate red-base before the test-name and fast checks: empty, non-commit, option-like (leading -) and non-ancestor values fail the report naming the value, even when other checks also fail. (2) compile_brief tells the test engineer when a task has red-base that its tests must fail against the code as it was at that commit and pass now. (3) gate.rs run_red skips evidence::ingest when the run is unstamped. (4) setup_crashes propagates a plan load error instead of treating it as no patterns. (5) runner.rs rewind checks the task id exists before relock runs. (6) Drop the scoped_files working-tree walk in red_check_base; derive the product set from the trees already read (git files at base and tree). (7) Document in red_check_base why every verdict for an item must fail at the base (a vacuous sibling test would otherwise slip through). Tests run the se binary on git fixture projects: a task with an empty red-base fails its writer report naming it even with a missing test name; a non-ancestor red-base is named alongside other failures; a red-base brief states the base commit rule; a command evidence adapter with a side effect does not run when the red gate is unstamped; an invalid Red-check pattern is refused by step, and by report when it appears during the session, naming it; rewind with an unknown task and --relock names the task, not the lock. The test writer writes only crates/se-cli/tests/red_base_errors.rs and must not mark any test ignored.
@@ -431,7 +431,7 @@ CHG-041. (1) In verify_writer, validate red-base before the test-name and fast c
 ## TSK-055 Gates keep se's writes and name the failed part
 see: SYR-034, SYR-035
 after: TSK-054
-status: todo
+status: blocked
 owns: crates/se-core/src/gate.rs, crates/se-core/src/runner.rs, crates/se-core/src/harness.rs, crates/se-cli/src/main.rs
 
 CHG-044. (1) gate.rs Watch::check_and_restore reverts any difference under se/ outside gate_excluded, while runner.rs step, report and rewind write se/.runs state, session files and se/tasks.md without the gate lock. Make those writes and a running gate exclude each other through the gate lock, taking care that report and step run gates themselves and must not deadlock on their own lock, and that harness.rs keeps writing a live session's transcript while a gate started outside that session runs. A gate run outside any session must not restore or delete anything under se/: it fails, unstamped, naming the changed files. During a session, gate-time tampering is still restored and fails the session. (2) When full fails, GateRun output, the JSON tail and gate_failure's feedback name each failed part and show the last lines of that part's own output. Tests run the se binary on git fixture projects: step during a slow owner gate keeps its state.json, brief, prompt and the doing status; an owner edit to a file under se/ during a gate outside a session survives and the gate names it; a full gate whose fast part fails with a marker line, followed by a test part printing more lines than the tail holds, shows the marker in the JSON tail and in the report's failures. The test writer writes only crates/se-cli/tests/gate_keeps_writes.rs and must not mark any test ignored.

@@ -472,9 +472,20 @@ fn compile_brief(p: &Project, task: &Item, role: Role, st: &TaskState, cfg: &Con
         b.push_str(&format!("- Locked tests (read only): {}\n", l.join(", ")));
     }
     match role {
-        Role::TestEngineer => b.push_str(
-            "\n## Done when\nEvery item marked \"needs tests\" has a test naming its ID, `se_gate fast` passes, and the tests fail against the current code.\n",
-        ),
+        Role::TestEngineer => {
+            let red = match task.get("red-base").map(str::trim).filter(|b| !b.is_empty()) {
+                Some(base) => {
+                    b.push_str(&format!(
+                        "\n## Red base\nThis task has red-base {base}: its tests must fail against the code as it was at that commit and pass now.\n"
+                    ));
+                    format!("the tests fail against the code at {base} and pass against the current code")
+                }
+                None => "the tests fail against the current code".to_owned(),
+            };
+            b.push_str(&format!(
+                "\n## Done when\nEvery item marked \"needs tests\" has a test naming its ID, `se_gate fast` passes, and {red}.\n"
+            ));
+        }
         Role::Implementer => b.push_str("\n## Done when\n`se_gate full` is green and every item above is satisfied.\n"),
         Role::Assessor => b.push_str("\n## Done when\nYou have reviewed the change and ended with a VERDICT line.\n"),
     }
@@ -777,11 +788,11 @@ pub fn rewind(root: &Path, task: &Id, to: &str, relock: bool) -> Result<Value, S
         }
     }
     let mut msgs = Vec::new();
+    let p = Project::load(root).map_err(|e| e.to_string())?;
+    let t = p.get(task).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{task} is not a task"))?;
     if relock {
         relock_locked(root, &mut st, &mut msgs)?;
     }
-    let p = Project::load(root).map_err(|e| e.to_string())?;
-    let t = p.get(task).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{task} is not a task"))?;
     st.phase = phase;
     st.reason = None;
     st.run = None;
@@ -818,8 +829,8 @@ fn rows_for(root: &Path, p: &Project, fp: Option<&str>) -> Vec<vcrm::Row> {
 
 /// Failing tests of the task's items whose failure text is a setup error
 /// (SYR-029): they crashed before reaching a check, so they do not count.
-fn setup_crashes(root: &Path, t_items: &[&Item], records: &[evidence::Record]) -> Vec<String> {
-    let extra = Plan::load(root).ok().and_then(|pl| pl.red_check_patterns().ok()).unwrap_or_default();
+fn setup_crashes(root: &Path, t_items: &[&Item], records: &[evidence::Record]) -> Result<Vec<String>, String> {
+    let extra = Plan::load(root).map_err(|e| e.to_string())?.red_check_patterns().map_err(|e| e.to_string())?;
     let mut out: Vec<String> = Vec::new();
     for r in records {
         if r.kind != evidence::Kind::Verdict
@@ -836,7 +847,7 @@ fn setup_crashes(root: &Path, t_items: &[&Item], records: &[evidence::Record]) -
             out.push(msg);
         }
     }
-    out
+    Ok(out)
 }
 
 /// The red check without a red-base (spec 9.3): the tests must fail on the tree
@@ -848,7 +859,7 @@ fn red_check_current(root: &Path, p: &Project, t_items: &[&Item]) -> Result<Vec<
         fail.push(format!("gate test: {u}"));
     }
     let semp = Plan::load(root).unwrap_or_else(|_| Plan::parse(""));
-    let setup = setup_crashes(root, t_items, &evidence::collect(root, &semp).records);
+    let setup = setup_crashes(root, t_items, &evidence::collect(root, &semp).records)?;
     if !setup.is_empty() {
         fail.extend(setup);
         return Ok(fail);
@@ -873,7 +884,9 @@ fn red_check_current(root: &Path, p: &Project, t_items: &[&Item]) -> Result<Vec<
 /// the `test` gate run on the clean copy, sandboxed as any gate run (TSK-041);
 /// each item's tests must fail there, and pass on the current tree through a
 /// clean `test` run. The base results are never evidence: they judged code
-/// that is not the current code (STR-008).
+/// that is not the current code (STR-008). Every verdict for an item must
+/// fail at the base, not just one: a vacuous sibling test that passes there
+/// would otherwise slip through behind a failing one.
 fn red_check_base(
     root: &Path,
     p: &Project,
@@ -888,16 +901,13 @@ fn red_check_base(
     let tree = git::snapshot(root, SNAP_EXCLUDES)?;
     let product: Vec<PathBuf> = {
         let owned = owns(t);
-        let patterns: Vec<&str> = owned.iter().map(String::as_str).collect();
         // Paths owned in the current snapshot or at the base: a file deleted
         // or renamed since the base is restored from it too.
-        let mut files = git::scoped_files(root, &patterns);
-        files.extend(
-            git::files_at(root, &tree, ".")
-                .into_iter()
-                .chain(git::files_at(root, base, "."))
-                .filter(|f| matches_any(f, &owned)),
-        );
+        let mut files: Vec<PathBuf> = git::files_at(root, &tree, ".")
+            .into_iter()
+            .chain(git::files_at(root, base, "."))
+            .filter(|f| matches_any(f, &owned))
+            .collect();
         files.sort();
         files.dedup();
         files.retain(|f| !matches_any(f, &cfg.test_paths));
@@ -914,7 +924,7 @@ fn red_check_base(
                 tail(&run.output, FEEDBACK_LINES)
             ));
         }
-        fail.extend(setup_crashes(root, t_items, &run.records));
+        fail.extend(setup_crashes(root, t_items, &run.records)?);
         for i in t_items {
             let mine: Vec<&evidence::Record> =
                 run.records.iter().filter(|r| r.kind == evidence::Kind::Verdict && r.item == i.id.raw).collect();
@@ -969,6 +979,26 @@ fn verify_writer(
     let names: Vec<String> =
         tests.iter().flat_map(|f| test_names(f, &std::fs::read_to_string(root.join(f)).unwrap_or_default())).collect();
     let t_items: Vec<&Item> = items.into_iter().filter(|i| needs_tests(i)).collect();
+    // Red-base errors come first, whatever else fails (SYR-033).
+    let red_base = match t.get("red-base").map(str::trim) {
+        Some("") => {
+            fail.push("red-base is empty; name a commit or remove the line".to_owned());
+            None
+        }
+        Some(base) => match git::is_ancestor(root, base) {
+            Ok(true) => Some(base),
+            Ok(false) => {
+                fail.push(format!("red-base {base} is not an ancestor of HEAD"));
+                None
+            }
+            Err(e) => {
+                fail.push(e);
+                None
+            }
+        },
+        None => None,
+    };
+    let red_base_bad = !fail.is_empty();
     for i in &t_items {
         if !names.iter().any(|n| evidence::ids_in_test_name(n) == [i.id.raw.clone()]) {
             fail.push(format!(
@@ -985,13 +1015,10 @@ fn verify_writer(
         // CHG-034 (SYR-027): a task naming `red-base: <commit>` shipped its
         // code before its tests, so the red check judges the tests against the
         // code before it shipped; without it, against the tree as it stands.
-        match t.get("red-base").map(str::trim).filter(|b| !b.is_empty()) {
-            Some(base) => match git::is_ancestor(root, base) {
-                Ok(true) => fail.extend(red_check_base(root, p, t, cfg, &t_items, base)?),
-                Ok(false) => fail.push(format!("red-base {base} is not an ancestor of HEAD")),
-                Err(e) => fail.push(e),
-            },
-            None => fail.extend(red_check_current(root, p, &t_items)?),
+        match red_base {
+            Some(base) => fail.extend(red_check_base(root, p, t, cfg, &t_items, base)?),
+            None if !red_base_bad => fail.extend(red_check_current(root, p, &t_items)?),
+            None => {}
         }
     }
     let mut lock: Vec<PathBuf> = kept.iter().filter(|k| matches_any(k, &cfg.test_paths)).cloned().collect();
