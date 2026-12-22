@@ -18,7 +18,7 @@ provider: DEP-003
 consumer: EL-001
 maturity: frozen
 verify: T
-criteria: se/gate with fast, test and full modes runs under SE_RESULTS and exits 0 only when the checks pass.
+criteria: se/gate with fast, test and full modes runs under SE_RESULTS and exits 0 only when the checks pass; for mode full, se invokes the script's fast and test modes itself and exits 0 only when both do, so the script's own composition cannot hide a failed part.
 external: yes
 key: yes
 existing: yes

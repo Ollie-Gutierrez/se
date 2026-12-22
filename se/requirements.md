@@ -824,7 +824,7 @@ derivation: The verdict was the last VERDICT line of a raw transcript, and relat
 rationale: A review that a file in the repository can answer, or a write check a symlink can route around, is no guardrail.
 class: functional
 verify: T
-criteria: An assessor session is refused on a harness whose output is not stream-json, unless the harness declares no output format and offers no tools; a review whose final message carries zero or more than one VERDICT line fails; a session write through a symlink, or to a path that resolves outside the project, is refused.
+criteria: An assessor session is refused on any harness whose output is not stream-json; a review whose final message carries zero or more than one VERDICT line fails; a session write through a symlink, or to a path that resolves outside the project, is refused.
 comply: full
 
 se shall take a review verdict only from the assessor's own final message and check session writes against the resolved path.
@@ -894,3 +894,25 @@ criteria: A gate run during a session is not failed as tampering, and nothing is
 comply: full
 
 se shall flag as tampering only changes that code run at gate time could have made.
+
+## SYR-032 se composes the full gate itself
+from: STR-008, STR-003
+derivation: se/gate's `full` mode composed fast and test in the script, and a POSIX sh variable clash made it exit 0 while fast failed (CHG-040); se trusted that composition.
+rationale: se must not depend on a project script composing its own modes correctly for a gate result to mean anything.
+class: functional
+verify: T
+criteria: For mode full, se runs the gate script's fast and test modes as separate sandboxed calls under one lock and one watch, and fails unless both exit 0; the results se stamps are those of the test call; a script whose own full mode exits 0 while its fast mode fails still fails the gate; the plain modes fast and test are unchanged.
+comply: full
+
+se shall compose the full gate from the script's own modes and judge each part itself.
+
+## SYR-033 Red-base errors are reported first and plainly
+from: STR-008, STR-007
+derivation: TSK-047's review: an empty `red-base:` was silently ignored, an invalid one surfaced only after other writer checks passed, and the writer brief still said tests must fail against the current code.
+rationale: An error about the task's own contract must not wait behind unrelated failures, or the writer iterates on the wrong problem.
+class: functional
+verify: T
+criteria: An empty, invalid or non-ancestor `red-base:` value fails the writer report naming the value, whatever other checks also fail; the test-engineer brief for a task with `red-base:` states that its tests must fail against the code as it was at that commit and pass now; when a red-base gate run is unstamped, no evidence adapter command runs; an invalid `## Red check` pattern in the plan fails the writer report, not only `se check`.
+comply: full
+
+se shall report a task's red-base errors before its other writer checks and run no adapter for an unstamped red run.
