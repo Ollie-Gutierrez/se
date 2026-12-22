@@ -20,11 +20,12 @@
 //! silent pass.
 
 use crate::check::{Finding, Severity};
+use crate::gate;
 use crate::git;
 use crate::item::{File, Id, Item, first_word, render_item};
 use crate::project::{Project, SE_DIR};
 use crate::review;
-use crate::runner::LEDGER_FILE;
+use crate::runner::{self, LEDGER_FILE, Phase};
 use crate::schema::{self, Domain};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -278,26 +279,107 @@ fn review_findings(p: &Project) -> Vec<Finding> {
     out
 }
 
-/// Sets to todo every task that delivers a changed baselined item.
-pub fn reopen(p: &Project) -> std::io::Result<Vec<Id>> {
-    let ids: Vec<Id> = changed(p).into_iter().map(|(i, _, _)| i.id.clone()).collect();
-    let mut reopened = Vec::new();
-    if ids.is_empty() {
-        return Ok(reopened);
+/// Sets to todo every task that delivers a changed baselined item, and puts
+/// its saved state back where a new task starts (CHG-052, STR-049), so the
+/// work runs again instead of the runner answering done for the task and
+/// starving the tasks after it. The state is cleared as a rewind to that
+/// phase clears it — the open reason, the failure counters, the escalation
+/// and the verified tree — while the locks and the session numbering are
+/// kept, so an approved CHG naming a test still allows changing it. No work
+/// is lost: a finished task whose `feat` commit is still pending is
+/// committed first, as the run that stops commits it, and before its status
+/// changes; only a finished, committed task then starts tracking its changes
+/// from the current tree, while a blocked or waiting task keeps the tree it
+/// started from. An owner command, as rewind is: it refuses to run inside a
+/// session, and while a session of an affected task is open it refuses
+/// naming that task, before anything is written.
+pub fn reopen(p: &Project) -> Result<Vec<Id>, String> {
+    // Read again under the lock: a report this waited for may have changed
+    // the task files since `p` was loaded.
+    gate::locked(&p.root, || reopen_locked(&Project::load(&p.root).map_err(|e| e.to_string())?))?
+}
+
+fn reopen_locked(p: &Project) -> Result<Vec<Id>, String> {
+    if std::env::var_os("SE_ACTION").is_some() {
+        return Err("reopen is an owner command; it cannot run inside a session".into());
     }
+    let ids: Vec<Id> = changed(p).into_iter().map(|(i, _, _)| i.id.clone()).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut tasks: Vec<&Item> = p
+        .items()
+        .filter(|t| t.id.prefix == "TSK" && !t.is_retired() && t.ids("see").iter().any(|s| ids.contains(s)))
+        .collect();
+    tasks.sort_by(|a, b| a.id.cmp(&b.id));
+    // Nothing is written while a session of an affected task is open: the
+    // session's report would judge the reopening's own writes as tampering.
+    for t in &tasks {
+        if let Some(r) = runner::load_state(&p.root, &t.id.raw).and_then(|st| st.run) {
+            return Err(format!("a session of {} is running ({}); report it first", t.id, r.id));
+        }
+    }
+    // A task the change invalidates stands as done when it reads anything
+    // but todo, or reads todo while its saved state stays finished, blocked
+    // or waiting for review, as an earlier se could leave it.
+    let stands_done = |t: &Item| {
+        let state = runner::load_state(&p.root, &t.id.raw);
+        t.get("status").is_some_and(|s| s.trim() != "todo")
+            || state.is_some_and(|st| matches!(st.phase, Phase::Done | Phase::Blocked | Phase::Review))
+    };
+    let affected: Vec<&Item> = tasks.into_iter().filter(|t| stands_done(t)).collect();
+    // The held-back commit is landed before anything is written: it holds
+    // the task's own status and progress lines as they stood.
+    for t in &affected {
+        if let Some(mut st) = runner::load_state(&p.root, &t.id.raw) {
+            runner::commit_pending(&p.root, t, &mut st)?;
+            runner::save_state(&p.root, &st)?;
+        }
+    }
+    let mut reopened = Vec::new();
+    let mut progress = String::new();
     for f in &p.files {
         let mut file = f.clone();
         let mut dirty = false;
         for t in file.items_mut().filter(|t| t.id.prefix == "TSK") {
-            if t.ids("see").iter().any(|s| ids.contains(s)) && t.get("status").is_some_and(|s| s.trim() != "todo") {
-                t.set("status", "todo");
-                reopened.push(t.id.clone());
-                dirty = true;
+            if !affected.iter().any(|a| a.id == t.id) {
+                continue;
             }
+            let changed_items: Vec<String> =
+                t.ids("see").into_iter().filter(|s| ids.contains(s)).map(|s| s.raw).collect();
+            if let Some(mut st) = runner::load_state(&p.root, &t.id.raw) {
+                let finished = st.phase == Phase::Done;
+                st.phase = runner::start_phase(p, t);
+                st.reason = None;
+                st.run = None;
+                st.writer_failures = 0;
+                st.impl_failures = 0;
+                st.review_failures = 0;
+                st.escalated = false;
+                st.verified = None;
+                // A finished task owes nothing it already delivered, so its
+                // change tracking starts from the tree as it stands; a
+                // blocked or waiting task keeps the tree it started from,
+                // so its uncommitted work still counts as its change.
+                if finished {
+                    st.start_tree = Some(git::snapshot(&p.root, runner::SNAP_EXCLUDES)?);
+                }
+                st.log.push(format!("owner reopened the task: {} changed", changed_items.join(", ")));
+                runner::save_state(&p.root, &st)?;
+            }
+            t.set("status", "todo");
+            reopened.push(t.id.clone());
+            progress.push_str(&format!("- {} reopened: {}\n", t.id, t.title));
+            dirty = true;
         }
         if dirty {
-            std::fs::write(p.root.join(&f.path), file.render())?;
+            std::fs::write(p.root.join(&f.path), file.render()).map_err(|e| e.to_string())?;
         }
+    }
+    if !progress.is_empty() {
+        let prog = p.root.join(runner::PROGRESS_FILE);
+        let prev = std::fs::read_to_string(&prog).unwrap_or_default();
+        std::fs::write(&prog, format!("{prev}{progress}")).map_err(|e| e.to_string())?;
     }
     Ok(reopened)
 }

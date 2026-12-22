@@ -75,3 +75,4 @@
 {"key":"EXT:60a1c9bd7a2528a89d5fb5cfb039f9e9ba33f4c0","task":"EXT","verdict":"pass-with-actions"}
 {"key":"EXT:2776c287b1c0844e7139c3cd7b8e38e04202d815","task":"EXT","verdict":"pass-with-actions"}
 {"key":"EXT:19bfd2c22f3841c3908dedbe21413bf529960e85","task":"EXT","verdict":"pass-with-actions"}
+{"key":"TSK-057:0f05c77dca50598375e3ba416865e7498839da07:292ac97c030cdf2b","task":"TSK-057","verdict":"pass-with-actions"}

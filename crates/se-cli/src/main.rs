@@ -514,7 +514,7 @@ fn run(cmd: Command, root: &Path, j: bool) -> Res {
             Ok(0)
         }
         Command::Reopen => {
-            let ids = se_core::change::reopen(&p)?;
+            let ids = se_core::change::reopen(&p).map_err(usage)?;
             if j {
                 outln!("{}", json!({"schema": 1, "reopened": ids.iter().map(|i| i.raw.clone()).collect::<Vec<_>>()}));
             } else {

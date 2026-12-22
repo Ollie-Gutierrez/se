@@ -243,7 +243,7 @@ pub fn block(root: &Path, task: &str, reason: &str) -> Result<(), String> {
     })?
 }
 
-fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
+pub(crate) fn save_state(root: &Path, s: &TaskState) -> Result<(), String> {
     let p = state_path(root, &s.task);
     std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
     std::fs::write(&p, serde_json::to_string_pretty(s).unwrap()).map_err(|e| e.to_string())
@@ -361,6 +361,13 @@ fn needs_mutation(scope: Option<&[String]>, i: &Item, product: &[String]) -> boo
 
 fn owns(task: &Item) -> Vec<String> {
     task.list("owns").into_iter().map(str::to_owned).collect()
+}
+
+/// The phase a task with no saved state starts in (spec 9.4): the writer
+/// when an item it delivers needs tests, the implementer otherwise. The
+/// phase a reopened task is put back to (CHG-052).
+pub(crate) fn start_phase(p: &Project, t: &Item) -> Phase {
+    if task_items(p, t).iter().any(|i| needs_tests(i)) { Phase::Writer } else { Phase::Implementer }
 }
 
 #[derive(Debug)]
@@ -522,10 +529,7 @@ fn step_locked(root: &Path, task: Option<&Id>, fresh: bool) -> Result<Value, Str
         },
     };
     let t = p.get(&id).filter(|i| i.id.prefix == "TSK").ok_or_else(|| format!("{id} is not a task"))?;
-    let mut st = load_state(root, &t.id.raw).unwrap_or_else(|| {
-        let phase = if task_items(&p, t).iter().any(|i| needs_tests(i)) { Phase::Writer } else { Phase::Implementer };
-        TaskState::new(&t.id.raw, phase)
-    });
+    let mut st = load_state(root, &t.id.raw).unwrap_or_else(|| TaskState::new(&t.id.raw, start_phase(&p, t)));
     // Record which kind of run drives the task: a dedicated run commits the
     // task in the report that accepts it, an open-ended one when it stops.
     // The resumed run of a killed process must be re-marked, so the flag is
@@ -1323,6 +1327,20 @@ fn finish(
     Ok(())
 }
 
+/// Lands the `feat` commit a finished task's run held back: the run that
+/// stops commits it (`flush_pending`), and so does the owner reopening the
+/// work a change invalidates, before the task starts over (CHG-052).
+pub(crate) fn commit_pending(root: &Path, t: &Item, st: &mut TaskState) -> Result<(), String> {
+    let Some(paths) = st.pending.take() else { return Ok(()) };
+    let ps: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    // Commit the code tree that passed the verifying gate, not whatever
+    // the working tree holds now.
+    if let Some(c) = git::commit_from(root, &ps, &format!("feat({}): {}", t.id, t.title), st.verified.as_deref())? {
+        st.log.push(format!("committed {}", &c[..c.len().min(10)]));
+    }
+    Ok(())
+}
+
 /// Commits the tasks an open-ended run finished but whose `feat` commit it
 /// held back. A run stops when `step` answers done, wait or blocked; a run
 /// killed before that leaves the pending paths in the task state, and the
@@ -1332,13 +1350,10 @@ fn flush_pending(root: &Path, p: &Project) -> Result<(), String> {
     tasks.sort_by(|a, b| a.id.cmp(&b.id));
     for t in tasks {
         let Some(mut st) = load_state(root, &t.id.raw) else { continue };
-        let Some(paths) = st.pending.take() else { continue };
-        let ps: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        // Commit the code tree that passed the verifying gate, not whatever
-        // the working tree holds now.
-        if let Some(c) = git::commit_from(root, &ps, &format!("feat({}): {}", t.id, t.title), st.verified.as_deref())? {
-            st.log.push(format!("committed {}", &c[..c.len().min(10)]));
+        if st.pending.is_none() {
+            continue;
         }
+        commit_pending(root, t, &mut st)?;
         save_state(root, &st)?;
     }
     Ok(())

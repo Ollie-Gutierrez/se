@@ -72,3 +72,5 @@
 - TSK-056 rewound to writer: Build output stays inside the project
 - TSK-056 done: Build output stays inside the project
 - TSK-057 rewound to writer: Reopened tasks run again
+- TSK-057 rewound to implementer: Reopened tasks run again
+- TSK-057 done: Reopened tasks run again
