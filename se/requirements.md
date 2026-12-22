@@ -916,3 +916,25 @@ criteria: An empty, invalid or non-ancestor `red-base:` value fails the writer r
 comply: full
 
 se shall report a task's red-base errors before its other writer checks and run no adapter for an unstamped red run.
+
+## SYR-034 A gate never undoes writes made by se or the owner
+from: STR-003, STR-039
+derivation: A gate restored se/ to its state at gate start, which deleted a session se step had just opened and rolled the task status back (CHG-044).
+rationale: A guardrail that silently destroys task state or an owner's edit loses work and unlocks tests.
+class: functional
+verify: T
+criteria: Task state, session files and task status written by step, report or rewind while a gate runs in the same project are intact after the gate, and neither the gate nor the session is failed as tampering for them; a gate run outside any session never deletes or reverts a file under se/, and when one changed during the run it fails naming the file; a change by gate-time code during a session still fails the session and is restored.
+comply: full
+
+se shall keep every write made by se itself or by the owner while a gate runs.
+
+## SYR-035 A failed gate part is named with its own output
+from: STR-017
+derivation: A composed full gate failed on formatting while its report showed only 299 passing tests (CHG-044).
+rationale: A session or owner that cannot see why a gate failed iterates on the wrong problem.
+class: functional
+verify: T
+criteria: When mode full fails, the gate output, its JSON tail and the feedback a session gets name each failed part and show the last lines of that part's own output, whatever the other part printed.
+comply: full
+
+se shall report each failed part of a gate with that part's own output.
