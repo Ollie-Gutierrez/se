@@ -23,10 +23,12 @@ pub struct GateRun {
 
 /// A red-base gate run (CHG-034, SYR-027): the gate in one mode on a clean
 /// export of a tree that is the current tree with a task's owned product files
-/// taken from its red-base commit, sandboxed like any gate run (TSK-041). The
-/// records it parsed come back for the caller to judge the tests against that
-/// code; they are neither stored nor stamped, so they are not evidence: they
-/// judged a tree that is not the current code (STR-008).
+/// taken from its red-base commit, sandboxed like any gate run (TSK-041); its
+/// build output is removed from the copy like any other's (CHG-049), so no
+/// leftover under it can colour the base verdicts. The records it parsed come
+/// back for the caller to judge the tests against that code; they are neither
+/// stored nor stamped, so they are not evidence: they judged a tree that is
+/// not the current code (STR-008).
 pub struct RedRun {
     pub output: String,
     pub unstamped: Option<String>,
@@ -61,6 +63,41 @@ pub fn build_output(root: &Path) -> std::path::PathBuf {
         })
     });
     root.join(declared.unwrap_or_else(|| "target".into()))
+}
+
+/// The declared build output as a path relative to the project root, when the
+/// declaration lands inside the project.
+fn output_rel(root: &Path) -> Option<std::path::PathBuf> {
+    build_output(root).strip_prefix(root).ok().map(|r| r.to_path_buf())
+}
+
+/// CHG-049 (SYR-023): a declared build output whose path, at any component, is
+/// a symlink at `base` — the project itself or an exported copy of it — is
+/// refused, naming it, before anything behind the link could be deleted,
+/// created or written. An output that does not exist yet is fine.
+fn refuse_output_link(base: &Path, rel: &Path) -> Result<(), String> {
+    let mut at = std::path::PathBuf::new();
+    for c in rel.components() {
+        at.push(c);
+        if std::fs::symlink_metadata(base.join(&at)).is_ok_and(|m| m.is_symlink()) {
+            return Err(format!(
+                "the declared build output {} is a symlink at {}; a resolved path outside the project must not receive files",
+                rel.display(),
+                at.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses the project's declared build output when any component of its path
+/// is a symlink in the project, before any gate, red-base or mutation run
+/// could touch what the link names.
+fn check_output(root: &Path) -> Result<(), String> {
+    match output_rel(root) {
+        Some(rel) => refuse_output_link(root, &rel),
+        None => Ok(()),
+    }
 }
 
 /// A byte snapshot of everything code run at gate time must not change: all
@@ -369,6 +406,10 @@ pub fn run_red(root: &Path, mode: &str, tree: &str) -> Result<RedRun, String> {
     if !root.join(GATE_SCRIPT).is_file() {
         return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
+    // Nothing behind a symlinked build output may be deleted, created or
+    // written, so it is refused before this run makes or exports any copy
+    // (CHG-049, SYR-023).
+    check_output(root)?;
     // One gate at a time per project (CHG-040): a gate started beside this
     // run waits for it to finish instead of racing it for `se/.results`, so
     // neither watches the other's stamped results as tampering.
@@ -386,6 +427,11 @@ fn red_in(root: &Path, mode: &str, tree: &str, dir: &Path, results: &Path) -> Re
     std::fs::create_dir(results).map_err(|e| format!("cannot create {}: {e}", results.display()))?;
     let before = git::fingerprint(root)?;
     git::export(root, tree, dir)?;
+    // The exported copy is as clean as any other: its build output is removed,
+    // so a tracked, unignored marker under it cannot make a test red or green
+    // at the base (SYR-027), and refused first when it is a symlink, so
+    // nothing behind the link is deleted (CHG-049, SYR-023).
+    clear_output(root, dir)?;
     // Nothing may change the project while the gate judges its tests, `se/`
     // included (CHG-030), even though the gate runs on a copy of it. What
     // this run itself changes is not gate-time tampering (SYR-031).
@@ -452,26 +498,36 @@ impl Drop for Cleanup {
 
 /// Exports the current tree (without `se/.runs` and `se/.results`) into `dir`
 /// and removes the declared build output from it, so a tracked or symlinked
-/// target cannot seed the copy. Returns the fingerprint of the exported tree
-/// itself. Removes `dir` on failure.
+/// target cannot seed the copy ([`clear_output`], shared with the red-base
+/// copy). Returns the fingerprint of the exported tree itself. Removes `dir`
+/// on failure.
 fn clean_copy(root: &Path, dir: &Path) -> Result<String, String> {
     let r = git::snapshot(root, runner::SNAP_EXCLUDES).and_then(|tree| {
         let fp = git::tree_fingerprint(root, &tree)?;
         git::export(root, &tree, dir)?;
-        if let Ok(rel) = build_output(root).strip_prefix(root) {
-            let t = dir.join(rel);
-            match std::fs::symlink_metadata(&t) {
-                Ok(m) if m.is_dir() => std::fs::remove_dir_all(&t).map_err(|e| e.to_string())?,
-                Ok(_) => std::fs::remove_file(&t).map_err(|e| e.to_string())?,
-                Err(_) => {}
-            }
-        }
+        clear_output(root, dir)?;
         Ok(fp)
     });
     if r.is_err() {
         let _ = std::fs::remove_dir_all(dir);
     }
     r
+}
+
+/// Removes the declared build output from an exported copy of the project in
+/// `dir`, so a tracked or symlinked target cannot seed the copy — after
+/// refusing it when any component of its path is a symlink there, so nothing
+/// behind a link is deleted (CHG-049, SYR-023). One helper for every exported
+/// copy, the red-base copy included (SYR-027).
+fn clear_output(root: &Path, dir: &Path) -> Result<(), String> {
+    let Some(rel) = output_rel(root) else { return Ok(()) };
+    refuse_output_link(dir, &rel)?;
+    let t = dir.join(&rel);
+    match std::fs::symlink_metadata(&t) {
+        Ok(m) if m.is_dir() => std::fs::remove_dir_all(&t).map_err(|e| e.to_string()),
+        Ok(_) => std::fs::remove_file(&t).map_err(|e| e.to_string()),
+        Err(_) => Ok(()),
+    }
 }
 
 /// Runs `se/gate mutate` with `args` on a clean copy of the current tree.
@@ -482,6 +538,10 @@ pub fn run_mutate(root: &Path, args: &[&std::ffi::OsStr]) -> Result<std::process
     // One mutation run at a time per project, like any gate (CHG-040): a
     // gate that is already running finishes before this copy is made.
     let _lock = GateLock::take(root)?;
+    // Refused before the copy is made and the sandbox binds it, so nothing
+    // behind a symlinked build output is deleted, created or written
+    // (CHG-049, SYR-023).
+    check_output(root)?;
     clean_copy(root, &dir)?;
     let out = sandboxed(&dir, args, None)?.output().map_err(|e| format!("cannot run {GATE_SCRIPT}: {e}"))?;
     // What the run left in its build output is handed back to the project's.
@@ -552,6 +612,10 @@ fn run_in(root: &Path, mode: &str, clean: bool) -> Result<GateRun, String> {
     if !script.is_file() {
         return Err(format!("{GATE_SCRIPT} does not exist; create it with fast, test and full modes (spec 7.6)"));
     }
+    // Refused before the run makes or binds anything, clean copy or not, so
+    // nothing behind a symlinked build output is deleted, created or written
+    // (CHG-049, SYR-023).
+    check_output(root)?;
     // One gate at a time per project (CHG-040): a second gate waits here
     // until this one has stamped its results, instead of racing it for them.
     let _lock = GateLock::take(root)?;
